@@ -3,6 +3,7 @@ import { apiFetch } from "@/queries/utils";
 export interface Status {
   version: string;
   revision: string;
+  initialized: boolean;
 }
 
 export interface Check {

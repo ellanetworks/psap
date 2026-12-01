@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -41,7 +42,7 @@ func TestOpenAPISpec(t *testing.T) {
 
 	served := map[string]bool{}
 
-	for _, r := range routes(Config{}) {
+	for _, r := range routes(Config{}, newAuth(Config{Now: time.Now})) {
 		method, path, _ := strings.Cut(r.pattern, " ")
 		path = strings.TrimSuffix(path, "{$}")
 		served[strings.ToLower(method)+" "+path] = true

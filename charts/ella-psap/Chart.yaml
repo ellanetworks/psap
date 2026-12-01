@@ -1,6 +1,6 @@
 apiVersion: v2
 name: ella-psap
-description: Ella PSAP, a test Public Safety Answering Point for emergency calls and texts.
+description: Ella PSAP, a Public Safety Answering Point that receives emergency texts and shows call takers where the caller is.
 type: application
 version: 0.0.1
 appVersion: "v0.0.1"

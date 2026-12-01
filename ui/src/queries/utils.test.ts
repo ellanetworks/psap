@@ -1,54 +1,114 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiFetch } from "@/queries/utils";
+import { ApiError, apiFetch, withQuery } from "@/queries/utils";
 
-const respond = (status: number, body?: unknown) =>
-  vi.fn(
-    async () =>
-      new Response(body === undefined ? null : JSON.stringify(body), {
-        status,
-      }),
+const stubFetch = (status: number, body: string, statusText = "") => {
+  const fetchMock = vi.fn(
+    async () => new Response(body, { status, statusText }),
   );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("apiFetch", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  it("unwraps the result", async () => {
+    stubFetch(200, JSON.stringify({ result: { id: 1 } }));
 
-  it("returns the result", async () => {
-    vi.stubGlobal("fetch", respond(200, { result: { a: 1 } }));
-
-    await expect(apiFetch("/api/v1/x")).resolves.toEqual({ a: 1 });
+    await expect(apiFetch("/api/v1/users/me")).resolves.toEqual({ id: 1 });
   });
 
   it("sends a JSON body", async () => {
-    const fetch = respond(200, { result: null });
-    vi.stubGlobal("fetch", fetch);
+    const fetchMock = stubFetch(201, JSON.stringify({ result: {} }));
 
-    await apiFetch("/api/v1/x", { method: "PUT", body: { a: 1 } });
+    await apiFetch("/api/v1/users", {
+      method: "POST",
+      body: { a: 1 },
+    });
 
-    expect(fetch).toHaveBeenCalledWith("/api/v1/x", {
-      method: "PUT",
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/users", {
+      method: "POST",
       headers: { "Content-Type": "application/json" },
       body: '{"a":1}',
     });
   });
 
-  it("throws the API error", async () => {
-    vi.stubGlobal("fetch", respond(400, { error: "max_calls is wrong" }));
+  it("surfaces the server error message", async () => {
+    stubFetch(400, JSON.stringify({ error: "invalid email" }));
 
-    await expect(apiFetch("/api/v1/x")).rejects.toEqual(
-      new ApiError("max_calls is wrong", 400),
-    );
+    const err = await apiFetch("/api/v1/users/me").catch((e) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({
+      kind: "http",
+      status: 400,
+      message: "invalid email",
+    });
   });
 
-  it("throws when the server cannot be reached", async () => {
+  it("falls back to the status text when the error body is not JSON", async () => {
+    stubFetch(404, "404 page not found", "Not Found");
+
+    await expect(apiFetch("/nope")).rejects.toMatchObject({
+      kind: "http",
+      status: 404,
+      message: "Not Found",
+    });
+  });
+
+  it("rejects a successful response that is not JSON", async () => {
+    stubFetch(200, "<html></html>");
+
+    await expect(apiFetch("/api/v1/status")).rejects.toMatchObject({
+      kind: "http",
+      status: 200,
+    });
+  });
+
+  it("reports network failures", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
-        throw new TypeError("failed");
+        throw new TypeError("Failed to fetch");
       }),
     );
 
-    await expect(apiFetch("/api/v1/x")).rejects.toThrow(
-      "Cannot reach the server.",
+    await expect(apiFetch("/api/v1/status")).rejects.toMatchObject({
+      kind: "network",
+      status: undefined,
+    });
+  });
+});
+
+describe("withQuery", () => {
+  it("drops empty values", () => {
+    expect(
+      withQuery("/api/v1/users", {
+        page: 2,
+        search: "",
+        per_page: undefined,
+      }),
+    ).toBe("/api/v1/users?page=2");
+  });
+
+  it("returns the bare path without parameters", () => {
+    expect(withQuery("/api/v1/users", {})).toBe("/api/v1/users");
+  });
+
+  it("repeats the values of a list", () => {
+    expect(
+      withQuery("/api/v1/users", {
+        role: ["1", "2"],
+        page: 1,
+      }),
+    ).toBe("/api/v1/users?role=1&role=2&page=1");
+  });
+
+  it("encodes the plus sign", () => {
+    expect(withQuery("/api/v1/users", { search: "a+b@example.com" })).toBe(
+      "/api/v1/users?search=a%2Bb%40example.com",
     );
   });
 });

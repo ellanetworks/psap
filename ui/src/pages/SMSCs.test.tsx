@@ -61,7 +61,7 @@ describe("SMSCs", () => {
       }),
     );
 
-    renderWithClient(<SMSCs />);
+    renderWithClient(<SMSCs />, "/");
 
     expect(await screen.findByText("Partly bound")).toBeInTheDocument();
     expect(screen.getByText("Disabled")).toBeInTheDocument();
@@ -86,7 +86,7 @@ describe("SMSCs", () => {
       }),
     );
 
-    renderWithClient(<SMSCs />);
+    renderWithClient(<SMSCs />, "/");
 
     fireEvent.click(await screen.findByRole("button", { name: "Add SMSC" }));
     const dialog = await screen.findByRole("dialog");
@@ -128,7 +128,7 @@ describe("SMSCs", () => {
       }),
     );
 
-    renderWithClient(<SMSCs />);
+    renderWithClient(<SMSCs />, "/");
 
     fireEvent.click(await screen.findByRole("button", { name: "Add SMSC" }));
     const dialog = await screen.findByRole("dialog");
@@ -154,7 +154,7 @@ describe("SMSC actions", () => {
       }),
     );
 
-    renderWithClient(<SMSCs />);
+    renderWithClient(<SMSCs />, "/");
 
     fireEvent.click(
       await screen.findByRole("button", { name: "Disable ella-smsc" }),

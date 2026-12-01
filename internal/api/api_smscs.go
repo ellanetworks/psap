@@ -196,7 +196,9 @@ func getSMSC(cfg Config) http.Handler {
 	})
 }
 
-func createSMSC(cfg Config) http.Handler {
+func createSMSC(a *auth) http.Handler {
+	cfg := a.cfg
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var params SMSCParams
 		if !decodeBody(w, r, &params, cfg, maxConfigBody) {
@@ -213,11 +215,14 @@ func createSMSC(cfg Config) http.Handler {
 			return
 		}
 
+		a.audit(r, "create_smsc", principalEmail(r), "SMSC "+s.Name+" added")
 		writeResponse(r.Context(), w, smscResponse(cfg, s), http.StatusCreated, cfg.Logger)
 	})
 }
 
-func updateSMSC(cfg Config) http.Handler {
+func updateSMSC(a *auth) http.Handler {
+	cfg := a.cfg
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var params SMSCParams
 		if !decodeBody(w, r, &params, cfg, maxConfigBody) {
@@ -242,17 +247,22 @@ func updateSMSC(cfg Config) http.Handler {
 			return
 		}
 
+		a.audit(r, "update_smsc", principalEmail(r), "SMSC "+name+" updated")
+
 		getSMSC(cfg).ServeHTTP(w, r)
 	})
 }
 
-func deleteSMSC(cfg Config) http.Handler {
+func deleteSMSC(a *auth) http.Handler {
+	cfg := a.cfg
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := cfg.SMSCs.DeleteSMSC(r.Context(), r.PathValue("name"))
 		if writeSMSCError(cfg, w, r, err, "Failed to delete the SMSC") {
 			return
 		}
 
+		a.audit(r, "delete_smsc", principalEmail(r), "SMSC "+r.PathValue("name")+" deleted")
 		writeResponse(r.Context(), w, MessageResponse{Message: "SMSC deleted"}, http.StatusOK, cfg.Logger)
 	})
 }

@@ -68,7 +68,7 @@ describe("Texts", () => {
   it("lists the conversations", async () => {
     vi.stubGlobal("fetch", stubApi(routes()));
 
-    renderWithClient(<Texts />);
+    renderWithClient(<Texts />, "/");
 
     expect(
       await screen.findByRole("link", { name: "15550001" }),
@@ -90,7 +90,7 @@ describe("Texts", () => {
       }),
     );
 
-    renderWithClient(<Texts />);
+    renderWithClient(<Texts />, "/");
 
     expect(await screen.findByText("No rows")).toBeInTheDocument();
     expect(
@@ -110,7 +110,7 @@ describe("Texts", () => {
     );
     vi.stubGlobal("fetch", stubApi(routes(post)));
 
-    renderWithClient(<Texts />);
+    renderWithClient(<Texts />, "/");
 
     fireEvent.click(await screen.findByRole("button", { name: "New text" }));
     const dialog = await screen.findByRole("dialog");

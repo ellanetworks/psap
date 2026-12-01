@@ -2,9 +2,9 @@ name: ella-psap
 base: bare
 build-base: ubuntu@26.04
 adopt-info: psap-release-data
-summary: Ella PSAP is a test Public Safety Answering Point for emergency calls and texts.
+summary: Ella PSAP is a Public Safety Answering Point that receives emergency texts and shows call takers where the caller is.
 description: |
- Ella PSAP is a test Public Safety Answering Point for emergency calls and texts.
+ Ella PSAP is a Public Safety Answering Point that receives emergency texts and shows call takers where the caller is.
 platforms:
   amd64:
   arm64:
@@ -12,7 +12,7 @@ platforms:
 services:
   ella-psap:
     override: replace
-    summary: Ella PSAP is a test Public Safety Answering Point for emergency calls and texts.
+    summary: Ella PSAP is a Public Safety Answering Point that receives emergency texts and shows call takers where the caller is.
     command: psap --config /psap.yaml
     startup: enabled
     on-failure: restart

@@ -2,19 +2,34 @@ import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { AuthContext, authFor, type Auth } from "@/contexts/AuthContext";
 import { SnackbarProvider } from "@/contexts/SnackbarContext";
+import { RoleID } from "@/queries/users";
 
-export const renderWithClient = (ui: ReactElement, path = "/") => {
+export const adminAuth = authFor("admin@example.com", RoleID.Admin);
+export const callTakerAuth = authFor("taker@example.com", RoleID.CallTaker);
+
+export const renderWithClient = (
+  ui: ReactElement,
+  path?: string,
+  auth: Auth = adminAuth,
+) => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  const routed =
+    path === undefined ? (
+      ui
+    ) : (
+      <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
+    );
 
   return {
     client,
     ...render(
       <QueryClientProvider client={client}>
         <SnackbarProvider>
-          <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
+          <AuthContext.Provider value={auth}>{routed}</AuthContext.Provider>
         </SnackbarProvider>
       </QueryClientProvider>,
     ),

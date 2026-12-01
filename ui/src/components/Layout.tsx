@@ -18,6 +18,8 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { useColorScheme, useTheme } from "@mui/material/styles";
+import AccountCircleIcon from "@mui/icons-material/AccountCircle";
+import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import ThemeIcon from "@mui/icons-material/Brightness6";
 import BugReportIcon from "@mui/icons-material/BugReport";
 import DashboardIcon from "@mui/icons-material/Dashboard";
@@ -25,14 +27,18 @@ import CheckIcon from "@mui/icons-material/Check";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 import InfoIcon from "@mui/icons-material/Info";
 import LightModeIcon from "@mui/icons-material/LightMode";
+import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import PersonIcon from "@mui/icons-material/Person";
+import KeyIcon from "@mui/icons-material/Key";
 import LanIcon from "@mui/icons-material/Lan";
 import SmsIcon from "@mui/icons-material/Sms";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import DeploymentIdentity from "@/components/DeploymentIdentity";
 import Footer from "@/components/Footer";
 import Logo from "@/components/Logo";
+import { useAuth, type Permission } from "@/contexts/AuthContext";
 import { DOCS_URL } from "@/utils/docs";
 import { MAX_WIDTH, PAGE_PADDING_X } from "@/utils/layout";
 
@@ -73,6 +79,7 @@ interface NavItem {
   to: string;
   label: string;
   icon: ReactNode;
+  permission: Permission;
 }
 
 const navSections: { title?: string; items: NavItem[] }[] = [
@@ -82,11 +89,13 @@ const navSections: { title?: string; items: NavItem[] }[] = [
         to: "/dashboard",
         label: "Dashboard",
         icon: <DashboardIcon color="primary" />,
+        permission: "user:self",
       },
       {
         to: "/texts",
         label: "Texts",
         icon: <SmsIcon color="primary" />,
+        permission: "texts:handle",
       },
     ],
   },
@@ -97,6 +106,24 @@ const navSections: { title?: string; items: NavItem[] }[] = [
         to: "/smscs",
         label: "SMSCs",
         icon: <LanIcon color="primary" />,
+        permission: "settings:update",
+      },
+    ],
+  },
+  {
+    title: "System",
+    items: [
+      {
+        to: "/users",
+        label: "Users",
+        icon: <AdminPanelSettingsIcon color="primary" />,
+        permission: "user:admin",
+      },
+      {
+        to: "/single-sign-on",
+        label: "Single Sign-On",
+        icon: <KeyIcon color="primary" />,
+        permission: "oidc:read",
       },
     ],
   },
@@ -104,7 +131,9 @@ const navSections: { title?: string; items: NavItem[] }[] = [
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  const [themeEl, setThemeEl] = useState<HTMLElement | null>(null);
+  const navigate = useNavigate();
+  const auth = useAuth();
+  const [accountEl, setAccountEl] = useState<HTMLElement | null>(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("lg"));
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -186,46 +215,81 @@ export default function Layout({ children }: { children: ReactNode }) {
             size="large"
             edge="end"
             color="inherit"
-            aria-label="Theme"
+            aria-label="Account menu"
             aria-haspopup="menu"
-            aria-expanded={themeEl !== null}
-            aria-controls={themeEl !== null ? "theme-menu" : undefined}
-            onClick={(e) => setThemeEl(e.currentTarget)}
+            aria-expanded={accountEl !== null}
+            aria-controls={accountEl !== null ? "account-menu" : undefined}
+            onClick={(e) => setAccountEl(e.currentTarget)}
           >
-            <ThemeIcon />
+            <AccountCircleIcon />
           </IconButton>
           <Menu
-            id="theme-menu"
-            anchorEl={themeEl}
-            open={themeEl !== null}
-            onClose={() => setThemeEl(null)}
+            id="account-menu"
+            anchorEl={accountEl}
+            open={accountEl !== null}
+            onClose={() => setAccountEl(null)}
             anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
             transformOrigin={{ vertical: "top", horizontal: "right" }}
           >
+            <ListSubheader
+              disableSticky
+              role="presentation"
+              sx={{ lineHeight: 2.5 }}
+            >
+              {auth.email}
+            </ListSubheader>
+            <MenuItem
+              onClick={() => {
+                setAccountEl(null);
+                navigate("/profile");
+              }}
+            >
+              <ListItemIcon>
+                <PersonIcon fontSize="small" color="primary" />
+              </ListItemIcon>
+              <ListItemText primary="Profile" />
+            </MenuItem>
+            <Divider />
             <ListSubheader disableSticky role="presentation">
               Theme
             </ListSubheader>
-            {THEME_MODES.map(({ value, label, Icon }) => (
-              <MenuItem
-                key={value}
-                role="menuitemradio"
-                aria-label={`${label} theme`}
-                aria-checked={mode === value}
-                selected={mode === value}
-                onClick={() => {
-                  setMode(value);
-                  setThemeEl(null);
-                }}
-              >
-                <ListItemIcon>
-                  <Icon fontSize="small" color="primary" />
-                </ListItemIcon>
-                <ListItemText primary={label} />
-                {mode === value && (
-                  <CheckIcon fontSize="small" sx={{ ml: 2 }} />
-                )}
-              </MenuItem>
-            ))}
+            {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+            <li role="group" aria-label="Theme">
+              {THEME_MODES.map(({ value, label, Icon }) => (
+                <MenuItem
+                  key={value}
+                  component="div"
+                  role="menuitemradio"
+                  aria-label={`${label} theme`}
+                  aria-checked={mode === value}
+                  selected={mode === value}
+                  onClick={() => {
+                    setMode(value);
+                    setAccountEl(null);
+                  }}
+                >
+                  <ListItemIcon>
+                    <Icon fontSize="small" color="primary" />
+                  </ListItemIcon>
+                  <ListItemText primary={label} />
+                  {mode === value && (
+                    <CheckIcon fontSize="small" sx={{ ml: 2 }} />
+                  )}
+                </MenuItem>
+              ))}
+            </li>
+            <Divider />
+            <MenuItem
+              onClick={() => {
+                setAccountEl(null);
+                void auth.logout();
+              }}
+            >
+              <ListItemIcon>
+                <LogoutIcon fontSize="small" color="primary" />
+              </ListItemIcon>
+              <ListItemText primary="Log Out" />
+            </MenuItem>
           </Menu>
         </Toolbar>
       </AppBar>
@@ -252,6 +316,10 @@ export default function Layout({ children }: { children: ReactNode }) {
         >
           <List>
             {navSections.map(({ title, items }) => {
+              const visible = items.filter(({ permission }) =>
+                auth.can(permission),
+              );
+              if (visible.length === 0) return null;
               return (
                 <Fragment key={title ?? "main"}>
                   {title && (
@@ -266,7 +334,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                       {title}
                     </ListSubheader>
                   )}
-                  {items.map((item) => (
+                  {visible.map((item) => (
                     <NavLink
                       key={item.to}
                       item={item}

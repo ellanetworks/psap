@@ -6,6 +6,7 @@ import { Link as RouterLink, useNavigate } from "react-router-dom";
 import NewTextDialog from "@/components/NewTextDialog";
 import PageHeader from "@/components/PageHeader";
 import TextRetention from "@/components/TextRetention";
+import { useAuth } from "@/contexts/AuthContext";
 import { listConversations, type Conversation } from "@/queries/texts";
 import { GRID_SX } from "@/utils/layout";
 import { formatDateTime } from "@/utils/dates";
@@ -72,6 +73,7 @@ const columns: GridColDef<Conversation>[] = [
 ];
 
 export default function Texts() {
+  const admin = useAuth().can("settings:update");
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const conversations = useQuery({
@@ -97,9 +99,11 @@ export default function Texts() {
           </Button>
         }
       />
-      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
-        <TextRetention />
-      </Box>
+      {admin && (
+        <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
+          <TextRetention />
+        </Box>
+      )}
       {conversations.isError && (
         <Alert severity="error">{conversations.error.message}</Alert>
       )}

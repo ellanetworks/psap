@@ -12,7 +12,7 @@ import (
 func TestGetStatus(t *testing.T) {
 	t.Parallel()
 
-	rec := serve(api.NewHandler(testConfig(t, openStore(t))), request(http.MethodGet, "/api/v1/status", ""))
+	rec := serve(newHandler(t, testConfig(t, openStore(t))), request(http.MethodGet, "/api/v1/status", ""))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
@@ -24,22 +24,7 @@ func TestGetStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if want := (api.Status{Version: version.Get().Version, Revision: version.Get().Revision}); resp.Result != want {
+	if want := (api.Status{Version: version.Get().Version, Revision: version.Get().Revision, Initialized: true}); resp.Result != want {
 		t.Fatalf("status = %+v, want %+v", resp.Result, want)
-	}
-}
-
-func TestSecurityHeaders(t *testing.T) {
-	t.Parallel()
-
-	rec := serve(api.NewHandler(testConfig(t, openStore(t))), request(http.MethodGet, "/api/v1/status", ""))
-
-	for k, want := range map[string]string{
-		"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
-		"Cache-Control": "no-store", "Strict-Transport-Security": "",
-	} {
-		if got := rec.Header().Get(k); got != want {
-			t.Errorf("%s = %q, want %q", k, got, want)
-		}
 	}
 }

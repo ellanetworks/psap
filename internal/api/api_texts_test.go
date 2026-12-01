@@ -29,7 +29,7 @@ func retention(t *testing.T, h http.Handler) api.Retention {
 func TestRetention(t *testing.T) {
 	t.Parallel()
 
-	h := api.NewHandler(testConfig(t, openStore(t)))
+	h := newHandler(t, testConfig(t, openStore(t)))
 
 	if got, want := retention(t, h), (api.Retention{MaxAgeDays: 31}); got != want {
 		t.Fatalf("default retention = %+v, want %+v", got, want)
@@ -48,7 +48,7 @@ func TestRetention(t *testing.T) {
 func TestUpdateRetentionRejects(t *testing.T) {
 	t.Parallel()
 
-	h := api.NewHandler(testConfig(t, openStore(t)))
+	h := newHandler(t, testConfig(t, openStore(t)))
 
 	for name, body := range map[string]string{
 		"zero age":      `{"max_age_days": 0}`,

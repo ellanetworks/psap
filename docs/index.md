@@ -1,5 +1,5 @@
 ---
-description: A Public Safety Answering Point that receives and answers emergency texts.
+description: A Public Safety Answering Point that receives emergency texts and shows call takers where the caller is.
 ---
 
 # Ella PSAP
@@ -8,7 +8,7 @@ description: A Public Safety Answering Point that receives and answers emergency
   <img src="images/logo.svg" alt="Ella PSAP Logo" width="200" />
 </p>
 
-**Ella PSAP** is a Public Safety Answering Point (PSAP). It connects to SMSCs as the ESME of their emergency text and AML services, stores the texts, and lets a call taker reply. Use it with Ella Core and Ella SMSC.
+**Ella PSAP** is a Public Safety Answering Point (PSAP) that receives emergency texts and shows call takers where the caller is. It connects to SMSCs over SMPP, such as Ella SMSC.
 
 ## Key features
 

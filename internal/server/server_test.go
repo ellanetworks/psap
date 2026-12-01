@@ -16,12 +16,14 @@ import (
 	"github.com/ellanetworks/psap/internal/api"
 	"github.com/ellanetworks/psap/internal/logging/logtest"
 	"github.com/ellanetworks/psap/internal/server"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type running struct {
-	base string
-	rec  *logtest.Recorder
-	stop func() error
+	base  string
+	rec   *logtest.Recorder
+	stop  func() error
+	token string
 }
 
 func start(t *testing.T, frontend fstest.MapFS) *running {
@@ -46,10 +48,11 @@ func startAt(t *testing.T, frontend fstest.MapFS, dbPath string) *running {
 
 	go func() {
 		done <- server.Run(ctx, server.Config{
-			Listener: ln,
-			DBPath:   dbPath,
-			Frontend: frontend,
-			Logger:   rec.Logger(),
+			Listener:   ln,
+			DBPath:     dbPath,
+			Frontend:   frontend,
+			BcryptCost: bcrypt.MinCost,
+			Logger:     rec.Logger(),
 		})
 	}()
 
@@ -97,6 +100,10 @@ func (r *running) call(t *testing.T, client *http.Client, method, path string, b
 		t.Fatal(err)
 	}
 
+	if !public[path] {
+		req.Header.Set("Authorization", "Bearer "+r.login(t, client))
+	}
+
 	res, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -110,6 +117,36 @@ func (r *running) call(t *testing.T, client *http.Client, method, path string, b
 	}
 
 	return res.StatusCode, raw
+}
+
+var public = map[string]bool{
+	"/api/v1/init": true, "/api/v1/auth/login": true, "/api/v1/status": true, "/api/v1/livez": true,
+	"/api/v1/readyz": true, "/api/v1/metrics": true, "/api/v1/openapi.yaml": true,
+}
+
+func (r *running) login(t *testing.T, client *http.Client) string {
+	t.Helper()
+
+	if r.token != "" {
+		return r.token
+	}
+
+	creds := map[string]string{"email": "admin@example.com", "password": "correct horse"}
+
+	code, raw := r.call(t, client, http.MethodPost, "/api/v1/init", creds)
+	if code == http.StatusForbidden {
+		code, raw = r.call(t, client, http.MethodPost, "/api/v1/auth/login", creds)
+	}
+
+	if code != http.StatusOK && code != http.StatusCreated {
+		t.Fatalf("log in = %d %s", code, raw)
+	}
+
+	r.token = decode[struct {
+		Token string `json:"token"`
+	}](t, raw).Token
+
+	return r.token
 }
 
 func decode[T any](t *testing.T, raw []byte) T {

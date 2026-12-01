@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ellanetworks/psap/internal/oidc"
 	"github.com/ellanetworks/psap/internal/tracing"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -26,6 +27,11 @@ type Config struct {
 	AML             amlStore
 	SMSCs           smscStore
 	Sessions        SessionView
+	Auth            authStore
+	OIDC            oidcProvider
+	OIDCCookieKey   func() []byte
+	JWTSecret       func() []byte
+	BcryptCost      int
 	SecureTransport bool
 	TracerProvider  trace.TracerProvider
 	Now             func() time.Time
@@ -41,10 +47,16 @@ func NewHandler(cfg Config) http.Handler {
 		cfg.Now = time.Now
 	}
 
+	a := newAuth(cfg)
 	mux := http.NewServeMux()
 
-	for _, rt := range routes(cfg) {
-		mux.Handle(rt.pattern, cfg.Requests.instrument(rt.pattern, rt.handler))
+	for _, rt := range routes(cfg, a) {
+		h := rt.handler
+		if rt.perm != public {
+			h = a.authenticate(a.authorize(rt.perm, h))
+		}
+
+		mux.Handle(rt.pattern, cfg.Requests.instrument(rt.pattern, h))
 	}
 
 	if cfg.Frontend != nil {
@@ -100,44 +112,73 @@ func securityHeaders(cfg Config, next http.Handler) http.Handler {
 
 type route struct {
 	pattern string
+	perm    permission
 	handler http.Handler
 }
 
-func routes(cfg Config) []route {
+func routes(cfg Config, a *auth) []route {
 	return []route{
-		{"GET /api/v1/livez", livez()},
-		{"GET /api/v1/readyz", readyz(cfg)},
-		{"GET /api/v1/status", getStatus(cfg)},
-		{"GET /api/v1/openapi.yaml", openAPISpec()},
-		{"GET /api/v1/metrics", getMetrics(cfg)},
+		{"GET /api/v1/livez", public, livez()},
+		{"GET /api/v1/readyz", public, readyz(cfg)},
+		{"GET /api/v1/status", public, getStatus(cfg)},
+		{"GET /api/v1/openapi.yaml", public, openAPISpec()},
+		{"GET /api/v1/metrics", public, getMetrics(cfg)},
+		{"POST /api/v1/init", public, initialize(a)},
+		{"POST /api/v1/auth/login", public, login(a)},
+		{"POST /api/v1/auth/refresh", public, refresh(a)},
+		{"POST /api/v1/auth/logout", public, logout(a)},
+		{"GET /api/v1/auth/oidc", public, getOIDCLogin(cfg)},
+		{"GET /api/v1/auth/oidc/login", public, startOIDCLogin(a)},
+		{"GET " + oidc.CallbackPath, public, oidcCallback(a)},
 
-		{"GET /api/v1/texts", listTexts(cfg)},
-		{"POST /api/v1/texts", sendText(cfg)},
-		{"DELETE /api/v1/texts", deleteTexts(cfg)},
-		{"GET /api/v1/texts/{id}", getText(cfg)},
-		{"GET /api/v1/texts/conversations", listConversations(cfg)},
-		{"GET /api/v1/texts/counts", countTexts(cfg)},
-		{"GET /api/v1/texts/retention", getTextRetention(cfg)},
-		{"PUT /api/v1/texts/retention", updateTextRetention(cfg)},
+		{"GET /api/v1/users/me", permSelf, getMyUser(a)},
+		{"PUT /api/v1/users/me/password", permSelf, a.needsLogin(updateMyPassword(a))},
+		{"GET /api/v1/users/me/api-tokens", permSelf, listAPITokens(a, myself(cfg))},
+		{"POST /api/v1/users/me/api-tokens", permSelf, a.needsLogin(createAPIToken(a, myself(cfg)))},
+		{"DELETE /api/v1/users/me/api-tokens/{id}", permSelf, deleteAPIToken(a, myself(cfg))},
 
-		{"GET /api/v1/aml", listAMLReports(cfg)},
-		{"GET /api/v1/aml/{id}", getAMLReport(cfg)},
+		{"GET /api/v1/oidc", permReadOIDC, getOIDC(cfg)},
+		{"PUT /api/v1/oidc", permUpdateOIDC, a.needsLogin(updateOIDC(a))},
 
-		{"GET /api/v1/smscs", listSMSCs(cfg)},
-		{"POST /api/v1/smscs", createSMSC(cfg)},
-		{"GET /api/v1/smscs/{name}", getSMSC(cfg)},
-		{"PUT /api/v1/smscs/{name}", updateSMSC(cfg)},
-		{"DELETE /api/v1/smscs/{name}", deleteSMSC(cfg)},
+		{"GET /api/v1/texts", permHandleTexts, listTexts(cfg)},
+		{"POST /api/v1/texts", permHandleTexts, sendText(a)},
+		{"DELETE /api/v1/texts", permConfigure, deleteTexts(a)},
+		{"GET /api/v1/texts/{id}", permHandleTexts, getText(cfg)},
+		{"GET /api/v1/texts/conversations", permHandleTexts, listConversations(cfg)},
+		{"GET /api/v1/texts/counts", permHandleTexts, countTexts(cfg)},
+		{"GET /api/v1/texts/retention", permConfigure, getTextRetention(cfg)},
+		{"PUT /api/v1/texts/retention", permConfigure, updateTextRetention(a)},
 
-		{"GET /api/v1/pprof/{$}", http.HandlerFunc(pprof.Index)},
-		{"GET /api/v1/pprof/allocs", pprof.Handler("allocs")},
-		{"GET /api/v1/pprof/goroutine", pprof.Handler("goroutine")},
-		{"GET /api/v1/pprof/heap", pprof.Handler("heap")},
-		{"GET /api/v1/pprof/threadcreate", pprof.Handler("threadcreate")},
-		{"GET /api/v1/pprof/cmdline", http.HandlerFunc(pprof.Cmdline)},
-		{"GET /api/v1/pprof/profile", http.HandlerFunc(pprof.Profile)},
-		{"GET /api/v1/pprof/symbol", http.HandlerFunc(pprof.Symbol)},
-		{"POST /api/v1/pprof/symbol", http.HandlerFunc(pprof.Symbol)},
-		{"GET /api/v1/pprof/trace", http.HandlerFunc(pprof.Trace)},
+		{"GET /api/v1/aml", permHandleTexts, listAMLReports(cfg)},
+		{"GET /api/v1/aml/{id}", permHandleTexts, getAMLReport(cfg)},
+
+		{"GET /api/v1/smscs", permConfigure, listSMSCs(cfg)},
+		{"POST /api/v1/smscs", permConfigure, createSMSC(a)},
+		{"GET /api/v1/smscs/{name}", permConfigure, getSMSC(cfg)},
+		{"PUT /api/v1/smscs/{name}", permConfigure, updateSMSC(a)},
+		{"DELETE /api/v1/smscs/{name}", permConfigure, deleteSMSC(a)},
+
+		{"GET /api/v1/users", permManageUsers, a.needsLogin(listUsers(a))},
+		{"POST /api/v1/users", permManageUsers, a.needsLogin(createUser(a))},
+		{"GET /api/v1/users/{email}", permManageUsers, a.needsLogin(getUser(a))},
+		{"PUT /api/v1/users/{email}", permManageUsers, a.needsLogin(updateUser(a))},
+		{"DELETE /api/v1/users/{email}", permManageUsers, a.needsLogin(deleteUser(a))},
+		{"PUT /api/v1/users/{email}/password", permManageUsers, a.needsLogin(updateUserPassword(a))},
+		{"DELETE /api/v1/users/{email}/password", permManageUsers, a.needsLogin(deleteUserPassword(a))},
+		{"DELETE /api/v1/users/{email}/oidc", permManageUsers, a.needsLogin(deleteUserOIDCLink(a))},
+		{"GET /api/v1/users/{email}/api-tokens", permManageUsers, a.needsLogin(listAPITokens(a, userOfPath(cfg)))},
+		{"POST /api/v1/users/{email}/api-tokens", permManageUsers, a.needsLogin(createAPIToken(a, userOfPath(cfg)))},
+		{"DELETE /api/v1/users/{email}/api-tokens/{id}", permManageUsers, a.needsLogin(deleteAPIToken(a, userOfPath(cfg)))},
+
+		{"GET /api/v1/pprof/{$}", permReadProfiles, http.HandlerFunc(pprof.Index)},
+		{"GET /api/v1/pprof/allocs", permReadProfiles, pprof.Handler("allocs")},
+		{"GET /api/v1/pprof/goroutine", permReadProfiles, pprof.Handler("goroutine")},
+		{"GET /api/v1/pprof/heap", permReadProfiles, pprof.Handler("heap")},
+		{"GET /api/v1/pprof/threadcreate", permReadProfiles, pprof.Handler("threadcreate")},
+		{"GET /api/v1/pprof/cmdline", permReadProfiles, http.HandlerFunc(pprof.Cmdline)},
+		{"GET /api/v1/pprof/profile", permReadProfiles, http.HandlerFunc(pprof.Profile)},
+		{"GET /api/v1/pprof/symbol", permReadProfiles, http.HandlerFunc(pprof.Symbol)},
+		{"POST /api/v1/pprof/symbol", permReadProfiles, http.HandlerFunc(pprof.Symbol)},
+		{"GET /api/v1/pprof/trace", permReadProfiles, http.HandlerFunc(pprof.Trace)},
 	}
 }

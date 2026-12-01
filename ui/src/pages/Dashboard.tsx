@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { KpiCard, QUARTER, Ratio, Section } from "@/components/DashboardPanels";
 import PageHeader from "@/components/PageHeader";
 import { getMetrics, sumOf } from "@/queries/metrics";
+import { useAuth } from "@/contexts/AuthContext";
 import { listSMSCs, smscStatus, type SMSC } from "@/queries/smscs";
 import { countTexts } from "@/queries/texts";
 import { formatDateTime } from "@/utils/dates";
@@ -56,10 +57,12 @@ function smscHealth(smscs: SMSC[]): {
 }
 
 export default function Dashboard() {
+  const admin = useAuth().can("settings:update");
   const smscs = useQuery({
     queryKey: ["smscs"],
     queryFn: listSMSCs,
     refetchInterval: DASHBOARD_REFRESH_MS,
+    enabled: admin,
   });
   const counts = useQuery({
     queryKey: ["texts", "counts"],
@@ -90,17 +93,19 @@ export default function Dashboard() {
       <PageHeader id="dashboard-title" title="Dashboard" />
 
       <Section title="Overview" first>
-        <Grid size={QUARTER}>
-          <KpiCard
-            title="SMSCs"
-            hint={smsc.hint}
-            loading={smscs.isPending}
-            error={failedToLoad(smscs)}
-            value={smsc.value}
-            caption={smsc.caption}
-            to="/smscs"
-          />
-        </Grid>
+        {admin && (
+          <Grid size={QUARTER}>
+            <KpiCard
+              title="SMSCs"
+              hint={smsc.hint}
+              loading={smscs.isPending}
+              error={failedToLoad(smscs)}
+              value={smsc.value}
+              caption={smsc.caption}
+              to="/smscs"
+            />
+          </Grid>
+        )}
         <Grid size={QUARTER}>
           <KpiCard
             title="Texts"

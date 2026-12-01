@@ -49,10 +49,27 @@ cleanup() {
 }
 trap cleanup EXIT
 
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD="smoke test password"
+TOKEN=""
+
 api() {
-  local path="$1"
+  local path="$1" auth=()
   shift
-  curl -fsS --max-time 10 "$@" "http://${PSAP_ADDR}:${API_PORT}/api/v1${path}"
+  [ -z "${TOKEN}" ] || auth=(-H "Authorization: Bearer ${TOKEN}")
+  curl -fsS --max-time 10 "${auth[@]}" "$@" "http://${PSAP_ADDR}:${API_PORT}/api/v1${path}"
+}
+
+log_in() {
+  local credentials jwt
+  credentials="$(jq -n --arg email "${ADMIN_EMAIL}" --arg password "${ADMIN_PASSWORD}" '{email: $email, password: $password}')"
+  TOKEN=""
+  api /init -X POST -H 'Content-Type: application/json' -d "${credentials}" >/dev/null 2>&1 || true
+  jwt="$(api /auth/login -X POST -H 'Content-Type: application/json' -d "${credentials}" | jq -er .result.token)" \
+    || fail "cannot log in as ${ADMIN_EMAIL}"
+  TOKEN="${jwt}"
+  TOKEN="$(api /users/me/api-tokens -X POST -H 'Content-Type: application/json' -d '{"name": "smoke test"}' \
+    | jq -er .result.token)" || fail "cannot create an API token"
 }
 
 node_port() { k get service "$1" -o jsonpath="{.spec.ports[?(@.name==\"$2\")].nodePort}"; }
@@ -103,6 +120,8 @@ api /status | jq -e --arg v "${version}" '.result.version == $v' >/dev/null || f
 api /readyz | jq -e '.result.ready' >/dev/null || fail "Ella PSAP is not ready"
 api /metrics | grep -q '^ellapsap_build_info' || fail "the metrics have no ellapsap_build_info"
 curl -fsS --max-time 10 "http://${PSAP_ADDR}:${API_PORT}/" | grep -q '<title>Ella PSAP</title>' || fail "the UI is not served"
+api /texts/retention >/dev/null 2>&1 && fail "the API answers without a token"
+log_in
 api /texts/retention -X PUT -H 'Content-Type: application/json' -d '{"max_age_days": 3}' >/dev/null
 k get service "${RELEASE}-sip" >/dev/null || fail "the SIP Service is missing"
 endstep
@@ -127,8 +146,9 @@ grep -q '"msg":"psap stopped"' "${WORK}/stopped.log" || fail "Ella PSAP did not 
 codes="$(awk -v uid="${uid}" '$1 == uid && NF == 2 { print $2 }' "${WORK}/watch.txt" | sort -u)"
 [ "${codes}" = 0 ] || fail "Ella PSAP exited with code '${codes}', want 0"
 
+api /status | jq -e '.result.initialized' >/dev/null || fail "the first admin is gone after the restart"
 api /texts/retention | jq -e '.result == {"max_age_days": 3}' >/dev/null \
-  || fail "the text retention did not survive the restart"
+  || fail "the text retention or the API token did not survive the restart"
 echo "the database survived the restart"
 endstep
 

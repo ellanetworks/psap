@@ -42,10 +42,10 @@ export const getMetrics = async (): Promise<Sample[]> => {
   try {
     response = await fetch("/api/v1/metrics");
   } catch {
-    throw new ApiError("Cannot reach the server.");
+    throw new ApiError("network", "Cannot reach the server.");
   }
   if (!response.ok) {
-    throw new ApiError(`HTTP ${response.status}`, response.status);
+    throw new ApiError("http", `HTTP ${response.status}`, response.status);
   }
   return parseMetrics(await response.text());
 };
