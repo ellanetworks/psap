@@ -4,9 +4,7 @@ description: Reference of the configuration file of Ella PSAP.
 
 # Configuration File
 
-Ella PSAP is configured using a YAML file. Start Ella PSAP with the `--config` flag to specify its path. Unknown keys are rejected. Changes take effect on restart.
-
-Everything else is in the database, and set with the UI or the [API](api/index.md).
+A YAML file, passed with `--config`. Unknown keys are rejected. Changes take effect on restart.
 
 ## Parameters
 

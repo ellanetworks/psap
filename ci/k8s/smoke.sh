@@ -103,7 +103,7 @@ api /status | jq -e --arg v "${version}" '.result.version == $v' >/dev/null || f
 api /readyz | jq -e '.result.ready' >/dev/null || fail "Ella PSAP is not ready"
 api /metrics | grep -q '^ellapsap_build_info' || fail "the metrics have no ellapsap_build_info"
 curl -fsS --max-time 10 "http://${PSAP_ADDR}:${API_PORT}/" | grep -q '<title>Ella PSAP</title>' || fail "the UI is not served"
-api /settings/retention -X PUT -H 'Content-Type: application/json' -d '{"max_age_days": 3, "max_calls": 42}' >/dev/null
+api /texts/retention -X PUT -H 'Content-Type: application/json' -d '{"max_age_days": 3}' >/dev/null
 k get service "${RELEASE}-sip" >/dev/null || fail "the SIP Service is missing"
 endstep
 
@@ -127,8 +127,8 @@ grep -q '"msg":"psap stopped"' "${WORK}/stopped.log" || fail "Ella PSAP did not 
 codes="$(awk -v uid="${uid}" '$1 == uid && NF == 2 { print $2 }' "${WORK}/watch.txt" | sort -u)"
 [ "${codes}" = 0 ] || fail "Ella PSAP exited with code '${codes}', want 0"
 
-api /settings/retention | jq -e '.result == {"max_age_days": 3, "max_calls": 42}' >/dev/null \
-  || fail "the retention settings did not survive the restart"
+api /texts/retention | jq -e '.result == {"max_age_days": 3}' >/dev/null \
+  || fail "the text retention did not survive the restart"
 echo "the database survived the restart"
 endstep
 

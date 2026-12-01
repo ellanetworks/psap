@@ -30,7 +30,7 @@ func openStore(t *testing.T) *db.DB {
 func testConfig(t *testing.T, store *db.DB) api.Config {
 	t.Helper()
 
-	return api.Config{Settings: store, Requests: api.NewRequestMetrics(), Logger: slog.New(slog.DiscardHandler)}
+	return api.Config{Texts: store, SMSCs: store, Requests: api.NewRequestMetrics(), Logger: slog.New(slog.DiscardHandler)}
 }
 
 func request(method, path, body string) *http.Request {

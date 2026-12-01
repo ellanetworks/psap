@@ -14,8 +14,10 @@ import (
 	"github.com/ellanetworks/psap/internal/api"
 	"github.com/ellanetworks/psap/internal/config"
 	"github.com/ellanetworks/psap/internal/db"
+	"github.com/ellanetworks/psap/internal/esme"
 	"github.com/ellanetworks/psap/internal/tracing"
 	"github.com/ellanetworks/psap/version"
+	"github.com/ellanetworks/smsc/smpp"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	versioncollector "github.com/prometheus/client_golang/prometheus/collectors/version"
@@ -80,13 +82,27 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 	requests := api.NewRequestMetrics()
 
+	esmes := esme.New(esme.Config{Handler: acknowledge{logger: cfg.Logger}, Logger: cfg.Logger})
+
+	defer func() {
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+		defer cancel()
+
+		esmes.Close(closeCtx)
+	}()
+
+	store := reconciling{DB: database, esmes: esmes, logger: cfg.Logger}
+	store.reconcile(ctx)
+
 	srv := &http.Server{
 		Handler: api.NewHandler(api.Config{
 			Frontend:        cfg.Frontend,
 			Ready:           readiness(database, cfg.Logger),
-			Metrics:         newRegistry(database, requests),
+			Metrics:         newRegistry(database, requests, esmes.Collectors()...),
 			Requests:        requests,
-			Settings:        database,
+			Texts:           database,
+			SMSCs:           store,
+			Sessions:        esmes,
 			SecureTransport: cfg.TLS != nil,
 			TracerProvider:  tp,
 			Logger:          cfg.Logger,
@@ -176,7 +192,7 @@ func readiness(database *db.DB, logger *slog.Logger) func(ctx context.Context) [
 	}
 }
 
-func newRegistry(database *db.DB, requests *api.RequestMetrics) *prometheus.Registry {
+func newRegistry(database *db.DB, requests *api.RequestMetrics, more ...prometheus.Collector) *prometheus.Registry {
 	v := version.Get()
 
 	build := prometheus.Labels{"version": v.Version}
@@ -192,6 +208,66 @@ func newRegistry(database *db.DB, requests *api.RequestMetrics) *prometheus.Regi
 	)
 	registry.MustRegister(database.Collectors()...)
 	registry.MustRegister(requests.Collectors()...)
+	registry.MustRegister(more...)
 
 	return registry
+}
+
+type reconciling struct {
+	*db.DB
+	esmes  *esme.Manager
+	logger *slog.Logger
+}
+
+func (r reconciling) reconcile(ctx context.Context) {
+	ctx = context.WithoutCancel(ctx)
+
+	smscs, err := r.ListSMSCs(ctx)
+	if err != nil {
+		r.logger.ErrorContext(ctx, "failed to read the SMSCs", slog.Any("error", err))
+		return
+	}
+
+	if err := r.esmes.Apply(ctx, smscs); err != nil {
+		r.logger.ErrorContext(ctx, "failed to apply the SMSCs", slog.Any("error", err))
+	}
+}
+
+func (r reconciling) CreateSMSC(ctx context.Context, s db.SMSC) (db.SMSC, error) {
+	out, err := r.DB.CreateSMSC(ctx, s)
+	if err == nil {
+		r.reconcile(ctx)
+	}
+
+	return out, err
+}
+
+func (r reconciling) UpdateSMSC(ctx context.Context, s db.SMSC) error {
+	err := r.DB.UpdateSMSC(ctx, s)
+	if err == nil {
+		r.reconcile(ctx)
+	}
+
+	return err
+}
+
+func (r reconciling) DeleteSMSC(ctx context.Context, name string) error {
+	err := r.DB.DeleteSMSC(ctx, name)
+	if err == nil {
+		r.reconcile(ctx)
+	}
+
+	return err
+}
+
+type acknowledge struct {
+	logger *slog.Logger
+}
+
+func (a acknowledge) Deliver(ctx context.Context, o esme.Origin, _ *smpp.Session, m *smpp.DeliverSM) smpp.Response {
+	a.logger.InfoContext(ctx, "text received", slog.String("smsc", o.SMSC), slog.String("account", o.Account),
+		slog.String("destination", m.Destination.Addr),
+		slog.Int("priority_flag", int(m.PriorityFlag)), slog.Int("data_coding", int(m.DataCoding)))
+
+	return smpp.Response{Status: smpp.StatusOK, PDU: &smpp.DeliverSMResp{}}
 }

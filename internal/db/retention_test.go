@@ -5,47 +5,31 @@ import (
 	"testing"
 )
 
-func TestRetentionDefaults(t *testing.T) {
-	t.Parallel()
-
-	r, err := openTestDB(t).GetRetention(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if want := (Retention{MaxAgeDays: 7, MaxCalls: 10000}); r != want {
-		t.Fatalf("retention = %+v, want %+v", r, want)
-	}
-}
-
-func TestUpdateRetention(t *testing.T) {
-	t.Parallel()
-
-	d := openTestDB(t)
-	want := Retention{MaxAgeDays: 30, MaxCalls: 500}
-
-	if err := d.UpdateRetention(t.Context(), want); err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := d.GetRetention(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if got != want {
-		t.Fatalf("retention = %+v, want %+v", got, want)
-	}
-}
-
-func TestUpdateRetentionRejectsOutOfRange(t *testing.T) {
+func TestTextRetention(t *testing.T) {
 	t.Parallel()
 
 	d := openTestDB(t)
 
-	for _, r := range []Retention{{MaxAgeDays: 0, MaxCalls: 1}, {MaxAgeDays: 1, MaxCalls: 0}, {MaxAgeDays: 3651, MaxCalls: 1}} {
-		if err := d.UpdateRetention(t.Context(), r); !errors.Is(err, ErrConstraintCheck) {
-			t.Errorf("UpdateRetention(%+v) = %v, want %v", r, err, ErrConstraintCheck)
+	r, err := d.GetTextRetention(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if r != (TextRetention{MaxAgeDays: 7}) {
+		t.Fatalf("default = %+v, want 7 days", r)
+	}
+
+	if err := d.UpdateTextRetention(t.Context(), TextRetention{MaxAgeDays: 30}); err != nil {
+		t.Fatal(err)
+	}
+
+	if r, err = d.GetTextRetention(t.Context()); err != nil || r.MaxAgeDays != 30 {
+		t.Fatalf("retention = %+v, %v, want 30 days", r, err)
+	}
+
+	for _, days := range []int{0, 3651} {
+		if err := d.UpdateTextRetention(t.Context(), TextRetention{MaxAgeDays: days}); !errors.Is(err, ErrConstraintCheck) {
+			t.Errorf("UpdateTextRetention(%d) = %v, want %v", days, err, ErrConstraintCheck)
 		}
 	}
 }

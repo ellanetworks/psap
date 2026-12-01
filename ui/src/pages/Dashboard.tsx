@@ -1,83 +1,132 @@
-import {
-  Alert,
-  Box,
-  Card,
-  CardContent,
-  Chip,
-  CircularProgress,
-  Typography,
-} from "@mui/material";
+import type { ReactNode } from "react";
+import { Box } from "@mui/material";
+import Grid from "@mui/material/Grid";
 import { useQuery } from "@tanstack/react-query";
+import { KpiCard, QUARTER, Ratio, Section } from "@/components/DashboardPanels";
 import PageHeader from "@/components/PageHeader";
-import { getReadiness, getStatus } from "@/queries/status";
+import { getMetrics, sumOf } from "@/queries/metrics";
+import { listSMSCs, smscStatus, type SMSC } from "@/queries/smscs";
+import { formatDateTime } from "@/utils/dates";
 
-export default function Dashboard() {
-  const status = useQuery({ queryKey: ["status"], queryFn: getStatus });
-  const readiness = useQuery({
-    queryKey: ["readiness"],
-    queryFn: getReadiness,
-    refetchInterval: 10000,
-  });
+export const DASHBOARD_REFRESH_MS = 5000;
 
-  return (
-    <Box>
-      <PageHeader
-        id="dashboard"
-        title="Dashboard"
-        description="A test Public Safety Answering Point for emergency calls and texts. Do not connect it to live emergency traffic."
+const BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB"];
+
+const sizeFormat = new Intl.NumberFormat(undefined, {
+  maximumFractionDigits: 2,
+});
+
+const formatBytes = (bytes: number): string => {
+  let n = bytes;
+  let i = 0;
+  while (n >= 1024 && i < BYTE_UNITS.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return `${sizeFormat.format(n)} ${BYTE_UNITS[i]}`;
+};
+
+function smscHealth(smscs: SMSC[]): {
+  hint: string;
+  value: ReactNode;
+  caption?: string;
+} {
+  const enabled = smscs.filter((s) => s.enabled);
+  if (enabled.length === 0) {
+    return { hint: "No SMSC is enabled.", value: "None" };
+  }
+  const bound = enabled.filter((s) => smscStatus(s) === "bound").length;
+  return {
+    hint: "Enabled SMSCs with every session bound, out of all enabled SMSCs.",
+    value: (
+      <Ratio
+        value={`${bound}/${enabled.length}`}
+        color={
+          bound === 0
+            ? "error.main"
+            : bound < enabled.length
+              ? "warning.main"
+              : undefined
+        }
       />
-      {status.isError && <Alert severity="error">{status.error.message}</Alert>}
-      {status.isPending ? (
-        <CircularProgress aria-label="Loading" />
-      ) : (
-        status.data && (
-          <Box
-            sx={{
-              display: "grid",
-              gap: 2,
-              gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" },
-            }}
-          >
-            <Tile label="Version" value={status.data.version} />
-            <Tile
-              label="Revision"
-              value={status.data.revision.slice(0, 12) || "development"}
-            />
-            <Card variant="outlined">
-              <CardContent>
-                <Typography variant="body2" color="textSecondary">
-                  Readiness
-                </Typography>
-                <Box sx={{ mt: 1 }}>
-                  {readiness.data ? (
-                    <Chip
-                      label={readiness.data.ready ? "Ready" : "Not ready"}
-                      color={readiness.data.ready ? "success" : "error"}
-                    />
-                  ) : (
-                    <Chip label="Unknown" />
-                  )}
-                </Box>
-              </CardContent>
-            </Card>
-          </Box>
-        )
-      )}
-    </Box>
-  );
+    ),
+    caption: "Bound",
+  };
 }
 
-function Tile({ label, value }: { label: string; value: string }) {
+export default function Dashboard() {
+  const smscs = useQuery({
+    queryKey: ["smscs"],
+    queryFn: listSMSCs,
+    refetchInterval: DASHBOARD_REFRESH_MS,
+  });
+  const metrics = useQuery({
+    queryKey: ["metrics"],
+    queryFn: getMetrics,
+    refetchInterval: DASHBOARD_REFRESH_MS,
+  });
+
+  const failedToLoad = (q: { error: Error | null; data: unknown }) =>
+    !!q.error && q.data === undefined;
+  const metricCard = {
+    loading: metrics.isPending,
+    error: failedToLoad(metrics),
+  };
+
+  const samples = metrics.data ?? [];
+  const memory = sumOf(samples, "process_resident_memory_bytes");
+  const database = sumOf(samples, "ellapsap_database_storage_bytes");
+  const startedAt = sumOf(samples, "process_start_time_seconds");
+  const smsc = smscHealth(smscs.data ?? []);
+
   return (
-    <Card variant="outlined">
-      <CardContent>
-        <Typography variant="body2" color="textSecondary">
-          {label}
-        </Typography>
-        <Typography variant="h5" sx={{ mt: 1 }}>
-          {value}
-        </Typography>
-      </CardContent>
-    </Card>
+    <Box component="section" aria-labelledby="dashboard-title">
+      <PageHeader id="dashboard-title" title="Dashboard" />
+
+      <Section title="Overview" first>
+        <Grid size={QUARTER}>
+          <KpiCard
+            title="SMSCs"
+            hint={smsc.hint}
+            loading={smscs.isPending}
+            error={failedToLoad(smscs)}
+            value={smsc.value}
+            caption={smsc.caption}
+            to="/smscs"
+          />
+        </Grid>
+      </Section>
+
+      <Section title="System">
+        <Grid size={QUARTER}>
+          <KpiCard
+            title="Process Memory"
+            hint="RAM used by the Ella PSAP process (resident set size): what the operating system and a container memory limit count."
+            {...metricCard}
+            value={memory === undefined ? "N/A" : formatBytes(memory)}
+          />
+        </Grid>
+        <Grid size={QUARTER}>
+          <KpiCard
+            title="Database Size"
+            hint="Size of the database on disk, its write-ahead log included."
+            {...metricCard}
+            value={database === undefined ? "N/A" : formatBytes(database)}
+          />
+        </Grid>
+        <Grid size={QUARTER}>
+          <KpiCard
+            title="Up Since"
+            hint="Time when the Ella PSAP process was started."
+            {...metricCard}
+            value={
+              startedAt === undefined
+                ? "N/A"
+                : formatDateTime(new Date(startedAt * 1000).toISOString())
+            }
+          />
+        </Grid>
+      </Section>
+    </Box>
   );
 }

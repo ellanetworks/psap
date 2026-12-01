@@ -6,11 +6,16 @@ description: Reference of the logs, metrics and traces of Ella PSAP.
 
 ## Logs
 
-Ella PSAP writes JSON logs to standard output, one object per line. Each object has `ts`, `level` and `msg`. Logs written while a trace is active also have `trace_id`, `span_id` and `trace_flags`.
+JSON, one object per line, on standard output.
+
+| Field | Present |
+| ----- | ------- |
+| `ts`, `level`, `msg` | Always. |
+| `trace_id`, `span_id`, `trace_flags` | While a trace is active. |
 
 ## Metrics
 
-Ella PSAP exposes Prometheus metrics at [`GET /api/v1/metrics`](api/metrics.md).
+Served at [`GET /api/v1/metrics`](api/metrics.md), with the Go runtime (`go_*`) and process (`process_*`) metrics.
 
 | Metric | Type | Labels | Description |
 | ------ | ---- | ------ | ----------- |
@@ -19,13 +24,19 @@ Ella PSAP exposes Prometheus metrics at [`GET /api/v1/metrics`](api/metrics.md).
 | `ellapsap_database_query_duration_seconds` | histogram | `pool` (`read`, `write`) | Duration of database calls. |
 | `ellapsap_database_query_errors_total` | counter | `pool` (`read`, `write`) | Database calls that failed. |
 | `ellapsap_database_storage_bytes` | gauge | `file` (`main`, `wal`) | Size of the database on disk. |
-
-Go runtime (`go_*`) and process (`process_*`) metrics are also exposed.
+| `ellapsap_smpp_sessions` | gauge | `smsc`, `account` (`texts`, `aml`), `status` (`connecting`, `bound`, `disconnected`) | SMPP sessions to the SMSCs. |
 
 ## Traces
 
-With `telemetry.enabled`, Ella PSAP exports OpenTelemetry traces over OTLP/gRPC to `telemetry.otlp_endpoint`. The service name is `ella-psap`. Each API request is a span, except `/api/v1/livez`, `/api/v1/readyz`, `/api/v1/metrics` and `/api/v1/pprof/`. Database calls are child spans of the request that made them. Incoming `traceparent` headers are honoured.
+OpenTelemetry traces, exported over OTLP/gRPC when `telemetry.enabled` is set.
+
+| Item | Value |
+| ---- | ----- |
+| Endpoint | `telemetry.otlp_endpoint` |
+| Service name | `ella-psap` |
+| Spans | One per API request, except `/api/v1/livez`, `/api/v1/readyz`, `/api/v1/metrics` and `/api/v1/pprof/`. Database calls are its children. |
+| Propagation | W3C `traceparent` on incoming requests. |
 
 ## Profiles
 
-Ella PSAP serves Go runtime profiles under [`/api/v1/pprof/`](api/pprof.md).
+Go runtime profiles under [`/api/v1/pprof/`](api/pprof.md).
