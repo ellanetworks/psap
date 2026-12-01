@@ -56,11 +56,11 @@ func (s *store) EndCall(_ context.Context, id int64, state string) error {
 	return nil
 }
 
-func (s *store) get(id int64) db.Call {
+func (s *store) first() db.Call {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return s.calls[id]
+	return s.calls[1]
 }
 
 type notifier struct{}
@@ -224,8 +224,12 @@ func TestReliableRingingAndLocationUpdate(t *testing.T) {
 
 	p, st := start(t)
 
+	first := "--f\r\nContent-Type: application/sdp\r\n\r\n" + sdp + "--f\r\nContent-Type: application/pidf+xml\r\n\r\n" +
+		strings.Replace(strings.Replace(pidf, "<gml:Point><gml:pos>45.4 -75.7</gml:pos></gml:Point>",
+			`<gs:Circle xmlns:gs="http://www.opengis.net/pidflo/1.0"><gml:pos>45.4 -75.7</gml:pos><gs:radius uom="urn:ogc:def:uom:EPSG::9001">50</gs:radius></gs:Circle>`, 1), "GPS", "Cell", 1) +
+		"\r\n--f--\r\n"
 	p.send(p.request("INVITE", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-u", "1",
-		"Require: 100rel\r\nSupported: 100rel\r\nContent-Type: application/sdp\r\n", sdp))
+		"Require: 100rel\r\nSupported: 100rel\r\nContent-Type: multipart/mixed;boundary=f\r\n", first))
 
 	ringing := p.expect(180)
 	rseq := header(ringing, "RSeq")
@@ -249,9 +253,65 @@ func TestReliableRingingAndLocationUpdate(t *testing.T) {
 	}
 
 	deadline := time.Now().Add(5 * time.Second)
-	for !strings.Contains(st.get(1).Locations, `"Point"`) {
+	for !strings.Contains(st.first().Locations, `"Point"`) || !strings.Contains(st.first().Locations, "Circle") {
 		if time.Now().After(deadline) {
-			t.Fatalf("locations after UPDATE = %s", st.get(1).Locations)
+			t.Fatalf("locations after UPDATE = %s", st.first().Locations)
+		}
+
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// RFC 6881 section 15
+func TestTestCallsAreRefused(t *testing.T) {
+	t.Parallel()
+
+	p, st := start(t)
+
+	p.send(p.request("INVITE", "urn:service:test.sos", "<urn:service:test.sos>", "z9hG4bK-t", "1",
+		"Content-Type: application/sdp\r\n", sdp))
+	p.expect(404)
+
+	if len(st.calls) != 0 {
+		t.Fatalf("a test call was stored: %+v", st.calls)
+	}
+}
+
+// RFC 3262 section 5
+func TestReliableRingingWithoutOffer(t *testing.T) {
+	t.Parallel()
+
+	p, _ := start(t)
+
+	p.send(p.request("INVITE", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-n", "1", "Require: 100rel\r\n", ""))
+
+	ringing := p.expect(180)
+	if !strings.Contains(ringing, "m=audio 0 ") || header(ringing, "RSeq") == "" {
+		t.Fatalf("reliable 180 without an offer: %s", ringing)
+	}
+
+	if c := header(ringing, "Contact"); c != "<sip:"+p.psap+">" {
+		t.Fatalf("Contact = %q", c)
+	}
+}
+
+func TestByeBeforeAnswerIsAbandoned(t *testing.T) {
+	t.Parallel()
+
+	p, st := start(t)
+
+	p.send(p.request("INVITE", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-y", "1", "Content-Type: application/sdp\r\n", sdp))
+
+	ringing := p.expect(180)
+	contact := strings.Trim(header(ringing, "Contact"), "<>")
+
+	p.send(p.request("BYE", contact, header(ringing, "To"), "z9hG4bK-z", "2", "", ""))
+	p.expect(200)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for st.first().State != db.CallAbandoned {
+		if time.Now().After(deadline) {
+			t.Fatalf("state after BYE = %q", st.first().State)
 		}
 
 		time.Sleep(20 * time.Millisecond)

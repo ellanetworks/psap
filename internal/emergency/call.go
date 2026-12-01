@@ -1,6 +1,9 @@
 package emergency
 
 import (
+	"net/netip"
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/ellanetworks/ims/sip"
@@ -51,19 +54,27 @@ func Locations(m *sip.Request) ([]LocationSource, []string) {
 		}
 
 		for _, a := range values {
-			locSrc, _ := a.Params.Get("loc-src")
+			locSrc := sourceOf(a)
 
 			uri := a.URI.String()
+			if seen[uri] {
+				continue
+			}
+
+			seen[uri] = true
+
 			if !strings.EqualFold(a.URI.Scheme, "cid") {
 				out = append(out, LocationSource{Reference: uri, LocSrc: locSrc})
 				continue
 			}
 
-			id := uri[len(a.URI.Scheme)+1:]
-
-			part, ok, err := content.ByContentID(id)
+			part, ok, err := content.ByContentID(uri)
 			if err != nil || !ok {
 				warnings = append(warnings, "Geolocation "+uri+" names no body part")
+				continue
+			}
+
+			if seen[part.ContentID()] {
 				continue
 			}
 
@@ -83,16 +94,19 @@ func Locations(m *sip.Request) ([]LocationSource, []string) {
 		}
 	}
 
-	parts, err := content.Parts()
-	if err != nil {
+	var unreferenced []sip.BodyPart
+
+	if _, _, err := content.FindFunc(func(p sip.BodyPart) bool {
+		if p.MediaType() == pidfLOType && (p.ContentID() == "" || !seen[p.ContentID()]) {
+			unreferenced = append(unreferenced, p)
+		}
+
+		return false
+	}); err != nil {
 		return out, append(warnings, "body: "+err.Error())
 	}
 
-	for _, p := range parts {
-		if p.MediaType() != pidfLOType || seen[p.ContentID()] {
-			continue
-		}
-
+	for _, p := range unreferenced {
 		locs, w, err := ParsePIDFLO(p.Body)
 		warnings = append(warnings, w...)
 
@@ -107,6 +121,37 @@ func Locations(m *sip.Request) ([]LocationSource, []string) {
 	}
 
 	return out, warnings
+}
+
+// RFC 8787 section 4
+func sourceOf(a sip.Address) string {
+	v, _ := a.Params.Get("loc-src")
+	if _, err := netip.ParseAddr(strings.Trim(v, "[]")); err == nil {
+		return ""
+	}
+
+	return v
+}
+
+// ETSI TS 103 479 clause 6.1.2.10
+// RFC 6881 section 15
+func IsTest(service string) bool {
+	s := strings.ToLower(service)
+
+	return strings.HasPrefix(s, "urn:service:test.") ||
+		(s == "urn:service:sos.test" || strings.HasPrefix(s, "urn:service:sos.") && strings.HasSuffix(s, ".test"))
+}
+
+func Merge(known, received []LocationSource) []LocationSource {
+	out := slices.Clone(known)
+
+	for _, r := range received {
+		if !slices.ContainsFunc(out, func(k LocationSource) bool { return reflect.DeepEqual(k, r) }) {
+			out = append(out, r)
+		}
+	}
+
+	return out
 }
 
 // TS 23.167 clause 7.5.2

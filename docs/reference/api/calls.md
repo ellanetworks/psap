@@ -45,7 +45,7 @@ The state of a call.
 | State | Meaning |
 | ----- | ------- |
 | `ringing` | The call waits for a call taker. |
-| `abandoned` | The caller hung up while it rang. |
+| `abandoned` | A CANCEL or a BYE ended the call while it rang. |
 | `ended` | The call ended for another reason, such as a restart of Ella PSAP. |
 
 ### Locations
@@ -55,22 +55,24 @@ One location carried in the call, by value in PIDF-LO or by reference.
 | Field | Type | Description |
 | ----- | ---- | ----------- |
 | `shape` | object | See [Shapes](#shapes). Absent for a civic address or a reference. |
-| `civic` | array | The civic address elements, in order, each a `name` (such as `RD` or `HNO`) and a `value`. |
+| `civic` | array | The civic address elements, in order, each a `name` (such as `RD` or `HNO`) and a `value`. An element outside the civic address namespaces is named `namespace:name`. |
+| `lang` | string | The language of the civic address. |
 | `method` | string | How the location was found, such as `Cell` or `GPS`. |
 | `provided_by` | string | Who provided the location. |
-| `confidence` | integer | Percent. Absent means 95 for a shape other than a point. |
+| `confidence` | number | Percent. Absent means 95 for a shape other than a point, unless `confidence_unknown` is `true`. |
+| `confidence_unknown` | boolean | The confidence is `unknown`, or could not be read. |
 | `timestamp` | string | Time the location was found. |
 | `reference` | string | A location URI from `Geolocation`. Ella PSAP does not fetch it. |
 | `loc_src` | string | The `loc-src` of the `Geolocation` entry. |
 
 ### Shapes
 
-A geodetic shape, in WGS 84. Lengths are in metres, angles in degrees from north.
+A geodetic shape, in WGS 84. Lengths are in metres. `orientation` and `start_angle` are in degrees clockwise from north; `opening_angle` is in degrees clockwise from `start_angle`.
 
 | Field | Type | Description |
 | ----- | ---- | ----------- |
 | `type` | string | `Point`, `Polygon`, `Circle`, `Ellipse`, `ArcBand`, `Sphere`, `Ellipsoid` or `Prism`. |
-| `positions` | array | `latitude`, `longitude` and optional `altitude`. The centre, or the polygon's points. |
+| `positions` | array | `latitude`, `longitude` and `altitude` in 3D. The centre, the site of an arc band, or the polygon's points. |
 | `radius` | number | Circle and sphere. |
 | `inner_radius`, `outer_radius`, `start_angle`, `opening_angle` | number | Arc band. |
 | `semi_major_axis`, `semi_minor_axis`, `orientation` | number | Ellipse and ellipsoid. |

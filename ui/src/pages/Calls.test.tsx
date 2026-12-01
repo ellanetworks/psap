@@ -122,6 +122,50 @@ describe("Calls", () => {
     ).toBeInTheDocument();
   });
 
+  it("says what the network does not know", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubApi({
+        "/api/v1/calls/7": () =>
+          json(200, {
+            result: {
+              ...call,
+              locations: [
+                {
+                  shape: {
+                    type: "Point",
+                    positions: [{ latitude: 1, longitude: 2, altitude: 30 }],
+                  },
+                },
+                {
+                  shape: {
+                    type: "Circle",
+                    positions: [{ latitude: 1, longitude: 2 }],
+                    radius: 10,
+                  },
+                  confidence_unknown: true,
+                },
+              ],
+            },
+          }),
+      }),
+    );
+
+    renderWithClient(
+      <Routes>
+        <Route path="/calls/:id" element={<CallDetail />} />
+      </Routes>,
+      "/calls/7",
+      callTakerAuth,
+    );
+
+    expect(await screen.findByText("not given")).toBeInTheDocument();
+    expect(screen.getByText("30 m")).toBeInTheDocument();
+    expect(
+      screen.getByText("within 10 m, confidence unknown"),
+    ).toBeInTheDocument();
+  });
+
   it("says when a call carries no location", async () => {
     vi.stubGlobal(
       "fetch",

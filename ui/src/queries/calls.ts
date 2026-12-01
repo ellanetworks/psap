@@ -35,9 +35,11 @@ export interface Shape {
 export interface CallLocation {
   shape?: Shape;
   civic?: { name: string; value: string }[];
+  lang?: string;
   method?: string;
   provided_by?: string;
   confidence?: number;
+  confidence_unknown?: boolean;
   timestamp?: string;
   reference?: string;
   loc_src?: string;

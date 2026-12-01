@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { offset, outline } from "@/utils/shapes";
+import { centroid, offset, outline } from "@/utils/shapes";
 
 describe("shapes", () => {
   it("moves 1 km north by about 0.009 degrees", () => {
@@ -31,5 +31,35 @@ describe("shapes", () => {
         radius: 50,
       }),
     ).toEqual({ kind: "circle", at: [1, 2], radius: 50 });
+  });
+
+  it("finds the centroid of an arc band away from its site", () => {
+    const c = centroid({
+      type: "ArcBand",
+      positions: [{ latitude: 0, longitude: 0 }],
+      inner_radius: 1000,
+      outer_radius: 2000,
+      start_angle: 0,
+      opening_angle: 0.0001,
+    });
+    expect(c?.latitude).toBeCloseTo(
+      offset({ latitude: 0, longitude: 0 }, 0, 1555.6)[0],
+      4,
+    );
+  });
+
+  it("finds the centroid of a closed square", () => {
+    const c = centroid({
+      type: "Polygon",
+      positions: [
+        { latitude: 0, longitude: 0 },
+        { latitude: 0, longitude: 0.002 },
+        { latitude: 0.002, longitude: 0.002 },
+        { latitude: 0.002, longitude: 0 },
+        { latitude: 0, longitude: 0 },
+      ],
+    });
+    expect(c?.latitude).toBeCloseTo(0.001, 6);
+    expect(c?.longitude).toBeCloseTo(0.001, 6);
   });
 });

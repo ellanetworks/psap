@@ -21,11 +21,14 @@ import {
   type CallLocation,
   type Shape,
 } from "@/queries/calls";
-import { formatCivic } from "@/utils/civic";
+import { civicDetails, formatCivic } from "@/utils/civic";
 import { formatTimestamp } from "@/utils/dates";
+import { centroid, corners } from "@/utils/shapes";
+
+const round = (n: number | undefined) => Math.round(n ?? 0);
 
 const position = (s: Shape) => {
-  const p = s.positions[0];
+  const p = centroid(s);
   return p ? `${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}` : "";
 };
 
@@ -33,17 +36,38 @@ function accuracy(s: Shape): string {
   switch (s.type) {
     case "Circle":
     case "Sphere":
-      return `within ${Math.round(s.radius ?? 0)} m`;
+      return `within ${round(s.radius)} m`;
     case "Ellipse":
     case "Ellipsoid":
-      return `ellipse of ${Math.round(s.semi_major_axis ?? 0)} × ${Math.round(s.semi_minor_axis ?? 0)} m`;
+      return `within an ellipse of ${round(2 * (s.semi_major_axis ?? 0))} × ${round(2 * (s.semi_minor_axis ?? 0))} m`;
     case "ArcBand":
-      return `${Math.round(s.inner_radius ?? 0)} to ${Math.round(s.outer_radius ?? 0)} m away`;
+      return `${round(s.inner_radius)} to ${round(s.outer_radius)} m from the site, over ${round(s.opening_angle)}°`;
     case "Polygon":
     case "Prism":
-      return `area of ${s.positions.length} points`;
+      return `within an area of ${corners(s.positions).length} corners`;
     case "Point":
-      return "point";
+      return "not given";
+  }
+}
+
+function confidence(l: CallLocation, s: Shape): string {
+  if (s.type === "Point") return "";
+  if (l.confidence_unknown) return ", confidence unknown";
+  return `, ${l.confidence ?? 95}% confidence`;
+}
+
+function altitude(s: Shape): string | undefined {
+  const a = s.positions[0]?.altitude;
+  if (a === undefined) return undefined;
+  switch (s.type) {
+    case "Sphere":
+      return `${round(a)} m ± ${round(s.radius)} m`;
+    case "Ellipsoid":
+      return `${round(a)} m ± ${round(s.vertical_axis)} m`;
+    case "Prism":
+      return `${round(a)} to ${round(a + (s.height ?? 0))} m`;
+    default:
+      return `${round(a)} m`;
   }
 }
 
@@ -54,18 +78,14 @@ function rows(l: CallLocation): [string, string][] {
   }
   if (l.shape) {
     out.push(["Position", position(l.shape)]);
-    out.push([
-      "Accuracy",
-      accuracy(l.shape) +
-        (l.confidence !== undefined
-          ? `, ${l.confidence}% confidence`
-          : l.shape.type !== "Point"
-            ? ", 95% confidence"
-            : ""),
-    ]);
+    out.push(["Accuracy", accuracy(l.shape) + confidence(l, l.shape)]);
+    const alt = altitude(l.shape);
+    if (alt) out.push(["Altitude", alt]);
   }
   if (l.civic && l.civic.length > 0) {
     out.push(["Address", formatCivic(l.civic)]);
+    const details = civicDetails(l.civic);
+    if (details) out.push(["Address details", details]);
   }
   if (l.method) out.push(["Method", l.method]);
   if (l.provided_by || l.loc_src) {

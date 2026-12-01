@@ -208,3 +208,138 @@ func FuzzParsePIDFLO(f *testing.F) {
 		_, _, _ = ParsePIDFLO(b)
 	})
 }
+
+func geopriv(info, extra string) string {
+	return `<presence xmlns="urn:ietf:params:xml:ns:pidf" xmlns:gp="urn:ietf:params:xml:ns:pidf:geopriv10" xmlns:gml="http://www.opengis.net/gml" xmlns:gs="http://www.opengis.net/pidflo/1.0" xmlns:con="urn:ietf:params:xml:ns:geopriv:conf" xmlns:ca="urn:ietf:params:xml:ns:pidf:geopriv10:civicAddr" entity="pres:a@b"><tuple id="t"><status><gp:geopriv><gp:location-info>` +
+		info + `</gp:location-info><gp:usage-rules/>` + extra + `</gp:geopriv></status></tuple></presence>`
+}
+
+func TestParse3DShapes(t *testing.T) {
+	t.Parallel()
+
+	prism := `<gs:Prism srsName="urn:ogc:def:crs:EPSG::4979"><gs:base><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>
+		42.556844 -73.248157 36.6 42.656844 -73.248157 36.6 42.656844 -73.348157 36.6 42.556844 -73.348157 36.6 42.556844 -73.248157 36.6
+		</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gs:base><gs:height uom="urn:ogc:def:uom:EPSG::9001">2.4</gs:height></gs:Prism>`
+
+	locs, warnings, err := ParsePIDFLO([]byte(geopriv(prism, "")))
+	if err != nil || len(warnings) != 0 || len(locs) != 1 {
+		t.Fatalf("prism = %+v, %v, %v", locs, warnings, err)
+	}
+
+	s := locs[0].Shape
+	if len(s.Positions) != 5 || s.Positions[1].Latitude != 42.656844 || *s.Positions[1].Altitude != 36.6 || *s.Height != 2.4 {
+		t.Fatalf("prism shape = %+v", s)
+	}
+
+	polygon := `<gml:Polygon srsName="urn:ogc:def:crs:EPSG::4979"><gml:exterior><gml:LinearRing><gml:posList>
+		43.311 -73.422 10 43.111 -73.322 10 43.111 -73.222 10 43.311 -73.422 10</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon>`
+
+	locs, _, _ = ParsePIDFLO([]byte(geopriv(polygon, "")))
+	if len(locs) != 1 || len(locs[0].Shape.Positions) != 4 || locs[0].Shape.Positions[1].Longitude != -73.322 {
+		t.Fatalf("3D polygon = %+v", locs)
+	}
+
+	mismatch := `<gml:Point srsName="urn:ogc:def:crs:EPSG::4326"><gml:pos>1 2 3</gml:pos></gml:Point>`
+	if locs, w, _ := ParsePIDFLO([]byte(geopriv(mismatch, ""))); len(locs) != 0 || len(w) != 1 {
+		t.Fatalf("3 coordinates in 2D = %+v, %v", locs, w)
+	}
+}
+
+func TestParseConfidence(t *testing.T) {
+	t.Parallel()
+
+	circle := `<gs:Circle><gml:pos>1 2</gml:pos><gs:radius uom="urn:ogc:def:uom:EPSG::9001">3</gs:radius></gs:Circle>`
+
+	locs, _, _ := ParsePIDFLO([]byte(geopriv(circle+`<con:confidence pdf="normal">67.5</con:confidence>`, "")))
+	if len(locs) != 1 || *locs[0].Confidence != 67.5 || locs[0].ConfidenceUnknown {
+		t.Fatalf("decimal = %+v", locs)
+	}
+
+	locs, _, _ = ParsePIDFLO([]byte(geopriv(circle+`<con:confidence>unknown</con:confidence>`, "")))
+	if len(locs) != 1 || locs[0].Confidence != nil || !locs[0].ConfidenceUnknown {
+		t.Fatalf("unknown = %+v", locs)
+	}
+}
+
+func TestParseCivicAndProvider(t *testing.T) {
+	t.Parallel()
+
+	civic := `<ca:civicAddress xml:lang="en"><ca:country>CA</ca:country><ca:RD>Main</ca:RD><x:Other xmlns:x="urn:example">1</x:Other></ca:civicAddress>` +
+		`<ca:civicAddress xml:lang="fr"><ca:country>CA</ca:country><ca:RD>Principale</ca:RD></ca:civicAddress>`
+	provider := `<gp:provided-by><EmergencyCallDataValue><EmergencyCallData.ProviderInfo xmlns="urn:ietf:params:xml:ns:EmergencyCallData:ProviderInfo">` +
+		`<DataProviderReference>ref@x</DataProviderReference><DataProviderString>Access Network Examples</DataProviderString>` +
+		`</EmergencyCallData.ProviderInfo></EmergencyCallDataValue></gp:provided-by>`
+
+	locs, _, err := ParsePIDFLO([]byte(geopriv(civic, provider)))
+	if err != nil || len(locs) != 2 {
+		t.Fatalf("civics = %+v, %v", locs, err)
+	}
+
+	if locs[0].Lang != "en" || locs[1].Lang != "fr" || locs[1].Civic[1].Value != "Principale" ||
+		locs[0].Civic[2].Name != "urn:example:Other" || locs[1].ProvidedBy != "Access Network Examples" {
+		t.Fatalf("civics = %+v", locs)
+	}
+}
+
+func TestParseAngles(t *testing.T) {
+	t.Parallel()
+
+	ellipse := `<gs:Ellipse><gml:pos>1 2</gml:pos><gs:semiMajorAxis uom="urn:ogc:def:uom:EPSG::9001">10</gs:semiMajorAxis>` +
+		`<gs:semiMinorAxis uom="urn:ogc:def:uom:EPSG::9001">5</gs:semiMinorAxis><gs:orientation uom="urn:ogc:def:uom:EPSG::9102">-30</gs:orientation></gs:Ellipse>`
+
+	if locs, w, _ := ParsePIDFLO([]byte(geopriv(ellipse, ""))); len(locs) != 1 || *locs[0].Shape.Orientation != -30 {
+		t.Fatalf("negative orientation = %+v, %v", locs, w)
+	}
+
+	underscored := `<gml:Point><gml:pos>1_0 2</gml:pos></gml:Point>`
+	if locs, _, _ := ParsePIDFLO([]byte(geopriv(underscored, ""))); len(locs) != 0 {
+		t.Fatalf("1_0 accepted: %+v", locs)
+	}
+}
+
+func TestLocationsReferences(t *testing.T) {
+	t.Parallel()
+
+	body := "--o\r\nContent-Type: application/sdp\r\n\r\nv=0\r\n" +
+		"--o\r\nContent-Type: multipart/mixed;boundary=i\r\n\r\n" +
+		"--i\r\nContent-Type: application/pidf+xml\r\nContent-ID: <loc1@ims.example.com>\r\n\r\n" + pidfCircle + "\r\n" +
+		"--i\r\nContent-Type: application/pidf+xml\r\n\r\n" + geopriv(`<gml:Point><gml:pos>3 4</gml:pos></gml:Point>`, "") + "\r\n" +
+		"--i--\r\n--o--\r\n"
+
+	req := invite(t, "Geolocation: <cid:loc1%40ims.example.com>;loc-src=192.0.2.1, <cid:loc1@ims.example.com>\r\n"+
+		"Content-Type: multipart/mixed;boundary=o\r\n", body)
+
+	locs, warnings := Locations(req)
+	if len(warnings) != 0 || len(locs) != 3 || locs[0].LocSrc != "" || locs[2].Shape.Positions[0].Latitude != 3 {
+		t.Fatalf("locations = %+v, %v", locs, warnings)
+	}
+}
+
+func TestIsTest(t *testing.T) {
+	t.Parallel()
+
+	for s, want := range map[string]bool{
+		"urn:service:test.sos":      true,
+		"URN:service:test.sos.fire": true,
+		"urn:service:sos.test":      true,
+		"urn:service:sos.fire.test": true,
+		"urn:service:sos":           false,
+		"urn:service:sos.police":    false,
+		"tel:911":                   false,
+	} {
+		if IsTest(s) != want {
+			t.Errorf("IsTest(%q) = %v", s, !want)
+		}
+	}
+}
+
+func TestMerge(t *testing.T) {
+	t.Parallel()
+
+	a := LocationSource{Reference: "https://a"}
+	b := LocationSource{Reference: "https://b"}
+
+	if got := Merge([]LocationSource{a}, []LocationSource{a, b}); len(got) != 2 || got[1].Reference != b.Reference {
+		t.Fatalf("Merge = %+v", got)
+	}
+}

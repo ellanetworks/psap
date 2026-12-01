@@ -3,6 +3,7 @@ package emergency
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -17,12 +18,19 @@ const (
 	gmlNS        = "http://www.opengis.net/gml"
 	shapesNS     = "http://www.opengis.net/pidflo/1.0"
 	civicNS      = "urn:ietf:params:xml:ns:pidf:geopriv10:civicAddr"
+	civicExtNS   = "urn:ietf:params:xml:ns:pidf:geopriv10:civicAddr:ext"
+	xmlNS        = "http://www.w3.org/XML/1998/namespace"
 	confidenceNS = "urn:ietf:params:xml:ns:geopriv:conf"
 
 	uomMetres  = "urn:ogc:def:uom:EPSG::9001"
 	uomDegrees = "urn:ogc:def:uom:EPSG::9102"
 	uomRadians = "urn:ogc:def:uom:EPSG::9101"
+
+	crs2D = "urn:ogc:def:crs:EPSG::4326"
+	crs3D = "urn:ogc:def:crs:EPSG::4979"
 )
+
+var xsDouble = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
 
 const (
 	ShapePoint     = "Point"
@@ -62,12 +70,14 @@ type CivicElement struct {
 }
 
 type Location struct {
-	Shape      *Shape         `json:"shape,omitempty"`
-	Civic      []CivicElement `json:"civic,omitempty"`
-	Method     string         `json:"method,omitempty"`
-	ProvidedBy string         `json:"provided_by,omitempty"`
-	Confidence *int           `json:"confidence,omitempty"`
-	Timestamp  *time.Time     `json:"timestamp,omitempty"`
+	Shape             *Shape         `json:"shape,omitempty"`
+	Civic             []CivicElement `json:"civic,omitempty"`
+	Lang              string         `json:"lang,omitempty"`
+	Method            string         `json:"method,omitempty"`
+	ProvidedBy        string         `json:"provided_by,omitempty"`
+	Confidence        *float64       `json:"confidence,omitempty"`
+	ConfidenceUnknown bool           `json:"confidence_unknown,omitempty"`
+	Timestamp         *time.Time     `json:"timestamp,omitempty"`
 }
 
 // RFC 4119 section 2.2
@@ -92,12 +102,11 @@ func ParsePIDFLO(body []byte) ([]Location, []string, error) {
 
 		for _, c := range e.Elements() {
 			if c.Name.Space == geoprivNS && c.Name.Local == "geopriv" {
-				l, w := parseGeopriv(c)
-				l.Timestamp = ts
-
+				locs, w := parseGeopriv(c)
 				warnings = append(warnings, w...)
 
-				if l.Shape != nil || len(l.Civic) > 0 {
+				for _, l := range locs {
+					l.Timestamp = ts
 					out = append(out, l)
 				}
 
@@ -128,10 +137,13 @@ func timestampOf(e *xmltree.Element) *time.Time {
 }
 
 // RFC 4119 section 2.2.1
+// RFC 5139 section 3.5
 // RFC 5491 section 5
-func parseGeopriv(g *xmltree.Element) (Location, []string) {
+func parseGeopriv(g *xmltree.Element) ([]Location, []string) {
 	var (
 		l        Location
+		civics   [][]CivicElement
+		langs    []string
 		warnings []string
 	)
 
@@ -141,11 +153,13 @@ func parseGeopriv(g *xmltree.Element) (Location, []string) {
 			for _, e := range c.Elements() {
 				switch {
 				case e.Name.Space == civicNS && e.Name.Local == "civicAddress":
-					l.Civic = parseCivic(e)
-				case e.Name.Space == confidenceNS && e.Name.Local == "confidence":
-					if n, err := strconv.Atoi(strings.TrimSpace(e.Text())); err == nil && n > 0 && n < 100 {
-						l.Confidence = &n
+					if civic := parseCivic(e); len(civic) > 0 {
+						lang, _ := e.AttrValue(xmlNS, "lang")
+
+						civics, langs = append(civics, civic), append(langs, lang)
 					}
+				case e.Name.Space == confidenceNS && e.Name.Local == "confidence":
+					l.Confidence, l.ConfidenceUnknown, warnings = parseConfidence(e, warnings)
 				case e.Name.Space == gmlNS || e.Name.Space == shapesNS:
 					if l.Shape != nil {
 						warnings = append(warnings, "a location-info holds more than one shape; the first is kept")
@@ -168,16 +182,81 @@ func parseGeopriv(g *xmltree.Element) (Location, []string) {
 		}
 	}
 
-	return l, warnings
-}
+	var out []Location
 
-func providedBy(e *xmltree.Element) string {
-	if t := strings.TrimSpace(e.Text()); t != "" {
-		return t
+	if l.Shape != nil || len(civics) == 0 {
+		if len(civics) > 0 {
+			l.Civic, l.Lang = civics[0], langs[0]
+			civics, langs = civics[1:], langs[1:]
+		}
+
+		if l.Shape != nil || len(l.Civic) > 0 {
+			out = append(out, l)
+		}
 	}
 
+	for i, civic := range civics {
+		out = append(out, Location{Civic: civic, Lang: langs[i], Method: l.Method, ProvidedBy: l.ProvidedBy})
+	}
+
+	return out, warnings
+}
+
+// RFC 7459 section 4.1
+// RFC 7459 section 7
+func parseConfidence(e *xmltree.Element, warnings []string) (*float64, bool, []string) {
+	v := strings.TrimSpace(e.Text())
+	if strings.EqualFold(v, "unknown") {
+		return nil, true, warnings
+	}
+
+	n, err := number(v)
+	if err != nil || n <= 0 || n >= 100 {
+		return nil, true, append(warnings, fmt.Sprintf("confidence %q is not a percentage between 0 and 100", v))
+	}
+
+	return &n, false, warnings
+}
+
+// RFC 7852 section 6.2
+// RFC 7852 section 6.3
+func providedBy(e *xmltree.Element) string {
+	if name := find(e, "DataProviderString"); name != "" {
+		return name
+	}
+
+	var first func(*xmltree.Element) string
+
+	first = func(x *xmltree.Element) string {
+		if x.Name.Local == "DataProviderReference" || x.Name.Local == "EmergencyCallDataReference" {
+			return ""
+		}
+
+		if t := strings.TrimSpace(x.Text()); t != "" {
+			return t
+		}
+
+		for _, c := range x.Elements() {
+			if t := first(c); t != "" {
+				return t
+			}
+		}
+
+		return ""
+	}
+
+	return first(e)
+}
+
+func find(e *xmltree.Element, local string) string {
 	for _, c := range e.Elements() {
-		if t := providedBy(c); t != "" {
+		if c.Name.Local == local {
+			if t := strings.TrimSpace(c.Text()); t != "" {
+				return t
+			}
+		}
+
+		if t := find(c, local); t != "" {
 			return t
 		}
 	}
@@ -186,36 +265,64 @@ func providedBy(e *xmltree.Element) string {
 }
 
 // RFC 5139 section 4
+// RFC 6848 section 4
 func parseCivic(e *xmltree.Element) []CivicElement {
 	var out []CivicElement
 
 	for _, c := range e.Elements() {
-		if v := strings.TrimSpace(c.Text()); v != "" {
-			out = append(out, CivicElement{Name: c.Name.Local, Value: v})
+		v := strings.TrimSpace(c.Text())
+		if v == "" {
+			continue
 		}
+
+		name := c.Name.Local
+		if c.Name.Space != civicNS && c.Name.Space != civicExtNS {
+			name = c.Name.Space + ":" + name
+		}
+
+		out = append(out, CivicElement{Name: name, Value: v})
 	}
 
 	return out
+}
+
+// RFC 5491 section 5
+func dimension(e *xmltree.Element) (int, error) {
+	srs, _ := e.AttrValue("", "srsName")
+
+	switch srs {
+	case "":
+		return 0, nil
+	case crs2D:
+		return 2, nil
+	case crs3D:
+		return 3, nil
+	}
+
+	return 0, fmt.Errorf("srsName %q is neither %s nor %s", srs, crs2D, crs3D)
 }
 
 // RFC 5491 section 5.2
 func parseShape(e *xmltree.Element) (*Shape, error) {
 	s := &Shape{Type: e.Name.Local}
 
-	var err error
+	dim, err := dimension(e)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", e.Name.Local, err)
+	}
 
 	switch {
 	case e.Name.Space == gmlNS && e.Name.Local == ShapePoint:
-		s.Positions, err = positions(e)
+		s.Positions, err = positions(e, dim)
 	case e.Name.Space == gmlNS && e.Name.Local == ShapePolygon:
-		s.Positions, err = ring(e)
+		s.Positions, err = ring(e, dim)
 	case e.Name.Space == shapesNS && (e.Name.Local == ShapeCircle || e.Name.Local == ShapeSphere):
-		s.Positions, err = positions(e)
+		s.Positions, err = positions(e, dim)
 		if err == nil {
 			s.Radius, err = length(e, "radius")
 		}
 	case e.Name.Space == shapesNS && (e.Name.Local == ShapeEllipse || e.Name.Local == ShapeEllipsoid):
-		s.Positions, err = positions(e)
+		s.Positions, err = positions(e, dim)
 		for _, f := range []struct {
 			name string
 			dst  **float64
@@ -234,7 +341,7 @@ func parseShape(e *xmltree.Element) (*Shape, error) {
 			s.VerticalAxis, err = length(e, "verticalAxis")
 		}
 	case e.Name.Space == shapesNS && e.Name.Local == ShapeArcBand:
-		s.Positions, err = positions(e)
+		s.Positions, err = positions(e, dim)
 		for _, f := range []struct {
 			name string
 			dst  **float64
@@ -243,7 +350,7 @@ func parseShape(e *xmltree.Element) (*Shape, error) {
 			{"innerRadius", &s.InnerRadius, length},
 			{"outerRadius", &s.OuterRadius, length},
 			{"startAngle", &s.StartAngle, angle},
-			{"openingAngle", &s.OpeningAngle, angle},
+			{"openingAngle", &s.OpeningAngle, extent},
 		} {
 			if err == nil {
 				*f.dst, err = f.get(e, f.name)
@@ -262,7 +369,7 @@ func parseShape(e *xmltree.Element) (*Shape, error) {
 			return nil, fmt.Errorf("a Prism has no base")
 		}
 
-		s.Positions, err = ring(base)
+		s.Positions, err = ring(base, max(dim, 3))
 		if err == nil {
 			s.Height, err = length(e, "height")
 		}
@@ -293,7 +400,7 @@ func child(e *xmltree.Element, space, local string) *xmltree.Element {
 	return nil
 }
 
-func positions(e *xmltree.Element) ([]Position, error) {
+func positions(e *xmltree.Element, dim int) ([]Position, error) {
 	var out []Position
 
 	var find func(*xmltree.Element)
@@ -301,7 +408,7 @@ func positions(e *xmltree.Element) ([]Position, error) {
 	find = func(x *xmltree.Element) {
 		for _, c := range x.Elements() {
 			if c.Name.Space == gmlNS && c.Name.Local == "pos" {
-				if p, err := parsePos(c.Text()); err == nil {
+				if p, err := parsePos(c, dim); err == nil {
 					out = append(out, p...)
 				}
 
@@ -323,8 +430,11 @@ func positions(e *xmltree.Element) ([]Position, error) {
 	return out, nil
 }
 
-func ring(e *xmltree.Element) ([]Position, error) {
-	var out []Position
+func ring(e *xmltree.Element, dim int) ([]Position, error) {
+	var (
+		out  []Position
+		errs []error
+	)
 
 	var find func(*xmltree.Element)
 
@@ -332,9 +442,12 @@ func ring(e *xmltree.Element) ([]Position, error) {
 		for _, c := range x.Elements() {
 			switch {
 			case c.Name.Space == gmlNS && (c.Name.Local == "pos" || c.Name.Local == "posList"):
-				if p, err := parsePos(c.Text()); err == nil {
-					out = append(out, p...)
+				p, err := parsePos(c, dim)
+				if err != nil {
+					errs = append(errs, err)
 				}
+
+				out = append(out, p...)
 			case c.Name.Space == gmlNS && c.Name.Local != "interior":
 				find(c)
 			}
@@ -343,6 +456,10 @@ func ring(e *xmltree.Element) ([]Position, error) {
 
 	find(e)
 
+	if len(errs) > 0 {
+		return nil, errs[0]
+	}
+
 	if len(out) < 3 {
 		return nil, fmt.Errorf("a polygon needs at least 3 positions, found %d", len(out))
 	}
@@ -350,35 +467,66 @@ func ring(e *xmltree.Element) ([]Position, error) {
 	return out, nil
 }
 
-func parsePos(s string) ([]Position, error) {
-	f := strings.Fields(s)
+func number(s string) (float64, error) {
+	if !xsDouble.MatchString(s) {
+		return 0, fmt.Errorf("%q is not a number", s)
+	}
 
+	n, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsInf(n, 0) {
+		return 0, fmt.Errorf("%q is not a number", s)
+	}
+
+	return n, nil
+}
+
+// RFC 5491 section 5
+func parsePos(e *xmltree.Element, dim int) ([]Position, error) {
 	var nums []float64
 
-	for _, x := range f {
-		n, err := strconv.ParseFloat(x, 64)
-		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
-			return nil, fmt.Errorf("%q is not a number", x)
+	for _, x := range strings.Fields(e.Text()) {
+		n, err := number(x)
+		if err != nil {
+			return nil, err
 		}
 
 		nums = append(nums, n)
 	}
 
-	switch {
-	case len(nums) == 2:
-		return []Position{{Latitude: nums[0], Longitude: nums[1]}}, nil
-	case len(nums) == 3:
-		return []Position{{Latitude: nums[0], Longitude: nums[1], Altitude: &nums[2]}}, nil
-	case len(nums)%2 == 0 && len(nums) > 0:
-		out := make([]Position, 0, len(nums)/2)
-		for i := 0; i < len(nums); i += 2 {
-			out = append(out, Position{Latitude: nums[i], Longitude: nums[i+1]})
+	if v, ok := e.AttrValue("", "srsDimension"); ok {
+		switch v {
+		case "2":
+			dim = 2
+		case "3":
+			dim = 3
+		default:
+			return nil, fmt.Errorf("srsDimension %q is neither 2 nor 3", v)
 		}
-
-		return out, nil
 	}
 
-	return nil, fmt.Errorf("%d coordinates", len(nums))
+	if dim == 0 {
+		dim = 2
+		if len(nums) == 3 || len(nums)%2 != 0 && len(nums)%3 == 0 {
+			dim = 3
+		}
+	}
+
+	if len(nums) == 0 || len(nums)%dim != 0 {
+		return nil, fmt.Errorf("%d coordinates do not make %d-dimensional positions", len(nums), dim)
+	}
+
+	out := make([]Position, 0, len(nums)/dim)
+
+	for i := 0; i < len(nums); i += dim {
+		p := Position{Latitude: nums[i], Longitude: nums[i+1]}
+		if dim == 3 {
+			p.Altitude = &nums[i+2]
+		}
+
+		out = append(out, p)
+	}
+
+	return out, nil
 }
 
 func measure(e *xmltree.Element, name string) (float64, string, error) {
@@ -387,9 +535,9 @@ func measure(e *xmltree.Element, name string) (float64, string, error) {
 		return 0, "", fmt.Errorf("no %s", name)
 	}
 
-	n, err := strconv.ParseFloat(strings.TrimSpace(c.Text()), 64)
-	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
-		return 0, "", fmt.Errorf("%s %q is not a non-negative number", name, c.Text())
+	n, err := number(strings.TrimSpace(c.Text()))
+	if err != nil {
+		return 0, "", fmt.Errorf("%s: %w", name, err)
 	}
 
 	uom, _ := c.AttrValue("", "uom")
@@ -401,6 +549,10 @@ func length(e *xmltree.Element, name string) (*float64, error) {
 	n, uom, err := measure(e, name)
 	if err != nil {
 		return nil, err
+	}
+
+	if n < 0 {
+		return nil, fmt.Errorf("%s %v is negative", name, n)
 	}
 
 	if uom != uomMetres {
@@ -425,4 +577,17 @@ func angle(e *xmltree.Element, name string) (*float64, error) {
 	}
 
 	return &n, nil
+}
+
+func extent(e *xmltree.Element, name string) (*float64, error) {
+	n, err := angle(e, name)
+	if err != nil {
+		return nil, err
+	}
+
+	if *n < 0 {
+		return nil, fmt.Errorf("%s %v is negative", name, *n)
+	}
+
+	return n, nil
 }

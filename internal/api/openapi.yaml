@@ -1658,9 +1658,13 @@ components:
           type: string
         provided_by:
           type: string
+        lang:
+          type: string
         confidence:
-          type: integer
-          description: Percent. Absent means 95 for a shape other than a point.
+          type: number
+          description: Percent. Absent means 95 for a shape other than a point, unless confidence_unknown is true.
+        confidence_unknown:
+          type: boolean
         timestamp:
           type: string
           format: date-time

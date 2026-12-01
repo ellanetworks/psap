@@ -103,7 +103,71 @@ export function outline(s: Shape): Outline | null {
     case "Prism":
       return {
         kind: "polygon",
-        points: s.positions.map((p) => [p.latitude, p.longitude]),
+        points: corners(s.positions).map((p) => [p.latitude, p.longitude]),
       };
+  }
+}
+
+const closed = (ps: Position[]) =>
+  ps.length > 1 &&
+  ps[0].latitude === ps[ps.length - 1].latitude &&
+  ps[0].longitude === ps[ps.length - 1].longitude;
+
+export const corners = (ps: Position[]) => (closed(ps) ? ps.slice(0, -1) : ps);
+
+function polygonCentroid(ps: Position[]): Position {
+  const pts = corners(ps);
+  const lat0 = toRad(pts[0].latitude);
+  const xy = pts.map((p) => [
+    (p.longitude - pts[0].longitude) * Math.cos(lat0),
+    p.latitude - pts[0].latitude,
+  ]);
+  let area = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < xy.length; i++) {
+    const [x1, y1] = xy[i];
+    const [x2, y2] = xy[(i + 1) % xy.length];
+    const cross = x1 * y2 - x2 * y1;
+    area += cross;
+    cx += (x1 + x2) * cross;
+    cy += (y1 + y2) * cross;
+  }
+  if (area === 0) {
+    const n = pts.length;
+    return {
+      latitude: pts.reduce((a, p) => a + p.latitude, 0) / n,
+      longitude: pts.reduce((a, p) => a + p.longitude, 0) / n,
+    };
+  }
+  return {
+    latitude: pts[0].latitude + cy / (3 * area),
+    longitude: pts[0].longitude + cx / (3 * area) / Math.cos(lat0),
+  };
+}
+
+export function centroid(s: Shape): Position | undefined {
+  const c = s.positions[0];
+  if (!c) return undefined;
+  switch (s.type) {
+    case "Polygon":
+    case "Prism":
+      return polygonCentroid(s.positions);
+    case "ArcBand": {
+      const r = s.inner_radius ?? 0;
+      const R = s.outer_radius ?? 0;
+      const o = toRad(s.opening_angle ?? 360);
+      if (o === 0 || R + r === 0) return c;
+      const d =
+        (4 * Math.sin(o / 2) * (R * R + R * r + r * r)) / (3 * o * (R + r));
+      const [latitude, longitude] = offset(
+        c,
+        (s.start_angle ?? 0) + toDeg(o) / 2,
+        d,
+      );
+      return { latitude, longitude };
+    }
+    default:
+      return c;
   }
 }

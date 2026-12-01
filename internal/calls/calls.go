@@ -4,16 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ellanetworks/ims/sip"
 	"github.com/ellanetworks/ims/sip/ua"
 	"github.com/ellanetworks/psap/internal/db"
 	"github.com/ellanetworks/psap/internal/emergency"
+	"github.com/ellanetworks/psap/internal/sipua"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-const RingInterval = 30 * time.Second
+const RingInterval = 3 * time.Second
 
 type Store interface {
 	InsertCall(ctx context.Context, c db.Call) (db.Call, error)
@@ -58,18 +61,29 @@ func (s *Service) Collectors() []prometheus.Collector {
 
 // RFC 3261 section 13.3.1.1
 // RFC 3262 section 3
-func (s *Service) OnInvite(ctx context.Context, trunk string, r *ua.Request) ua.Handler {
+func (s *Service) OnInvite(ctx context.Context, in sipua.Invite, r *ua.Request) ua.Handler {
 	req := r.Message()
 
-	if err := r.Progress(ua.Reply{Code: 180}); err != nil {
+	if emergency.IsTest(req.URI.String()) {
+		s.cfg.Logger.InfoContext(ctx, "test call refused", slog.String("service", req.URI.String()))
+
+		_ = r.Reject(404)
+
+		return ua.Handler{}
+	}
+
+	ringing := ringingReply(req, in.Contact)
+	if err := r.Progress(ringing); err != nil {
 		s.cfg.Logger.WarnContext(ctx, "failed to send 180 Ringing", slog.Any("error", err))
 	}
+
+	ringing.Bodies = nil
 
 	parsed, warnings := emergency.Parse(req)
 	s.warn(ctx, req, warnings)
 
 	c, err := s.cfg.Store.InsertCall(ctx, db.Call{
-		CallID: req.Header.Get("Call-ID"), Trunk: trunk, Service: parsed.Service, Callback: parsed.Callback,
+		CallID: req.Header.Get("Call-ID"), Trunk: in.Trunk, Service: parsed.Service, Callback: parsed.Callback,
 		Locations: encode(parsed.Locations),
 	})
 	if err != nil {
@@ -80,15 +94,19 @@ func (s *Service) OnInvite(ctx context.Context, trunk string, r *ua.Request) ua.
 		return ua.Handler{}
 	}
 
-	s.cfg.Logger.InfoContext(ctx, "emergency call ringing", slog.Int64("call", c.ID), slog.String("trunk", trunk),
+	s.cfg.Logger.InfoContext(ctx, "emergency call ringing", slog.Int64("call", c.ID), slog.String("trunk", in.Trunk),
 		slog.String("service", parsed.Service), slog.Int("locations", len(parsed.Locations)))
 	s.cfg.Notifier.Notify()
 
 	stop := make(chan struct{})
-	go s.ring(r, stop)
+	go s.ring(r, ringing, stop)
+
+	locations := parsed.Locations
 
 	return ua.Handler{
-		Request: func(ctx context.Context, _ *ua.Session, in *ua.Request) { s.request(ctx, c.ID, in) },
+		Request: func(ctx context.Context, _ *ua.Session, in *ua.Request) {
+			locations = s.request(ctx, c.ID, locations, in)
+		},
 		Ended: func(ctx context.Context, _ *ua.Session, e ua.End) {
 			close(stop)
 			s.end(ctx, c, e)
@@ -96,7 +114,7 @@ func (s *Service) OnInvite(ctx context.Context, trunk string, r *ua.Request) ua.
 	}
 }
 
-func (s *Service) ring(r *ua.Request, stop <-chan struct{}) {
+func (s *Service) ring(r *ua.Request, ringing ua.Reply, stop <-chan struct{}) {
 	t := time.NewTicker(s.cfg.RingInterval)
 	defer t.Stop()
 
@@ -107,7 +125,7 @@ func (s *Service) ring(r *ua.Request, stop <-chan struct{}) {
 		case <-r.Done():
 			return
 		case <-t.C:
-			if err := r.Progress(ua.Reply{Code: 180}); err != nil {
+			if err := r.Progress(ringing); err != nil {
 				return
 			}
 		}
@@ -116,29 +134,34 @@ func (s *Service) ring(r *ua.Request, stop <-chan struct{}) {
 
 // TS 24.229 clause 5.1.6.10
 // RFC 3311 section 5.2
-func (s *Service) request(ctx context.Context, id int64, r *ua.Request) {
+func (s *Service) request(ctx context.Context, id int64, known []emergency.LocationSource, r *ua.Request,
+) []emergency.LocationSource {
 	req := r.Message()
 
 	if req.Method == "UPDATE" {
-		locations, warnings := emergency.Locations(req)
+		received, warnings := emergency.Locations(req)
 		s.warn(ctx, req, warnings)
 
-		if len(locations) > 0 {
-			if err := s.cfg.Store.UpdateCallLocations(ctx, id, encode(locations)); err != nil {
+		if merged := emergency.Merge(known, received); len(merged) > len(known) {
+			if err := s.cfg.Store.UpdateCallLocations(ctx, id, encode(merged)); err != nil {
 				s.cfg.Logger.ErrorContext(ctx, "failed to store the location of a call", slog.Any("error", err))
 			} else {
+				known = merged
+
 				s.cfg.Notifier.Notify()
 			}
 		}
 	}
 
 	_ = r.RespondDefault()
+
+	return known
 }
 
 // RFC 3261 section 9.2
 func (s *Service) end(ctx context.Context, c db.Call, e ua.End) {
 	state := db.CallEnded
-	if e.Cause == ua.EndCancelled {
+	if e.Cause == ua.EndCancelled || e.Cause == ua.EndBye && e.Remote {
 		state = db.CallAbandoned
 	}
 
@@ -157,6 +180,33 @@ func (s *Service) warn(ctx context.Context, req *sip.Request, warnings []string)
 		s.cfg.Logger.WarnContext(ctx, "unusable element in an emergency call", slog.String("call_id", req.Header.Get("Call-ID")),
 			slog.String("detail", w))
 	}
+}
+
+// RFC 3262 section 5
+// RFC 3264 section 5.1
+func ringingReply(req *sip.Request, contact sip.Address) ua.Reply {
+	rp := ua.Reply{Code: 180}
+	rp.Header.Set("Contact", contact.String())
+
+	if !req.Header.HasOptionTag("Require", sip.OptionTag100rel) {
+		return rp
+	}
+
+	if _, ok, _ := req.Content().Find("application/sdp"); ok {
+		return rp
+	}
+
+	addr, network := contact.URI.Host, "IP4"
+	if strings.Contains(addr, ":") {
+		addr, network = strings.Trim(addr, "[]"), "IP6"
+	}
+
+	session := strconv.FormatInt(time.Now().Unix(), 10)
+	sdp := "v=0\r\no=- " + session + " " + session + " IN " + network + " " + addr + "\r\ns=-\r\nc=IN " + network + " " + addr +
+		"\r\nt=0 0\r\nm=audio 0 RTP/AVP 0\r\n"
+	rp.Bodies = []sip.BodyPart{sip.NewBodyPart("application/sdp", []byte(sdp))}
+
+	return rp
 }
 
 func encode(locations []emergency.LocationSource) string {

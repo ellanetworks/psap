@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/netip"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -21,9 +22,14 @@ type Config struct {
 	Port           int
 	TLSPort        int
 	TLS            *tls.Config
-	OnInvite       func(ctx context.Context, trunk string, r *ua.Request) ua.Handler
+	OnInvite       func(ctx context.Context, in Invite, r *ua.Request) ua.Handler
 	TracerProvider trace.TracerProvider
 	Logger         *slog.Logger
+}
+
+type Invite struct {
+	Trunk   string
+	Contact sip.Address
 }
 
 type Agent struct {
@@ -126,7 +132,50 @@ func (a *Agent) prepare(_ context.Context, _ *sip.Request) error {
 }
 
 func (a *Agent) onInvite(ctx context.Context, r *ua.Request) ua.Handler {
-	trunk, _ := a.trunkOf(r.Message().Flow.Remote.Addr())
+	req := r.Message()
+	trunk, _ := a.trunkOf(req.Flow.Remote.Addr())
 
-	return a.cfg.OnInvite(ctx, trunk, r)
+	return a.cfg.OnInvite(ctx, Invite{Trunk: trunk, Contact: a.contact(req)}, r)
+}
+
+// RFC 3261 section 12.1.1
+// RFC 3261 section 19.1.4
+func (a *Agent) contact(req *sip.Request) sip.Address {
+	local := req.Flow.Local
+	if !local.IsValid() {
+		local = netip.AddrPortFrom(a.cfg.Addresses[0], uint16(a.cfg.Port))
+	}
+
+	u := sip.URI{Scheme: "sip", Host: sip.FormatHost(local.Addr().Unmap()), Port: local.Port()}
+
+	secure := strings.EqualFold(string(req.Flow.Transport), string(sip.TLS))
+	if !secure && a.cfg.TLS != nil && wantsSIPS(req) {
+		secure = true
+		u.Port = uint16(a.cfg.TLSPort)
+	}
+
+	switch {
+	case secure:
+		u.Scheme = "sips"
+	case strings.EqualFold(string(req.Flow.Transport), string(sip.TCP)):
+		u.Params = sip.Params{{Name: "transport", Value: "tcp"}}
+	}
+
+	return sip.Address{URI: u}
+}
+
+func wantsSIPS(req *sip.Request) bool {
+	if strings.EqualFold(req.URI.Scheme, "sips") {
+		return true
+	}
+
+	if rr := req.Header.Values("Record-Route"); len(rr) > 0 {
+		routes, err := sip.ParseAddressList(rr[0])
+
+		return err == nil && len(routes) > 0 && strings.EqualFold(routes[0].URI.Scheme, "sips")
+	}
+
+	contacts, err := sip.ParseAddressList(req.Header.Get("Contact"))
+
+	return err == nil && len(contacts) > 0 && strings.EqualFold(contacts[0].URI.Scheme, "sips")
 }
