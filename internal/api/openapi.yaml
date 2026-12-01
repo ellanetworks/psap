@@ -1,0 +1,448 @@
+openapi: "3.1.0"
+info:
+  title: Ella PSAP API
+  version: "1.0.0"
+  description: |
+    Success: `{"result": <payload>}`. Error: `{"error": "message"}`.
+
+    The API has no authentication. Run Ella PSAP on a test network only.
+
+servers:
+  - url: "{scheme}://{host}"
+    variables:
+      scheme:
+        default: http
+        enum: [http, https]
+      host:
+        default: localhost:5040
+
+tags:
+  - name: Settings
+  - name: Status
+  - name: Metrics
+  - name: Profiling
+  - name: Specification
+
+paths:
+  /api/v1/settings/retention:
+    get:
+      tags: [Settings]
+      operationId: getRetention
+      summary: Get the retention settings
+      description: How long Ella PSAP keeps its records, and how many calls it keeps.
+      responses:
+        "200":
+          $ref: "#/components/responses/Retention"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [Settings]
+      operationId: updateRetention
+      summary: Update the retention settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Retention"
+      responses:
+        "200":
+          $ref: "#/components/responses/Retention"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/livez:
+    get:
+      tags: [Status]
+      operationId: getLivez
+      summary: Check liveness
+      description: >-
+        Answers while the process serves HTTP.
+      responses:
+        "204":
+          description: Live.
+
+  /api/v1/readyz:
+    get:
+      tags: [Status]
+      operationId: getReadyz
+      summary: Check readiness
+      description: >-
+        Answers whether Ella PSAP should receive traffic, with the result of each check.
+      responses:
+        "200":
+          description: Every check passes.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessResult"
+        "503":
+          description: A check fails.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessResult"
+
+  /api/v1/status:
+    get:
+      tags: [Status]
+      operationId: getStatus
+      summary: Get the status
+      description: The version and revision of Ella PSAP.
+      responses:
+        "200":
+          description: The version
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/Status"
+
+  /api/v1/metrics:
+    get:
+      tags: [Metrics]
+      operationId: getMetrics
+      summary: Get the metrics in the Prometheus formats
+      responses:
+        "200":
+          description: >-
+            The metrics, in the format the request's Accept header negotiates: the Prometheus protobuf format, with
+            encoding delimited, text or compact-text, or else the Prometheus text format 0.0.4. The body is compressed
+            with gzip when Accept-Encoding asks for it.
+          content:
+            text/plain:
+              schema:
+                type: string
+            application/vnd.google.protobuf:
+              schema:
+                type: string
+        "500":
+          description: No metric could be gathered.
+          content:
+            text/plain:
+              schema:
+                type: string
+        "503":
+          description: 32 requests already in flight, or gathering took more than 8 seconds.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /api/v1/pprof/:
+    get:
+      tags: [Profiling]
+      operationId: getPprofIndex
+      summary: Get pprof index
+      description: The HTML page that lists the profiles.
+      responses:
+        "200":
+          description: OK
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /api/v1/pprof/allocs:
+    get:
+      tags: [Profiling]
+      operationId: getPprofAllocs
+      summary: Get the allocation profile
+      parameters:
+        - $ref: "#/components/parameters/PprofDebug"
+        - $ref: "#/components/parameters/PprofDelta"
+      responses:
+        "200":
+          $ref: "#/components/responses/PprofProfile"
+        "400":
+          $ref: "#/components/responses/PprofError"
+
+  /api/v1/pprof/goroutine:
+    get:
+      tags: [Profiling]
+      operationId: getPprofGoroutine
+      summary: Get the goroutine profile
+      parameters:
+        - $ref: "#/components/parameters/PprofDebug"
+        - $ref: "#/components/parameters/PprofDelta"
+      responses:
+        "200":
+          $ref: "#/components/responses/PprofProfile"
+        "400":
+          $ref: "#/components/responses/PprofError"
+
+  /api/v1/pprof/heap:
+    get:
+      tags: [Profiling]
+      operationId: getPprofHeap
+      summary: Get the heap profile
+      parameters:
+        - $ref: "#/components/parameters/PprofDebug"
+        - $ref: "#/components/parameters/PprofGC"
+        - $ref: "#/components/parameters/PprofDelta"
+      responses:
+        "200":
+          $ref: "#/components/responses/PprofProfile"
+        "400":
+          $ref: "#/components/responses/PprofError"
+
+  /api/v1/pprof/threadcreate:
+    get:
+      tags: [Profiling]
+      operationId: getPprofThreadcreate
+      summary: Get the thread creation profile
+      parameters:
+        - $ref: "#/components/parameters/PprofDebug"
+      responses:
+        "200":
+          $ref: "#/components/responses/PprofProfile"
+
+  /api/v1/pprof/cmdline:
+    get:
+      tags: [Profiling]
+      operationId: getPprofCmdline
+      summary: Get the command line
+      description: The arguments of the process, separated by NUL bytes.
+      responses:
+        "200":
+          description: OK
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /api/v1/pprof/profile:
+    get:
+      tags: [Profiling]
+      operationId: getPprofCPUProfile
+      summary: Get a CPU profile
+      parameters:
+        - name: seconds
+          in: query
+          description: Duration of the profile.
+          schema:
+            type: integer
+            minimum: 1
+            default: 30
+      responses:
+        "200":
+          description: OK
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/PprofError"
+        "500":
+          $ref: "#/components/responses/PprofError"
+
+  /api/v1/pprof/symbol:
+    get:
+      tags: [Profiling]
+      operationId: getPprofSymbol
+      summary: Get the number of symbols
+      responses:
+        "200":
+          description: OK
+          content:
+            text/plain:
+              schema:
+                type: string
+    post:
+      tags: [Profiling]
+      operationId: postPprofSymbol
+      summary: Resolve program counters to function names
+      requestBody:
+        description: Program counters in hexadecimal, separated by +.
+        content:
+          text/plain:
+            schema:
+              type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /api/v1/pprof/trace:
+    get:
+      tags: [Profiling]
+      operationId: getPprofTrace
+      summary: Get an execution trace
+      parameters:
+        - name: seconds
+          in: query
+          description: Duration of the trace.
+          schema:
+            type: number
+            exclusiveMinimum: 0
+            default: 1
+      responses:
+        "200":
+          description: OK
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/PprofError"
+        "500":
+          $ref: "#/components/responses/PprofError"
+
+  /api/v1/openapi.yaml:
+    get:
+      tags: [Specification]
+      operationId: getOpenAPISpec
+      summary: Get this specification
+      responses:
+        "200":
+          description: The specification
+          content:
+            application/openapi+yaml: {}
+
+components:
+  parameters:
+    PprofDebug:
+      name: debug
+      in: query
+      description: 0 for the protobuf format, 1 for text, 2 for the goroutine stacks in the format of a panic.
+      schema:
+        type: integer
+        enum: [0, 1, 2]
+        default: 0
+    PprofDelta:
+      name: seconds
+      in: query
+      description: Returns the difference of the profile over this duration.
+      schema:
+        type: integer
+        minimum: 1
+    PprofGC:
+      name: gc
+      in: query
+      description: Greater than 0 runs a garbage collection first.
+      schema:
+        type: integer
+        default: 0
+  schemas:
+    ReadinessCheck:
+      type: object
+      required: [name, ok, detail]
+      properties:
+        name:
+          type: string
+          enum: [database]
+          description: >-
+            database: the database answers.
+        ok:
+          type: boolean
+        detail:
+          type: string
+          description: Why the check fails. Empty when it passes.
+    ReadinessResult:
+      type: object
+      required: [result]
+      properties:
+        result:
+          type: object
+          required: [ready, checks]
+          properties:
+            ready:
+              type: boolean
+              description: Whether every check passes.
+            checks:
+              type: array
+              items:
+                $ref: "#/components/schemas/ReadinessCheck"
+    Status:
+      type: object
+      required: [version, revision]
+      properties:
+        version:
+          type: string
+          examples: [v0.0.1]
+        revision:
+          type: string
+          description: Git commit of the build, empty in development builds.
+    Retention:
+      type: object
+      required: [max_age_days, max_calls]
+      additionalProperties: false
+      properties:
+        max_age_days:
+          type: integer
+          minimum: 1
+          maximum: 3650
+          description: Records older than this many days are deleted.
+          examples: [7]
+        max_calls:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          description: Beyond this many calls, the oldest are deleted.
+          examples: [10000]
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+  responses:
+    Retention:
+      description: The retention settings
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [result]
+            properties:
+              result:
+                $ref: "#/components/schemas/Retention"
+    PprofProfile:
+      description: OK
+      content:
+        application/octet-stream:
+          schema:
+            type: string
+            format: binary
+        text/plain:
+          schema:
+            type: string
+    PprofError:
+      description: The error of a profiling path, in plain text.
+      content:
+        text/plain:
+          schema:
+            type: string
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InternalError:
+      description: Internal error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"

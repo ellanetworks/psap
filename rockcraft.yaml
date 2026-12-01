@@ -1,0 +1,44 @@
+name: ella-psap
+base: bare
+build-base: ubuntu@26.04
+adopt-info: psap-release-data
+summary: Ella PSAP is a test Public Safety Answering Point for emergency calls and texts.
+description: |
+ Ella PSAP is a test Public Safety Answering Point for emergency calls and texts.
+platforms:
+  amd64:
+  arm64:
+
+services:
+  ella-psap:
+    override: replace
+    summary: Ella PSAP is a test Public Safety Answering Point for emergency calls and texts.
+    command: psap --config /psap.yaml
+    startup: enabled
+    on-failure: restart
+
+parts:
+  psap:
+    plugin: go
+    source: .
+    source-type: local
+    build-packages:
+      - git
+    build-snaps:
+      - go/1.27/stable
+      - node/24/stable
+    stage-packages:
+      - libc6_libs
+      - ca-certificates_data
+    override-build: |
+      npm ci --prefix ui
+      npm run build --prefix ui
+      REVISION=`git rev-parse HEAD`
+      go build -v -o ${CRAFT_PART_INSTALL}/bin/psap -ldflags "-s -w -X github.com/ellanetworks/psap/version.GitCommit=${REVISION}" ./cmd/psap
+
+  psap-release-data:
+    plugin: nil
+    source: .
+    override-build: |
+      version="$(cat version/VERSION)"
+      craftctl set version="$version"
