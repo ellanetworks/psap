@@ -87,6 +87,30 @@ var migrations = []string{
 	) WITHOUT ROWID;
 	CREATE INDEX text_parts_message_id ON text_parts (message_id);
 	UPDATE text_retention SET max_age_days = 31 WHERE max_age_days = 7;`,
+	`DELETE FROM texts WHERE account = 'aml';
+	ALTER TABLE texts DROP COLUMN account;
+	CREATE TABLE aml_reports (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		msisdn TEXT NOT NULL CHECK (msisdn != ''),
+		smsc TEXT NOT NULL,
+		raw TEXT NOT NULL,
+		encoding TEXT NOT NULL,
+		version TEXT NOT NULL,
+		latitude REAL,
+		longitude REAL,
+		radius INTEGER,
+		time_of_positioning INTEGER,
+		confidence INTEGER,
+		method TEXT NOT NULL,
+		imsi TEXT NOT NULL,
+		imei TEXT NOT NULL,
+		mcc TEXT NOT NULL,
+		mnc TEXT NOT NULL,
+		findings TEXT NOT NULL CHECK (json_valid(findings) AND json_type(findings) = 'array'),
+		created_at INTEGER NOT NULL
+	);
+	CREATE INDEX aml_reports_msisdn ON aml_reports (msisdn, id);
+	CREATE INDEX aml_reports_created_at ON aml_reports (created_at);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

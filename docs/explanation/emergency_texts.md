@@ -21,7 +21,7 @@ The steps from the phone to the call taker and back.
 
 An SMSC can send Ella PSAP two kinds of message.
 
-| | Texts | AML |
+| | Texts | AML (Location) |
 | --- | --- | --- |
 | Sent by | The person, on purpose. | The phone, on its own, during an emergency call or text. |
 | Carries | Words. | The phone's location. |

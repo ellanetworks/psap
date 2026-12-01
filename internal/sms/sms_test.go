@@ -50,6 +50,16 @@ func TestDecodeGSM7Packed(t *testing.T) {
 	}
 }
 
+// TS 23.038 clause 6.1.2.1.1
+func TestDecodeGSM7PackedWithoutPaddingSeptet(t *testing.T) {
+	t.Parallel()
+
+	m, err := Decode(0x00, 0, []byte{0x6d, 0x76, 0x2f, 0x26, 0xc3, 0xed, 0x00})
+	if err != nil || m.Text != "ml=128;" {
+		t.Fatalf("decoded = %q, %v", m.Text, err)
+	}
+}
+
 func TestDecodeUCS2(t *testing.T) {
 	t.Parallel()
 
@@ -72,6 +82,14 @@ func TestDecodeOtherCodings(t *testing.T) {
 		{0x03, []byte{0x63, 0x61, 0x66, 0xe9}, EncodingLatin1, "café"},
 		{0x04, []byte{0x01, 0x02}, EncodingBinary, ""},
 		{0xf6, []byte{0x01}, EncodingBinary, ""},
+		{0x11, []byte("ok"), EncodingGSM7, "ok"},
+		{0x19, []byte{0x00, 0x6f, 0x00, 0x6b}, EncodingUCS2, "ok"},
+		{0x48, []byte{0x00, 0x6f, 0x00, 0x6b}, EncodingUCS2, "ok"},
+		{0x15, []byte{0x01}, EncodingBinary, ""},
+		{0x31, []byte{0x01}, EncodingBinary, ""},
+		{0xc0, []byte("ok"), EncodingGSM7, "ok"},
+		{0xd8, []byte("ok"), EncodingGSM7, "ok"},
+		{0xe0, []byte{0x00, 0x6f, 0x00, 0x6b}, EncodingUCS2, "ok"},
 	} {
 		m, err := Decode(tc.dc, 0, tc.data)
 		if err != nil || m.Encoding != tc.enc || m.Text != tc.text {

@@ -9,12 +9,11 @@ import {
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
+import LocationPanel from "@/components/LocationPanel";
 import PageHeader from "@/components/PageHeader";
-import TextDetailsDialog from "@/components/TextDetailsDialog";
 import {
   listConversationTexts,
   sendText,
-  textSize,
   type Text,
   type TextStatus,
 } from "@/queries/texts";
@@ -41,7 +40,17 @@ export default function Conversation() {
         title={msisdn}
         parent={{ label: "Texts", to: "/texts" }}
       />
-      <Thread msisdn={msisdn} />
+      <Box
+        sx={{
+          display: "grid",
+          gap: 2,
+          gridTemplateColumns: { xs: "1fr", lg: "3fr 2fr" },
+          alignItems: "start",
+        }}
+      >
+        <Thread msisdn={msisdn} />
+        <LocationPanel msisdn={msisdn} />
+      </Box>
     </Box>
   );
 }
@@ -54,7 +63,6 @@ function Thread({ msisdn }: { msisdn: string }) {
     refetchInterval: THREAD_REFRESH_MS,
   });
   const [reply, setReply] = useState("");
-  const [details, setDetails] = useState<Text | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const count = texts.data?.length ?? 0;
 
@@ -71,7 +79,6 @@ function Thread({ msisdn }: { msisdn: string }) {
     },
   });
 
-  const size = textSize(reply);
   const lastIn = [...(texts.data ?? [])]
     .reverse()
     .find((t) => t.direction === "in");
@@ -108,7 +115,7 @@ function Thread({ msisdn }: { msisdn: string }) {
       >
         {texts.isError && <Alert severity="error">{texts.error.message}</Alert>}
         {(texts.data ?? []).map((t) => (
-          <Bubble key={t.id} text={t} onOpen={() => setDetails(t)} />
+          <Bubble key={t.id} text={t} />
         ))}
         <div ref={end} />
       </Box>
@@ -135,11 +142,7 @@ function Thread({ msisdn }: { msisdn: string }) {
           maxRows={4}
           fullWidth
           error={send.isError}
-          helperText={
-            send.isError
-              ? send.error.message
-              : `${size.encoding} · ${size.units} · ${size.parts} ${size.parts === 1 ? "part" : "parts"}`
-          }
+          helperText={send.isError ? send.error.message : undefined}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
@@ -157,29 +160,19 @@ function Thread({ msisdn }: { msisdn: string }) {
           Send
         </Button>
       </Box>
-      {details && (
-        <TextDetailsDialog text={details} onClose={() => setDetails(null)} />
-      )}
     </Paper>
   );
 }
 
-function Bubble({ text, onOpen }: { text: Text; onOpen: () => void }) {
+function Bubble({ text }: { text: Text }) {
   const out = text.direction === "out";
   const problem = text.status === "failed" || text.status === "incomplete";
 
   return (
     <Box
-      component="button"
-      type="button"
-      onClick={onOpen}
-      aria-label={`${out ? "Sent" : "Received"} text ${text.id}`}
       sx={{
         alignSelf: out ? "flex-end" : "flex-start",
         maxWidth: "75%",
-        textAlign: "left",
-        font: "inherit",
-        cursor: "pointer",
         border: 1,
         borderColor: problem ? "error.main" : "divider",
         borderRadius: 2,

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ellanetworks/psap/internal/db"
@@ -104,7 +105,6 @@ type Text struct {
 	MSISDN    string      `json:"msisdn"`
 	Number    string      `json:"number"`
 	SMSC      string      `json:"smsc"`
-	Account   string      `json:"account"`
 	Encoding  string      `json:"encoding"`
 	Text      string      `json:"text"`
 	Status    string      `json:"status"`
@@ -159,7 +159,7 @@ func textResponse(t db.Text) Text {
 	}
 
 	return Text{
-		ID: t.ID, Direction: t.Direction, MSISDN: t.MSISDN, Number: t.Number, SMSC: t.SMSC, Account: t.Account,
+		ID: t.ID, Direction: t.Direction, MSISDN: t.MSISDN, Number: t.Number, SMSC: t.SMSC,
 		Encoding: t.Encoding, Text: t.Body, Status: t.Status, Error: t.Error, Parts: parts, PDUs: texts.DecodePDUs(t.PDUs),
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
@@ -167,7 +167,17 @@ func textResponse(t db.Text) Text {
 
 func textFilter(r *http.Request) (db.TextFilter, time.Duration, string) {
 	q := r.URL.Query()
-	f := db.TextFilter{MSISDN: q.Get("msisdn"), Direction: q.Get("direction"), Account: q.Get("account"), Limit: 100}
+	f := db.TextFilter{
+		MSISDN: strings.TrimPrefix(q.Get("msisdn"), "+"), Direction: q.Get("direction"), Limit: 100,
+	}
+
+	switch q.Get("order") {
+	case "", "asc":
+	case "desc":
+		f.Newest = true
+	default:
+		return f, 0, "order must be asc or desc"
+	}
 
 	if v := q.Get("after"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
@@ -191,12 +201,6 @@ func textFilter(r *http.Request) (db.TextFilter, time.Duration, string) {
 	case "", db.DirectionIn, db.DirectionOut:
 	default:
 		return f, 0, "direction must be in or out"
-	}
-
-	switch f.Account {
-	case "", "texts", "aml":
-	default:
-		return f, 0, "account must be texts or aml"
 	}
 
 	var wait time.Duration

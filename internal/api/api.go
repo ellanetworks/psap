@@ -23,6 +23,7 @@ type Config struct {
 	Requests        *RequestMetrics
 	Texts           textStore
 	Messaging       Messaging
+	AML             amlStore
 	SMSCs           smscStore
 	Sessions        SessionView
 	SecureTransport bool
@@ -118,6 +119,9 @@ func routes(cfg Config) []route {
 		{"GET /api/v1/texts/counts", countTexts(cfg)},
 		{"GET /api/v1/texts/retention", getTextRetention(cfg)},
 		{"PUT /api/v1/texts/retention", updateTextRetention(cfg)},
+
+		{"GET /api/v1/aml", listAMLReports(cfg)},
+		{"GET /api/v1/aml/{id}", getAMLReport(cfg)},
 
 		{"GET /api/v1/smscs", listSMSCs(cfg)},
 		{"POST /api/v1/smscs", createSMSC(cfg)},

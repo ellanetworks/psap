@@ -119,6 +119,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			Requests:        requests,
 			Texts:           database,
 			Messaging:       messaging,
+			AML:             database,
 			SMSCs:           store,
 			Sessions:        esmes,
 			SecureTransport: cfg.TLS != nil,

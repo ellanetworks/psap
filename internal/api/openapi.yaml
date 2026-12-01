@@ -18,6 +18,7 @@ servers:
 
 tags:
   - name: Texts
+  - name: AML
   - name: SMSCs
   - name: Status
   - name: Metrics
@@ -31,6 +32,13 @@ paths:
       operationId: listTexts
       summary: List texts
       parameters:
+        - name: order
+          in: query
+          description: asc, oldest first, or desc, newest first.
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
         - name: msisdn
           in: query
           schema:
@@ -40,11 +48,6 @@ paths:
           schema:
             type: string
             enum: [in, out]
-        - name: account
-          in: query
-          schema:
-            type: string
-            enum: [texts, aml]
         - name: after
           in: query
           description: Only texts with a greater ID.
@@ -199,6 +202,87 @@ paths:
           $ref: "#/components/responses/Retention"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/aml:
+    get:
+      tags: [AML]
+      operationId: listAMLReports
+      summary: List AML reports
+      parameters:
+        - name: order
+          in: query
+          description: asc, oldest first, or desc, newest first.
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+        - name: msisdn
+          in: query
+          schema:
+            type: string
+        - name: after
+          in: query
+          description: Only reports with a greater ID.
+          schema:
+            type: integer
+            minimum: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+        - name: wait
+          in: query
+          description: Seconds to wait for a matching report when there is none yet.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 30
+            default: 0
+      responses:
+        "200":
+          description: The AML reports
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListAMLReportsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/aml/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      tags: [AML]
+      operationId: getAMLReport
+      summary: Get an AML report
+      responses:
+        "200":
+          description: The AML report
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/AMLReport"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -864,7 +948,7 @@ components:
           type: string
     Text:
       type: object
-      required: [id, direction, msisdn, number, smsc, account, encoding, text, status, error, parts, pdus, created_at,
+      required: [id, direction, msisdn, number, smsc, encoding, text, status, error, parts, pdus, created_at,
         updated_at]
       properties:
         id:
@@ -880,9 +964,6 @@ components:
           description: The number the phone texted, or the number a text to it is sent from.
         smsc:
           type: string
-        account:
-          type: string
-          enum: [texts, aml]
         encoding:
           type: string
           enum: [gsm7, ucs2, ascii, latin1, binary]
@@ -985,6 +1066,81 @@ components:
           type: string
           minLength: 1
           maxLength: 10000
+    AMLFinding:
+      type: object
+      required: [rule, severity, attribute, value, message, citation]
+      properties:
+        rule:
+          type: string
+          examples: [AML-5]
+        severity:
+          type: string
+          enum: [error, warning]
+        attribute:
+          type: string
+        value:
+          type: string
+        message:
+          type: string
+        citation:
+          type: string
+    AMLReport:
+      type: object
+      required: [id, msisdn, smsc, raw, encoding, version, latitude, longitude, radius, time_of_positioning,
+        confidence, method, imsi, imei, mcc, mnc, findings, created_at]
+      properties:
+        id:
+          type: integer
+        msisdn:
+          type: string
+        smsc:
+          type: string
+        raw:
+          type: string
+        encoding:
+          type: string
+          enum: [text, octets, packed, packed_big_endian]
+        version:
+          type: string
+        latitude:
+          type: [number, "null"]
+        longitude:
+          type: [number, "null"]
+        radius:
+          type: [integer, "null"]
+          description: Metres.
+        time_of_positioning:
+          type: [string, "null"]
+          format: date-time
+        confidence:
+          type: [integer, "null"]
+          description: Percent.
+        method:
+          type: string
+          description: G (GNSS), W (Wi-Fi), C (cell) or N (none).
+        imsi:
+          type: string
+        imei:
+          type: string
+        mcc:
+          type: string
+        mnc:
+          type: string
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/AMLFinding"
+        created_at:
+          type: string
+          format: date-time
+    ListAMLReportsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AMLReport"
     Retention:
       type: object
       required: [max_age_days]

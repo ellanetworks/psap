@@ -131,7 +131,6 @@ func TestTextRequestsRejected(t *testing.T) {
 		"bad after":     {http.MethodGet, "/api/v1/texts?after=x", "", "after"},
 		"bad limit":     {http.MethodGet, "/api/v1/texts?limit=501", "", "limit"},
 		"bad direction": {http.MethodGet, "/api/v1/texts?direction=up", "", "direction"},
-		"bad account":   {http.MethodGet, "/api/v1/texts?account=x", "", "account"},
 		"long wait":     {http.MethodGet, "/api/v1/texts?wait=31", "", "wait"},
 		"bad since":     {http.MethodGet, "/api/v1/texts/counts?since=today", "", "since"},
 		"no to":         {http.MethodPost, "/api/v1/texts", `{"text": "x"}`, "to"},

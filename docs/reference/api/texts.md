@@ -20,9 +20,9 @@ Returns texts, oldest first.
 | ---- | ----------- |
 | `msisdn` | Only texts from or to this phone. |
 | `direction` | `in` or `out`. |
-| `account` | `texts` or `aml`. |
 | `after` | Only texts with a greater `id`. |
 | `limit` | 1 to 500. Default: `100`. |
+| `order` | `asc`, oldest first, or `desc`, newest first. Default: `asc`. |
 | `wait` | Seconds, 0 to 30, to wait for a matching text when there is none yet. On timeout, `items` is empty. Default: `0`. |
 
 ### Response Fields
@@ -35,7 +35,6 @@ Returns texts, oldest first.
 | `items[].msisdn` | string | The phone. |
 | `items[].number` | string | The emergency number: the destination of a received text, the source of a sent one. |
 | `items[].smsc` | string | The SMSC. |
-| `items[].account` | string | `texts` or `aml`. |
 | `items[].encoding` | string | `gsm7`, `ucs2`, `ascii`, `latin1` or `binary`. |
 | `items[].text` | string | The text. Empty for `binary`. |
 | `items[].status` | string | Received: `received` or `incomplete`. Sent: `sending`, `sent`, `delivered` or `failed`. |
@@ -71,7 +70,6 @@ The fields of one `deliver_sm` or `submit_sm`.
                 "msisdn": "15551230001",
                 "number": "911",
                 "smsc": "ella-smsc",
-                "account": "texts",
                 "encoding": "gsm7",
                 "text": "Help, someone broke into my house.",
                 "status": "received",

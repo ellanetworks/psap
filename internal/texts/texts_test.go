@@ -113,7 +113,7 @@ func TestReceive(t *testing.T) {
 
 	got := list[0]
 	if got.Direction != db.DirectionIn || got.MSISDN != "15550001" || got.Number != "911" || got.SMSC != "ella-smsc" ||
-		got.Account != "texts" || got.Encoding != "gsm7" || got.Body != "Help, I'm at 5th & Main" || got.Status != db.TextReceived {
+		got.Encoding != "gsm7" || got.Body != "Help, I'm at 5th & Main" || got.Status != db.TextReceived {
 		t.Fatalf("text = %+v", got)
 	}
 
@@ -123,9 +123,9 @@ func TestReceive(t *testing.T) {
 	}
 
 	want := `
-# HELP ellapsap_texts_total Texts received and sent, by SMSC, account (texts, aml) and direction (in, out). A concatenated text counts once.
+# HELP ellapsap_texts_total Texts received and sent, by SMSC and direction (in, out). A concatenated text counts once.
 # TYPE ellapsap_texts_total counter
-ellapsap_texts_total{account="texts",direction="in",smsc="ella-smsc"} 1
+ellapsap_texts_total{direction="in",smsc="ella-smsc"} 1
 `
 	if err := testutil.CollectAndCompare(f.svc.Collectors()[0], strings.NewReader(want)); err != nil {
 		t.Fatal(err)

@@ -53,29 +53,70 @@ func Decode(dataCoding, esmClass byte, userData []byte) (Message, error) {
 
 	m := Message{Header: header, UDH: udh, Body: body}
 
-	switch {
-	case dataCoding == DataCodingDefault || dataCoding&0xf4 == 0xf0:
-		m.Encoding, m.Text = EncodingGSM7, decodeSeptets(septetsOf(body, len(udh)))
-	case dataCoding == DataCodingUCS2:
-		m.Encoding, m.Text = EncodingUCS2, decodeUCS2(body)
-	case dataCoding == 0x01:
-		m.Encoding, m.Text = EncodingASCII, ascii(body)
-	case dataCoding == 0x03:
-		m.Encoding, m.Text = EncodingLatin1, latin1(body)
-	default:
-		m.Encoding = EncodingBinary
+	m.Encoding = alphabet(dataCoding)
+
+	switch m.Encoding {
+	case EncodingGSM7:
+		m.Text = decodeSeptets(septetsOf(body, len(udh)))
+	case EncodingUCS2:
+		m.Text = decodeUCS2(body)
+	case EncodingASCII:
+		m.Text = ascii(body)
+	case EncodingLatin1:
+		m.Text = latin1(body)
+	case EncodingBinary:
 	}
 
 	return m, nil
+}
+
+// SMPP 3.4 section 5.2.19
+// TS 23.038 clause 4
+func alphabet(dc byte) Encoding {
+	switch {
+	case dc == DataCodingDefault:
+		return EncodingGSM7
+	case dc == 0x01:
+		return EncodingASCII
+	case dc == 0x03:
+		return EncodingLatin1
+	case dc == DataCodingUCS2:
+		return EncodingUCS2
+	case dc < 0x10:
+		return EncodingBinary
+	case dc < 0x80 && dc&0x20 == 0:
+		switch dc >> 2 & 0x03 {
+		case 0:
+			return EncodingGSM7
+		case 2:
+			return EncodingUCS2
+		}
+
+		return EncodingBinary
+	case dc&0xe0 == 0xc0:
+		return EncodingGSM7
+	case dc&0xf0 == 0xe0:
+		return EncodingUCS2
+	case dc&0xf4 == 0xf0:
+		return EncodingGSM7
+	}
+
+	return EncodingBinary
 }
 
 func septetsOf(body []byte, headerOctets int) []byte {
 	for _, b := range body {
 		if b > 0x7f {
 			fill := (7 - (headerOctets*8)%7) % 7
-			n := (len(body)*8 - fill) / 7
+			bits := len(body)*8 - fill
+			n := bits / 7
 
-			return unpackSeptets(shift(body, fill), n)
+			out := unpackSeptets(shift(body, fill), n)
+			if bits%7 == 0 && n > 0 && out[n-1] == 0 {
+				out = out[:n-1]
+			}
+
+			return out
 		}
 	}
 
