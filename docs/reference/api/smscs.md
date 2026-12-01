@@ -6,12 +6,6 @@ description: RESTful API reference for the SMSCs of Ella PSAP.
 
 SMSCs that deliver emergency texts and AML to Ella PSAP over SMPP.
 
-| Behaviour | Value |
-| --------- | ----- |
-| Bind | `bind_transceiver`, one session per account (`texts`, and `aml` when set) and address. |
-| Rebind after a failure | After 1 second, then twice as long each time, up to 1 minute. |
-| Maximum SMSCs | 16 |
-
 ## List SMSCs
 
 Returns every SMSC, with its accounts and sessions.
@@ -28,13 +22,15 @@ Returns every SMSC, with its accounts and sessions.
 | `items[].name` | string | Name of the SMSC. |
 | `items[].enabled` | boolean | Whether Ella PSAP binds. |
 | `items[].addresses` | array | `host:port` of each SMSC node. |
-| `items[].texts` | object | The account of the SMSC's emergency text service: `system_id` and `password`. |
+| `items[].texts` | object | The account of the SMSC's emergency text service: `system_id`, and `password` as stored. |
 | `items[].aml` | object | The account of the SMSC's AML service: `system_id` and `password`. `null` when the SMSC sends no AML. |
 | `items[].tls` | object | See [TLS](#tls). |
 | `items[].sessions` | array | One session per account and address. See [Sessions](#sessions). Empty when the SMSC is disabled. |
 | `items[].created_at` | string | Time the SMSC was added. |
 
 ### TLS
+
+The TLS settings of an SMSC.
 
 | Field | Type | Description |
 | ----- | ---- | ----------- |
@@ -46,6 +42,8 @@ Returns every SMSC, with its accounts and sessions.
 | `insecure_skip_verify` | boolean | Accept any certificate from the SMSC. |
 
 ### Sessions
+
+One SMPP session to the SMSC.
 
 | Field | Type | Description |
 | ----- | ---- | ----------- |
@@ -117,7 +115,7 @@ Adds an SMSC, and binds to it at once when it is enabled.
 | `aml` | object | No | `system_id` and `password`, as for `texts`. Default: `null`. |
 | `tls` | object | No | As in [TLS](#tls). `certificate` and `key` are set together. Default: off. |
 
-The response is the SMSC, with status `201 Created`.
+The response is the SMSC, with status `201 Created`. A name in use, or a 17th SMSC, answers `409 Conflict`.
 
 ## Get an SMSC
 

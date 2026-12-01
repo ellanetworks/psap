@@ -4,9 +4,11 @@ description: Reference of the configuration file of Ella PSAP.
 
 # Configuration File
 
-A YAML file, passed with `--config`. Unknown keys are rejected. Changes take effect on restart.
+A YAML file, passed with `--config`. Unknown keys are rejected. Changes take effect on restart. The SMSCs and the text retention are in the database, and set with the UI or the API.
 
 ## Parameters
+
+Every key of the configuration file.
 
 - `logging` (object, optional): The logging configuration.
     - `level` (string, optional): The log level: `debug`, `info`, `warn`, or `error`. Default `info`.
@@ -23,6 +25,8 @@ A YAML file, passed with `--config`. Unknown keys are rejected. Changes take eff
     - `otlp_endpoint` (string): The `host:port` of an OTLP/gRPC collector, over plain gRPC. Required when `enabled` is `true`.
 
 ## Example
+
+A configuration file with every key set.
 
 ```yaml
 logging:

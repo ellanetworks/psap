@@ -32,9 +32,9 @@ Every route in `internal/api` is described in `internal/api/openapi.yaml`; the t
 
 ## Docs
 
-The docs follow Diátaxis (https://diataxis.fr). Each page is one of four types, and holds only that type's content:
+The docs follow Diátaxis (https://diataxis.fr). Every page, and every section and table in it, opens with one short sentence that says what it is; only the standard API subsections (Request Body, Response Fields, Query Parameters, Sample Request, Sample Response) are exempt. Each page is one of four types, and holds only that type's content:
 
 - **Tutorials** (`docs/tutorials/`): a lesson that takes a beginner to a working result. Concrete steps that always work, in a fixed order, with the result shown at each step. No choices, no alternatives, no explanation beyond what the next step needs.
-- **How-to guides** (`docs/how_to/`): steps to reach one goal, for a user who already knows the product. Imperative steps only. No "why", no background, no internals. Steps use the UI only, never the API; a guide may end with one sentence linking to the API reference.
-- **Reference** (`docs/reference/`): a dry description of the product, e.g. API endpoints, config keys, ports, metrics. Tables and short statements of fact. No instructions, no rationale, no implementation details. Each section opens with one short sentence, and every API action has exactly one; every other fact goes in a table.
+- **How-to guides** (`docs/how_to/`): steps to reach one goal, for a user who already knows the product. Imperative steps only. No "why", no background, no internals. Steps use the UI only, never the API; a guide may end with one sentence linking to the API reference. Write a guide only for a goal with a step the UI does not make obvious, such as configuration that spans two products.
+- **Reference** (`docs/reference/`): a dry description of the product, e.g. API endpoints, config keys, ports, metrics. Tables and short statements of fact. No instructions, no rationale, no implementation details. Each section opens with one short sentence, and every API action has exactly one. Use a table only for several items that share the same attributes (fields, values, codes); state a single fact in one short sentence, never in a table. API pages describe endpoints only; protocol behaviour (SMPP, SIP, MLP) goes in its own reference page.
 - **Explanation** (`docs/explanation/`): the "why": design, trade-offs, context. The only place for rationale.

@@ -4,11 +4,11 @@ description: RESTful API reference for the runtime profiles of Ella PSAP.
 
 # Pprof
 
-The [net/http/pprof](https://pkg.go.dev/net/http/pprof) API.
+Go runtime profiles of the Ella PSAP process, for diagnosing CPU, memory and goroutine use with [`go tool pprof`](https://pkg.go.dev/net/http/pprof).
 
 ## Profiling Endpoints
 
-Returns runtime profiles of the Ella PSAP process.
+Each path returns one profile.
 
 | Method | Path | Description |
 | ------ | ---- | ----------- |

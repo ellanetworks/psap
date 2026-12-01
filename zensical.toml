@@ -11,13 +11,12 @@ nav = [
   { "Home" = "index.md" },
   { "Tutorials" = [
     "tutorials/index.md",
-    { "Run Ella PSAP" = "tutorials/run_ella_psap.md" },
+    { "Receive Your First Emergency Text" = "tutorials/receive_your_first_emergency_text.md" },
   ] },
   { "How-to Guides" = [
     "how_to/index.md",
     { "Install" = "how_to/install.md" },
     { "Connect to Ella SMSC" = "how_to/connect_to_ella_smsc.md" },
-    { "Reply to an Emergency Text" = "how_to/reply_to_an_emergency_text.md" },
   ] },
   { "Reference" = [
     "reference/index.md",
@@ -32,9 +31,11 @@ nav = [
     { "Configuration File" = "reference/config_file.md" },
     { "Connectivity" = "reference/connectivity.md" },
     { "Observability" = "reference/observability.md" },
+    { "SMPP" = "reference/smpp.md" },
   ] },
   { "Explanation" = [
     "explanation/index.md",
+    { "Emergency Texts" = "explanation/emergency_texts.md" },
   ] },
 ]
 

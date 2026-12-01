@@ -6,16 +6,6 @@ description: RESTful API reference for the texts of Ella PSAP.
 
 Emergency texts received from the SMSCs, and the texts Ella PSAP sends.
 
-| Behaviour | Value |
-| --------- | ----- |
-| Received text | One `deliver_sm`, or the parts of a concatenated text (user data header or `sar_*` parameters) joined in order. |
-| Incomplete text | Parts still missing 2 minutes after the first: stored with status `incomplete`, each missing part as `�`. |
-| Acknowledgement | `ESME_ROK` once stored. `ESME_RINVSRCADR` when `source_addr` is empty. |
-| Delivery receipt | A `deliver_sm` with `esm_class` `0x04` updates the parts of the sent text with that `message_id`, from `receipted_message_id` and `message_state`, or from the `id:` and `stat:` of its text. |
-| Sent text | GSM 7-bit (`data_coding` `0x00`, one septet per octet) when every character allows it, else UCS-2 (`0x08`). Longer than one short message: split, with a concatenation user data header. `registered_delivery` `1`. |
-| Addresses of a sent text | Source: `from`, TON `0`, NPI `1`. Destination: `to`, TON `1`, NPI `1`. |
-| Account | Through a bound session of the SMSC's texts account. |
-
 ## List Texts
 
 Returns texts, oldest first.
@@ -33,16 +23,17 @@ Returns texts, oldest first.
 | `account` | `texts` or `aml`. |
 | `after` | Only texts with a greater `id`. |
 | `limit` | 1 to 500. Default: `100`. |
-| `wait` | Seconds, 0 to 30, to wait for a matching text when there is none yet. Default: `0`. |
+| `wait` | Seconds, 0 to 30, to wait for a matching text when there is none yet. On timeout, `items` is empty. Default: `0`. |
 
 ### Response Fields
 
 | Field | Type | Description |
 | ----- | ---- | ----------- |
+| `items` | array | The texts. |
 | `items[].id` | integer | ID of the text. |
 | `items[].direction` | string | `in`: from the phone. `out`: to the phone. |
 | `items[].msisdn` | string | The phone. |
-| `items[].number` | string | The number the phone texted, or the number a text to the phone is sent from. |
+| `items[].number` | string | The emergency number: the destination of a received text, the source of a sent one. |
 | `items[].smsc` | string | The SMSC. |
 | `items[].account` | string | `texts` or `aml`. |
 | `items[].encoding` | string | `gsm7`, `ucs2`, `ascii`, `latin1` or `binary`. |
@@ -56,6 +47,8 @@ Returns texts, oldest first.
 
 ### PDU
 
+The fields of one `deliver_sm` or `submit_sm`.
+
 | Field | Type | Description |
 | ----- | ---- | ----------- |
 | `command` | string | `deliver_sm` or `submit_sm`. |
@@ -63,7 +56,8 @@ Returns texts, oldest first.
 | `esm_class`, `protocol_id`, `priority_flag`, `registered_delivery`, `data_coding` | integer | As in the PDU. |
 | `user_data` | string | `short_message`, or `message_payload`, in hexadecimal. |
 | `user_message_reference`, `sar_msg_ref_num`, `sar_total_segments`, `sar_segment_seqnum`, `source_port`, `destination_port` | integer | The optional parameter, or `null`. |
-| `peer` | string | The SMSC node the `deliver_sm` came from. |
+| `peer` | string | The SMSC node the `deliver_sm` came from. Empty for a `submit_sm`. |
+| `message_id` | string | Empty. The `message_id` of each sent part is in `parts`. |
 
 ### Sample Response
 
@@ -122,7 +116,7 @@ Returns one text, as in [List Texts](#list-texts).
 
 ## Send a Text
 
-Sends a text to a phone, and returns it with the status of each part.
+Sends a text to a phone, and returns it once the SMSC has answered each part.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -137,7 +131,7 @@ Sends a text to a phone, and returns it with the status of each part.
 | `from` | string | No | 1 to 20 digits. Default: the `number` of the latest text from `to`. Required when there is none. |
 | `smsc` | string | No | Default: the SMSC of the latest text from `to`, else the only enabled SMSC. |
 
-The response is the text, with status `201 Created`.
+The response is the text, with status `201 Created`: `sent` when the SMSC accepted every part, else `failed`.
 
 ## Delete Every Text
 
@@ -159,11 +153,36 @@ Returns one conversation per phone, the latest first, without AML.
 
 | Field | Type | Description |
 | ----- | ---- | ----------- |
+| `items` | array | The conversations. |
 | `items[].msisdn` | string | The phone. |
 | `items[].number` | string | The number of the latest text from the phone. |
 | `items[].smsc` | string | The SMSC of the latest text. |
 | `items[].texts` | integer | Texts in the conversation. |
 | `items[].last` | object | The latest text: `id`, `direction`, `text`, `status` and `created_at`. |
+
+### Sample Response
+
+```json
+{
+    "result": {
+        "items": [
+            {
+                "msisdn": "15551230001",
+                "number": "911",
+                "smsc": "ella-smsc",
+                "texts": 2,
+                "last": {
+                    "id": 2,
+                    "direction": "out",
+                    "text": "This is 911. Where are you?",
+                    "status": "delivered",
+                    "created_at": "2026-12-01T12:01:00.000Z"
+                }
+            }
+        ]
+    }
+}
+```
 
 ## Count Texts
 
@@ -186,6 +205,18 @@ Returns how many texts were received and sent.
 | `since` | string | Start of the count. |
 | `received` | integer | Texts from phones, without AML. |
 | `sent` | integer | Texts to phones. |
+
+### Sample Response
+
+```json
+{
+    "result": {
+        "since": "2026-11-30T12:00:00Z",
+        "received": 4,
+        "sent": 2
+    }
+}
+```
 
 ## Get the Text Retention
 

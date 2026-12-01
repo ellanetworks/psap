@@ -8,7 +8,7 @@ Choose one of the installation methods below.
 
 === "Docker"
 
-    Write the configuration file:
+    In an empty directory, write the configuration file:
 
     ```yaml title="psap.yaml"
     db:
@@ -33,13 +33,6 @@ Choose one of the installation methods below.
     ```shell
     helm install ella-psap oci://ghcr.io/ellanetworks/charts/ella-psap \
       --namespace ella --create-namespace
-    ```
-
-    To reach SIP and RTP peers outside the cluster, run the pod on the node's network:
-
-    ```shell
-    helm install ella-psap oci://ghcr.io/ellanetworks/charts/ella-psap \
-      --namespace ella --create-namespace --set hostNetwork=true
     ```
 
     See the [chart's values](https://github.com/ellanetworks/psap/tree/main/charts/ella-psap).
@@ -75,10 +68,20 @@ Choose one of the installation methods below.
     go build -o psap -ldflags "-s -w -X github.com/ellanetworks/psap/version.GitCommit=$(git rev-parse HEAD)" ./cmd/psap
     ```
 
+    Write the configuration file:
+
+    ```yaml title="psap.yaml"
+    db:
+      path: psap.db
+    api:
+      address: 0.0.0.0
+      port: 5040
+    ```
+
     Start Ella PSAP:
 
     ```shell
     ./psap --config psap.yaml
     ```
 
-Then open `http://<host>:5040` in a browser.
+Then open `http://<host-ip>:5040` in a browser.

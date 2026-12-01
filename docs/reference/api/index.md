@@ -4,9 +4,11 @@ description: RESTful API reference for Ella PSAP.
 
 # API
 
+The RESTful API of Ella PSAP, under `/api/v1`.
+
 ## Authentication
 
-The API has no authentication. Run Ella PSAP on a test network.
+The API has no authentication.
 
 ## Responses
 
@@ -39,8 +41,8 @@ GET /api/v1/openapi.yaml
 HTTP status codes the API answers with.
 
 - 200 - Success.
-- 204 - No content.
 - 201 - Created.
+- 204 - No content.
 - 400 - Bad request.
 - 404 - Not found.
 - 405 - Method not allowed.

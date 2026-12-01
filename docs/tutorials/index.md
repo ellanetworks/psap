@@ -2,4 +2,4 @@
 
 These tutorials are a hands-on introduction to Ella PSAP.
 
-- [Run Ella PSAP](run_ella_psap.md)
+- [Receive Your First Emergency Text](receive_your_first_emergency_text.md)
