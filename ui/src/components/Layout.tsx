@@ -27,8 +27,9 @@ import InfoIcon from "@mui/icons-material/Info";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import MenuIcon from "@mui/icons-material/Menu";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
-import SettingsIcon from "@mui/icons-material/Settings";
+import LanIcon from "@mui/icons-material/Lan";
 import { Link, useLocation } from "react-router-dom";
+import DeploymentIdentity from "@/components/DeploymentIdentity";
 import Footer from "@/components/Footer";
 import Logo from "@/components/Logo";
 import { DOCS_URL } from "@/utils/docs";
@@ -84,12 +85,12 @@ const navSections: { title?: string; items: NavItem[] }[] = [
     ],
   },
   {
-    title: "System",
+    title: "Connections",
     items: [
       {
-        to: "/settings",
-        label: "Settings",
-        icon: <SettingsIcon color="primary" />,
+        to: "/smscs",
+        label: "SMSCs",
+        icon: <LanIcon color="primary" />,
       },
     ],
   },
@@ -172,6 +173,9 @@ export default function Layout({ children }: { children: ReactNode }) {
             Ella PSAP
           </Typography>
           <Box sx={{ flexGrow: 1 }} />
+          <Box sx={{ mr: 2, minWidth: 0 }}>
+            <DeploymentIdentity />
+          </Box>
           <IconButton
             size="large"
             edge="end"

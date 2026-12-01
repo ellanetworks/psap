@@ -3,50 +3,82 @@ import { screen } from "@testing-library/react";
 import Dashboard from "@/pages/Dashboard";
 import { json, renderWithClient, stubApi } from "@/test/render";
 
+const smsc = (name: string, status: string, enabled = true) => ({
+  name,
+  enabled,
+  addresses: ["10.0.0.1:2775"],
+  texts: { system_id: name, password: "" },
+  aml: null,
+  tls: {},
+  sessions: enabled
+    ? [
+        {
+          account: "texts",
+          address: "10.0.0.1:2775",
+          status,
+          since: "",
+          smsc_system_id: "",
+          last_error: "",
+          last_error_at: null,
+          next_attempt: null,
+        },
+      ]
+    : [],
+  created_at: "",
+});
+
+const metrics = `# HELP x
+process_resident_memory_bytes 52428800
+ellapsap_database_storage_bytes{file="main"} 4096
+ellapsap_database_storage_bytes{file="wal"} 4096
+process_start_time_seconds 1764590400
+`;
+
 describe("Dashboard", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows the version and readiness", async () => {
+  it("shows the SMSCs and the system", async () => {
     vi.stubGlobal(
       "fetch",
       stubApi({
-        "/api/v1/status": () =>
-          json(200, { result: { version: "v0.0.1", revision: "" } }),
-        "/api/v1/readyz": () =>
+        "/api/v1/smscs": () =>
           json(200, {
             result: {
-              ready: true,
-              checks: [{ name: "database", ok: true, detail: "" }],
+              items: [
+                smsc("a", "bound"),
+                smsc("b", "disconnected"),
+                smsc("off", "bound", false),
+              ],
             },
           }),
+        "/api/v1/metrics": () => new Response(metrics, { status: 200 }),
       }),
     );
 
     renderWithClient(<Dashboard />);
 
-    expect(await screen.findByText("v0.0.1")).toBeInTheDocument();
-    expect(screen.getByText("development")).toBeInTheDocument();
-    expect(await screen.findByText("Ready")).toBeInTheDocument();
+    expect(await screen.findByText("1/2")).toBeInTheDocument();
+    expect(screen.getByText("Bound")).toBeInTheDocument();
+    expect(await screen.findByText("50 MiB")).toBeInTheDocument();
+    expect(screen.getByText("8 KiB")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Overview" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "System" })).toBeInTheDocument();
   });
 
-  it("shows when it is not ready", async () => {
+  it("says when no SMSC is enabled", async () => {
     vi.stubGlobal(
       "fetch",
       stubApi({
-        "/api/v1/status": () =>
-          json(200, { result: { version: "v0.0.1", revision: "abc" } }),
-        "/api/v1/readyz": () =>
-          json(503, {
-            result: {
-              ready: false,
-              checks: [{ name: "database", ok: false, detail: "down" }],
-            },
-          }),
+        "/api/v1/smscs": () => json(200, { result: { items: [] } }),
+        "/api/v1/metrics": () => new Response("", { status: 200 }),
       }),
     );
 
     renderWithClient(<Dashboard />);
 
-    expect(await screen.findByText("Not ready")).toBeInTheDocument();
+    expect(await screen.findByText("None")).toBeInTheDocument();
+    expect(await screen.findAllByText("N/A")).toHaveLength(3);
   });
 });

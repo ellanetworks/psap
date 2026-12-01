@@ -17,6 +17,7 @@ var (
 	ErrNotFound        = errors.New("not found")
 	ErrDuplicate       = errors.New("duplicate")
 	ErrInvalid         = errors.New("invalid")
+	ErrTooMany         = errors.New("too many")
 	ErrConstraintCheck = errors.New("check constraint violated")
 )
 
@@ -38,6 +39,27 @@ var migrations = []string{
 		max_calls INTEGER NOT NULL CHECK (max_calls BETWEEN 1 AND 1000000)
 	);
 	INSERT INTO retention VALUES (1, 7, 10000);`,
+	`ALTER TABLE retention RENAME TO text_retention;
+	ALTER TABLE text_retention DROP COLUMN max_calls;
+	CREATE TABLE smscs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE CHECK (name != ''),
+		enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+		addresses TEXT NOT NULL CHECK (json_valid(addresses) AND json_type(addresses) = 'array'
+			AND json_array_length(addresses) > 0),
+		texts_system_id TEXT NOT NULL CHECK (texts_system_id != ''),
+		texts_password TEXT NOT NULL,
+		aml_system_id TEXT CHECK (aml_system_id != ''),
+		aml_password TEXT,
+		tls INTEGER NOT NULL CHECK (tls IN (0, 1)),
+		tls_server_name TEXT NOT NULL,
+		tls_ca_certificate TEXT NOT NULL,
+		tls_certificate TEXT NOT NULL,
+		tls_key TEXT NOT NULL,
+		tls_insecure_skip_verify INTEGER NOT NULL CHECK (tls_insecure_skip_verify IN (0, 1)),
+		created_at INTEGER NOT NULL,
+		CHECK ((aml_system_id IS NULL) = (aml_password IS NULL))
+	);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

@@ -20,7 +20,9 @@ type Config struct {
 	Ready           func(ctx context.Context) []Check
 	Metrics         prometheus.Gatherer
 	Requests        *RequestMetrics
-	Settings        settingsStore
+	Texts           textStore
+	SMSCs           smscStore
+	Sessions        SessionView
 	SecureTransport bool
 	TracerProvider  trace.TracerProvider
 	Logger          *slog.Logger
@@ -101,8 +103,14 @@ func routes(cfg Config) []route {
 		{"GET /api/v1/openapi.yaml", openAPISpec()},
 		{"GET /api/v1/metrics", getMetrics(cfg)},
 
-		{"GET /api/v1/settings/retention", getRetention(cfg)},
-		{"PUT /api/v1/settings/retention", updateRetention(cfg)},
+		{"GET /api/v1/texts/retention", getTextRetention(cfg)},
+		{"PUT /api/v1/texts/retention", updateTextRetention(cfg)},
+
+		{"GET /api/v1/smscs", listSMSCs(cfg)},
+		{"POST /api/v1/smscs", createSMSC(cfg)},
+		{"GET /api/v1/smscs/{name}", getSMSC(cfg)},
+		{"PUT /api/v1/smscs/{name}", updateSMSC(cfg)},
+		{"DELETE /api/v1/smscs/{name}", deleteSMSC(cfg)},
 
 		{"GET /api/v1/pprof/{$}", http.HandlerFunc(pprof.Index)},
 		{"GET /api/v1/pprof/allocs", pprof.Handler("allocs")},

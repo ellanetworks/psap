@@ -6,13 +6,11 @@ description: RESTful API reference for the Prometheus metrics of Ella PSAP.
 
 ## Get Metrics
 
-This path returns the metrics of Ella PSAP in a [Prometheus exposition format](https://prometheus.io/docs/instrumenting/exposition_formats/) negotiated from the request's `Accept` header: the protobuf format (`application/vnd.google.protobuf`, with encoding `delimited`, `text` or `compact-text`), or else the text format 0.0.4 (`text/plain`). The body is compressed with gzip when `Accept-Encoding` asks for it. See [Observability](../observability.md) for the list.
+Returns the [metrics](../observability.md#metrics) in a [Prometheus exposition format](https://prometheus.io/docs/instrumenting/exposition_formats/).
 
 | Method | Path              |
 | ------ | ----------------- |
 | GET    | `/api/v1/metrics` |
-
-It answers `503 Service Unavailable` when 32 requests are already in flight, or when collecting the metrics takes more than 8 seconds.
 
 ### Sample Response
 

@@ -4,9 +4,11 @@ description: RESTful API reference for the runtime profiles of Ella PSAP.
 
 # Pprof
 
-These paths serve the [net/http/pprof](https://pkg.go.dev/net/http/pprof) API.
+The [net/http/pprof](https://pkg.go.dev/net/http/pprof) API.
 
 ## Profiling Endpoints
+
+Returns runtime profiles of the Ella PSAP process.
 
 | Method | Path | Description |
 | ------ | ---- | ----------- |

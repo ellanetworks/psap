@@ -16,12 +16,14 @@ nav = [
   { "How-to Guides" = [
     "how_to/index.md",
     { "Install" = "how_to/install.md" },
+    { "Connect to Ella SMSC" = "how_to/connect_to_ella_smsc.md" },
   ] },
   { "Reference" = [
     "reference/index.md",
     { "API" = [
       "reference/api/index.md",
-      { "Settings" = "reference/api/settings.md" },
+      { "SMSCs" = "reference/api/smscs.md" },
+      { "Texts" = "reference/api/texts.md" },
       { "Status" = "reference/api/status.md" },
       { "Metrics" = "reference/api/metrics.md" },
       { "Pprof" = "reference/api/pprof.md" },
@@ -32,8 +34,6 @@ nav = [
   ] },
   { "Explanation" = [
     "explanation/index.md",
-    { "What Ella PSAP Is" = "explanation/what_ella_psap_is.md" },
-    { "Architecture" = "explanation/architecture.md" },
   ] },
 ]
 

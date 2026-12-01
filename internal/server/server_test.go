@@ -27,6 +27,12 @@ type running struct {
 func start(t *testing.T, frontend fstest.MapFS) *running {
 	t.Helper()
 
+	return startAt(t, frontend, filepath.Join(t.TempDir(), "psap.db"))
+}
+
+func startAt(t *testing.T, frontend fstest.MapFS, dbPath string) *running {
+	t.Helper()
+
 	var lc net.ListenConfig
 
 	ln, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -41,7 +47,7 @@ func start(t *testing.T, frontend fstest.MapFS) *running {
 	go func() {
 		done <- server.Run(ctx, server.Config{
 			Listener: ln,
-			DBPath:   filepath.Join(t.TempDir(), "psap.db"),
+			DBPath:   dbPath,
 			Frontend: frontend,
 			Logger:   rec.Logger(),
 		})
@@ -127,13 +133,13 @@ func TestAPIOverHTTP(t *testing.T) {
 		t.Fatalf("readyz = %d, want 200", code)
 	}
 
-	code, raw := r.call(t, http.DefaultClient, http.MethodPut, "/api/v1/settings/retention", api.Retention{MaxAgeDays: 2, MaxCalls: 3})
+	code, raw := r.call(t, http.DefaultClient, http.MethodPut, "/api/v1/texts/retention", api.Retention{MaxAgeDays: 2})
 	if code != http.StatusOK {
 		t.Fatalf("PUT retention = %d %s", code, raw)
 	}
 
-	code, raw = r.call(t, http.DefaultClient, http.MethodGet, "/api/v1/settings/retention", nil)
-	if got := decode[api.Retention](t, raw); code != http.StatusOK || got != (api.Retention{MaxAgeDays: 2, MaxCalls: 3}) {
+	code, raw = r.call(t, http.DefaultClient, http.MethodGet, "/api/v1/texts/retention", nil)
+	if got := decode[api.Retention](t, raw); code != http.StatusOK || got != (api.Retention{MaxAgeDays: 2}) {
 		t.Fatalf("GET retention = %d %+v", code, got)
 	}
 

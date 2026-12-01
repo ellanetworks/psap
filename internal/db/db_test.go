@@ -80,7 +80,7 @@ func TestReadersDoNotWrite(t *testing.T) {
 
 	d := openTestDB(t)
 
-	if _, err := d.reader().ExecContext(t.Context(), `DELETE FROM retention`); err == nil {
+	if _, err := d.reader().ExecContext(t.Context(), `DELETE FROM text_retention`); err == nil {
 		t.Fatal("the readers wrote")
 	}
 }
@@ -102,7 +102,7 @@ func TestDatabaseIsPrivate(t *testing.T) {
 
 	t.Cleanup(func() { _ = d.Close() })
 
-	if err := d.UpdateRetention(t.Context(), Retention{MaxAgeDays: 1, MaxCalls: 1}); err != nil {
+	if err := d.UpdateTextRetention(t.Context(), TextRetention{MaxAgeDays: 1}); err != nil {
 		t.Fatal(err)
 	}
 

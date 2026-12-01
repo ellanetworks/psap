@@ -6,7 +6,7 @@ description: RESTful API reference for viewing the status and health of Ella PSA
 
 ## Get the Status
 
-This path returns the version of Ella PSAP.
+Returns the version of Ella PSAP.
 
 | Method | Path             |
 | ------ | ---------------- |
@@ -32,17 +32,15 @@ This path returns the version of Ella PSAP.
 
 ## Check Liveness
 
-This path answers while the process serves HTTP.
+Answers `204 No Content` while the process serves HTTP.
 
 | Method | Path            |
 | ------ | --------------- |
 | GET    | `/api/v1/livez` |
 
-It answers `204 No Content`.
-
 ## Check Readiness
 
-This path returns whether Ella PSAP is ready to receive traffic. The response has `Cache-Control: no-store`.
+Returns whether Ella PSAP is ready to receive traffic, with `Cache-Control: no-store`.
 
 | Method | Path             |
 | ------ | ---------------- |

@@ -35,6 +35,6 @@ Every route in `internal/api` is described in `internal/api/openapi.yaml`; the t
 The docs follow Diátaxis (https://diataxis.fr). Each page is one of four types, and holds only that type's content:
 
 - **Tutorials** (`docs/tutorials/`): a lesson that takes a beginner to a working result. Concrete steps that always work, in a fixed order, with the result shown at each step. No choices, no alternatives, no explanation beyond what the next step needs.
-- **How-to guides** (`docs/how_to/`): steps to reach one goal, for a user who already knows the product. Imperative steps only. No "why", no background, no internals.
-- **Reference** (`docs/reference/`): a dry description of the product, e.g. API endpoints, config keys, ports, metrics. Tables and short statements of fact. No instructions, no rationale, no implementation details.
+- **How-to guides** (`docs/how_to/`): steps to reach one goal, for a user who already knows the product. Imperative steps only. No "why", no background, no internals. Steps use the UI only, never the API; a guide may end with one sentence linking to the API reference.
+- **Reference** (`docs/reference/`): a dry description of the product, e.g. API endpoints, config keys, ports, metrics. Tables and short statements of fact. No instructions, no rationale, no implementation details. Each section opens with one short sentence, and every API action has exactly one; every other fact goes in a table.
 - **Explanation** (`docs/explanation/`): the "why": design, trade-offs, context. The only place for rationale.
