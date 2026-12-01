@@ -82,7 +82,7 @@ func (s *Service) OnInvite(ctx context.Context, in sipua.Invite, r *ua.Request) 
 	parsed, warnings := emergency.Parse(req)
 	s.warn(ctx, req, warnings)
 
-	c, err := s.cfg.Store.InsertCall(ctx, db.Call{
+	c, err := s.cfg.Store.InsertCall(context.WithoutCancel(ctx), db.Call{
 		CallID: req.Header.Get("Call-ID"), Trunk: in.Trunk, Service: parsed.Service, Callback: parsed.Callback,
 		Locations: encode(parsed.Locations),
 	})
@@ -143,7 +143,7 @@ func (s *Service) request(ctx context.Context, id int64, known []emergency.Locat
 		s.warn(ctx, req, warnings)
 
 		if merged := emergency.Merge(known, received); len(merged) > len(known) {
-			if err := s.cfg.Store.UpdateCallLocations(ctx, id, encode(merged)); err != nil {
+			if err := s.cfg.Store.UpdateCallLocations(context.WithoutCancel(ctx), id, encode(merged)); err != nil {
 				s.cfg.Logger.ErrorContext(ctx, "failed to store the location of a call", slog.Any("error", err))
 			} else {
 				known = merged
@@ -165,7 +165,7 @@ func (s *Service) end(ctx context.Context, c db.Call, e ua.End) {
 		state = db.CallAbandoned
 	}
 
-	if err := s.cfg.Store.EndCall(ctx, c.ID, state); err != nil {
+	if err := s.cfg.Store.EndCall(context.WithoutCancel(ctx), c.ID, state); err != nil {
 		s.cfg.Logger.ErrorContext(ctx, "failed to end a call", slog.Any("error", err))
 		return
 	}

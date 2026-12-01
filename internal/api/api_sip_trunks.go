@@ -28,7 +28,7 @@ type SIPTrunk struct {
 
 type SIPTrunkParams struct {
 	Name         string   `json:"name"`
-	Enabled      bool     `json:"enabled"`
+	Enabled      *bool    `json:"enabled"`
 	InboundCIDRs []string `json:"inbound_cidrs"`
 }
 
@@ -45,7 +45,7 @@ func (p SIPTrunkParams) trunk() (db.SIPTrunk, string) {
 		return db.SIPTrunk{}, fmt.Sprintf("inbound_cidrs must have 1 to %d networks", maxInboundCIDRs)
 	}
 
-	t := db.SIPTrunk{Name: p.Name, Enabled: p.Enabled}
+	t := db.SIPTrunk{Name: p.Name, Enabled: p.Enabled == nil || *p.Enabled}
 	seen := map[netip.Prefix]bool{}
 
 	for _, c := range p.InboundCIDRs {

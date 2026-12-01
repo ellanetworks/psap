@@ -14,7 +14,7 @@ func TestSIPTrunks(t *testing.T) {
 	a := newTestAPI(t)
 
 	code, raw, msg := a.do(t, http.MethodPost, "/api/v1/sip-trunks",
-		`{"name": "ims", "enabled": true, "inbound_cidrs": ["10.0.0.7/24", "::ffff:10.1.0.0/112"]}`)
+		`{"name": "ims", "inbound_cidrs": ["10.0.0.7/24", "::ffff:10.1.0.0/112"]}`)
 	if code != http.StatusCreated {
 		t.Fatalf("create = %d %q", code, msg)
 	}
@@ -24,9 +24,14 @@ func TestSIPTrunks(t *testing.T) {
 		t.Fatalf("created = %+v", got)
 	}
 
-	if code, raw, _ := a.do(t, http.MethodPut, "/api/v1/sip-trunks/ims", `{"inbound_cidrs": ["2001:db8::/32"]}`); code != http.StatusOK ||
+	if code, raw, _ := a.do(t, http.MethodPut, "/api/v1/sip-trunks/ims", `{"enabled": false, "inbound_cidrs": ["2001:db8::/32"]}`); code != http.StatusOK ||
 		decode[api.SIPTrunk](t, raw).Enabled {
-		t.Fatalf("update = %d %s", code, raw)
+		t.Fatalf("disable = %d %s", code, raw)
+	}
+
+	if code, raw, _ := a.do(t, http.MethodPut, "/api/v1/sip-trunks/ims", `{"inbound_cidrs": ["2001:db8::/32"]}`); code != http.StatusOK ||
+		!decode[api.SIPTrunk](t, raw).Enabled {
+		t.Fatalf("update without enabled = %d %s", code, raw)
 	}
 
 	if code, raw, _ := a.do(t, http.MethodGet, "/api/v1/sip-trunks", ""); code != http.StatusOK ||
