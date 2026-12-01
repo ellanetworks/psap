@@ -1,0 +1,28 @@
+{{- if and .Values.sip.service.enabled .Values.sip.service.ports }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ella-psap.sipServiceName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ella-psap.labels" . | nindent 4 }}
+    ellanetworks.com/service: sip
+  {{- with .Values.sip.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.sip.service.type }}
+  selector:
+    {{- include "ella-psap.selectorLabels" . | nindent 4 }}
+  ports:
+    {{- range .Values.sip.service.ports }}
+    - name: {{ .name }}
+      protocol: {{ .protocol }}
+      port: {{ .port }}
+      targetPort: {{ .port }}
+      {{- if and .nodePort (eq $.Values.sip.service.type "NodePort") }}
+      nodePort: {{ .nodePort }}
+      {{- end }}
+    {{- end }}
+{{- end }}

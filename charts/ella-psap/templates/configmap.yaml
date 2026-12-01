@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ella-psap.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ella-psap.labels" . | nindent 4 }}
+data:
+  psap.yaml: |
+    {{- include "ella-psap.config" . | nindent 4 }}

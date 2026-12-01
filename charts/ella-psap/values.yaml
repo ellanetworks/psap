@@ -1,0 +1,83 @@
+image:
+  repository: ghcr.io/ellanetworks/ella-psap
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+config:
+  logging:
+    level: info
+
+service:
+  type: ClusterIP
+  port: 5040
+  nodePort: null
+  annotations: {}
+
+sip:
+  service:
+    enabled: true
+    type: ClusterIP
+    annotations: {}
+    ports:
+      - name: sip-udp
+        port: 5060
+        protocol: UDP
+      - name: sip-tcp
+        port: 5060
+        protocol: TCP
+      - name: sip-tls
+        port: 5061
+        protocol: TCP
+
+hostNetwork: false
+
+api:
+  tls:
+    secretName: ""
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+  tls: []
+
+persistence:
+  size: 5Gi
+  storageClassName: ""
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""
+
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}
+
+tests:
+  image:
+    repository: registry.access.redhat.com/ubi10/ubi-minimal
+    tag: "10.2"

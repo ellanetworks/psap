@@ -1,0 +1,37 @@
+name: Image Build
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+
+jobs:
+  build-image:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ (matrix.arch == 'arm64' && 'ubuntu-26.04-arm') || 'ubuntu-26.04' }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - uses: canonical/craft-actions/rockcraft/pack@5d072661cd0e3a60ad1b79d6ba93db88344e2b5b # main
+        id: rockcraft
+        with:
+          channel: stable
+
+      - name: Save container image to file
+        run: |
+          rock_file=$(ls *.rock | tail -n 1)
+          sudo rockcraft.skopeo --insecure-policy copy oci-archive:"${rock_file}" docker-daemon:ella-psap:latest
+          docker save -o ellapsap_latest-${{ matrix.arch }}.tar ella-psap:latest
+
+      - name: Upload container image to GitHub Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ellapsap-image-${{ matrix.arch }}
+          path: ellapsap_latest-${{ matrix.arch }}.tar

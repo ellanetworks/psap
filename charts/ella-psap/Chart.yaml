@@ -1,0 +1,20 @@
+apiVersion: v2
+name: ella-psap
+description: Ella PSAP, a test Public Safety Answering Point for emergency calls and texts.
+type: application
+version: 0.0.1
+appVersion: "v0.0.1"
+kubeVersion: ">=1.30.0-0"
+home: https://docs.ellanetworks.com/psap/
+icon: https://raw.githubusercontent.com/ellanetworks/psap/main/docs/images/logo-mark.svg
+sources:
+  - https://github.com/ellanetworks/psap
+keywords:
+  - psap
+  - emergency
+  - ims
+  - sip
+  - testing
+maintainers:
+  - name: Ella Networks
+    url: https://ellanetworks.com
