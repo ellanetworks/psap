@@ -118,8 +118,8 @@ endstep
 step "Check the API and UI"
 api /status | jq -e --arg v "${version}" '.result.version == $v' >/dev/null || fail "the status does not report ${version}"
 api /readyz | jq -e '.result.ready' >/dev/null || fail "Ella PSAP is not ready"
-api /metrics | grep -q '^ellapsap_build_info' || fail "the metrics have no ellapsap_build_info"
-curl -fsS --max-time 10 "http://${PSAP_ADDR}:${API_PORT}/" | grep -q '<title>Ella PSAP</title>' || fail "the UI is not served"
+api /metrics | grep '^ellapsap_build_info' >/dev/null || fail "the metrics have no ellapsap_build_info"
+curl -fsS --max-time 10 "http://${PSAP_ADDR}:${API_PORT}/" | grep '<title>Ella PSAP</title>' >/dev/null || fail "the UI is not served"
 api /texts/retention >/dev/null 2>&1 && fail "the API answers without a token"
 log_in
 api /texts/retention -X PUT -H 'Content-Type: application/json' -d '{"max_age_days": 3}' >/dev/null
