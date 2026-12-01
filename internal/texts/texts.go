@@ -2,6 +2,7 @@ package texts
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ellanetworks/psap/internal/aml"
 	"github.com/ellanetworks/psap/internal/db"
 	"github.com/ellanetworks/psap/internal/esme"
 	"github.com/ellanetworks/psap/internal/sms"
@@ -38,6 +40,7 @@ type Store interface {
 	InsertText(ctx context.Context, t db.Text) (db.Text, error)
 	UpdateTextPart(ctx context.Context, id int64, p db.TextPart) error
 	ApplyReceipt(ctx context.Context, smsc, messageID, status, reason string) (int64, error)
+	InsertAMLReport(ctx context.Context, r db.AMLReport) (db.AMLReport, error)
 	LatestInboundText(ctx context.Context, msisdn string) (db.Text, error)
 	GetText(ctx context.Context, id int64) (db.Text, error)
 	ListSMSCs(ctx context.Context) ([]db.SMSC, error)
@@ -56,8 +59,10 @@ type Config struct {
 }
 
 type Service struct {
-	cfg   Config
-	total *prometheus.CounterVec
+	cfg         Config
+	total       *prometheus.CounterVec
+	amlReports  *prometheus.CounterVec
+	amlFindings *prometheus.CounterVec
 
 	mu      sync.Mutex
 	pending map[partKey]*partial
@@ -76,8 +81,15 @@ type partial struct {
 }
 
 type received struct {
-	text db.Text
-	pdu  PDU
+	text   db.Text
+	pdu    PDU
+	aml    bool
+	binary []byte
+}
+
+type amlSource struct {
+	aml      bool
+	encoding string
 }
 
 func New(cfg Config) *Service {
@@ -97,14 +109,22 @@ func New(cfg Config) *Service {
 		cfg: cfg,
 		total: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "ellapsap_texts_total",
-			Help: "Texts received and sent, by SMSC, account (texts, aml) and direction (in, out). A concatenated text counts once.",
-		}, []string{"smsc", "account", "direction"}),
+			Help: "Texts received and sent, by SMSC and direction (in, out). A concatenated text counts once.",
+		}, []string{"smsc", "direction"}),
+		amlReports: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "ellapsap_aml_reports_total",
+			Help: "AML reports received, by SMSC and positioning method (G, W, C, N, other, or empty when missing).",
+		}, []string{"smsc", "method"}),
+		amlFindings: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "ellapsap_aml_findings_total",
+			Help: "Findings on AML reports, by rule and severity.",
+		}, []string{"rule", "severity"}),
 		pending: map[partKey]*partial{},
 	}
 }
 
 func (s *Service) Collectors() []prometheus.Collector {
-	return []prometheus.Collector{s.total}
+	return []prometheus.Collector{s.total, s.amlReports, s.amlFindings}
 }
 
 func (s *Service) Notifier() *Notifier {
@@ -135,7 +155,7 @@ func (s *Service) Deliver(ctx context.Context, o esme.Origin, sess *smpp.Session
 	}
 
 	t := db.Text{
-		Direction: db.DirectionIn, MSISDN: d.Source.Addr, Number: d.Destination.Addr, SMSC: o.SMSC, Account: o.Account,
+		Direction: db.DirectionIn, MSISDN: strings.TrimPrefix(d.Source.Addr, "+"), Number: d.Destination.Addr, SMSC: o.SMSC,
 		Status: db.TextReceived,
 	}
 
@@ -150,13 +170,23 @@ func (s *Service) Deliver(ctx context.Context, o esme.Origin, sess *smpp.Session
 		t.Encoding, t.Body = string(m.Encoding), m.Text
 	}
 
+	var binary []byte
+	if o.Account == esme.AccountAML && t.Encoding == string(sms.EncodingBinary) && err == nil {
+		binary = m.Body
+	}
+
 	if c := concatenation(m, d.Options); c != nil && c.Total > 1 {
-		s.part(ctx, o, t, pdu, c)
+		s.part(ctx, o, received{text: t, pdu: pdu, aml: o.Account == esme.AccountAML, binary: binary}, c)
 
 		return ok
 	}
 
-	s.store(ctx, t, []PDU{pdu}, 1)
+	src := amlSource{aml: o.Account == esme.AccountAML, encoding: aml.EncodingText}
+	if binary != nil {
+		t.Body, src.encoding = aml.Unpack(binary)
+	}
+
+	s.store(ctx, t, []PDU{pdu}, 1, src)
 
 	return ok
 }
@@ -182,8 +212,8 @@ func concatenation(m sms.Message, o smpp.Options) *sms.Concatenation {
 }
 
 // TS 23.040 clause 9.2.3.24.1
-func (s *Service) part(ctx context.Context, o esme.Origin, t db.Text, pdu PDU, c *sms.Concatenation) {
-	key := partKey{smsc: o.SMSC, account: o.Account, msisdn: t.MSISDN, reference: c.Reference, total: c.Total}
+func (s *Service) part(ctx context.Context, o esme.Origin, r received, c *sms.Concatenation) {
+	key := partKey{smsc: o.SMSC, account: o.Account, msisdn: r.text.MSISDN, reference: c.Reference, total: c.Total}
 
 	s.mu.Lock()
 
@@ -193,7 +223,7 @@ func (s *Service) part(ctx context.Context, o esme.Origin, t db.Text, pdu PDU, c
 		s.pending[key] = p
 	}
 
-	p.parts[c.Part] = received{text: t, pdu: pdu}
+	p.parts[c.Part] = r
 
 	var complete *partial
 	if len(p.parts) == int(c.Total) {
@@ -211,9 +241,10 @@ func (s *Service) part(ctx context.Context, o esme.Origin, t db.Text, pdu PDU, c
 
 func (s *Service) assemble(ctx context.Context, p *partial, total uint8, status string) {
 	var (
-		body  strings.Builder
-		pdus  []PDU
-		first db.Text
+		body   strings.Builder
+		binary []byte
+		pdus   []PDU
+		first  *received
 	)
 
 	for i := uint8(1); i <= total; i++ {
@@ -223,17 +254,24 @@ func (s *Service) assemble(ctx context.Context, p *partial, total uint8, status 
 			continue
 		}
 
-		if first.MSISDN == "" {
-			first = r.text
+		if first == nil {
+			first = &r
 		}
 
 		body.WriteString(r.text.Body)
+		binary = append(binary, r.binary...)
 		pdus = append(pdus, r.pdu)
 	}
 
-	first.Body, first.Status = body.String(), status
+	t := first.text
+	t.Body, t.Status = body.String(), status
 
-	s.store(ctx, first, pdus, int(total))
+	src := amlSource{aml: first.aml, encoding: aml.EncodingText}
+	if first.binary != nil && status == db.TextReceived {
+		t.Body, src.encoding = aml.Unpack(binary)
+	}
+
+	s.store(ctx, t, pdus, int(total), src)
 }
 
 // TS 23.040 clause 9.2.3.24.1
@@ -261,7 +299,15 @@ func (s *Service) Expire(ctx context.Context) {
 	}
 }
 
-func (s *Service) store(ctx context.Context, t db.Text, pdus []PDU, parts int) {
+func (s *Service) store(ctx context.Context, t db.Text, pdus []PDU, parts int, src amlSource) {
+	if src.aml {
+		if t.Status == db.TextReceived {
+			s.storeAML(ctx, t, src)
+		}
+
+		return
+	}
+
 	t.PDUs = encodePDUs(pdus)
 
 	stored, err := s.cfg.Store.InsertText(ctx, t)
@@ -270,11 +316,54 @@ func (s *Service) store(ctx context.Context, t db.Text, pdus []PDU, parts int) {
 		return
 	}
 
-	s.total.WithLabelValues(t.SMSC, t.Account, db.DirectionIn).Inc()
+	s.total.WithLabelValues(t.SMSC, db.DirectionIn).Inc()
 	s.cfg.Logger.InfoContext(ctx, "text received", slog.Int64("id", stored.ID), slog.String("smsc", t.SMSC),
-		slog.String("account", t.Account), slog.String("number", t.Number), slog.Int("parts", parts),
+		slog.String("number", t.Number), slog.Int("parts", parts),
 		slog.String("encoding", t.Encoding), slog.String("status", t.Status))
+
 	s.cfg.Notifier.Notify()
+}
+
+// ETSI TS 103 625 clause 5.3
+// ETSI TS 103 625 Annex A
+func (s *Service) storeAML(ctx context.Context, t db.Text, src amlSource) {
+	r := aml.Parse(t.Body, src.encoding)
+	findings := aml.Check(r)
+
+	b, err := json.Marshal(findings)
+	if err != nil {
+		b = []byte("[]")
+	}
+
+	if _, err := s.cfg.Store.InsertAMLReport(ctx, db.AMLReport{
+		MSISDN: t.MSISDN, SMSC: t.SMSC, Raw: r.Raw, Encoding: r.Encoding, Version: r.Version,
+		Latitude: r.Latitude, Longitude: r.Longitude, Radius: r.Radius, TimeOfPositioning: r.TimeOfPositioning,
+		Confidence: r.Confidence, Method: r.Method, IMSI: r.IMSI, IMEI: r.IMEI, MCC: r.MCC, MNC: r.MNC,
+		Findings: string(b),
+	}); err != nil {
+		s.cfg.Logger.ErrorContext(ctx, "failed to store an AML report", slog.Any("error", err))
+		return
+	}
+
+	method := r.Method
+	if method != "" && !slices.Contains([]string{aml.MethodGNSS, aml.MethodWiFi, aml.MethodCell, aml.MethodNone}, method) {
+		method = "other"
+	}
+
+	s.amlReports.WithLabelValues(t.SMSC, method).Inc()
+
+	errs := 0
+
+	for _, f := range findings {
+		s.amlFindings.WithLabelValues(f.Rule, f.Severity).Inc()
+
+		if f.Severity == aml.SeverityError {
+			errs++
+		}
+	}
+
+	s.cfg.Logger.InfoContext(ctx, "AML report received", slog.String("smsc", t.SMSC),
+		slog.String("method", r.Method), slog.Int("findings", len(findings)), slog.Int("errors", errs))
 }
 
 var (
@@ -338,6 +427,8 @@ type Send struct {
 // SMPP 3.4 section 4.4.1
 // SMPP 3.4 section 5.2.17
 func (s *Service) Send(ctx context.Context, req Send) (db.Text, error) {
+	req.To = strings.TrimPrefix(req.To, "+")
+
 	if req.Text == "" {
 		return db.Text{}, ErrEmpty
 	}
@@ -382,7 +473,7 @@ func (s *Service) Send(ctx context.Context, req Send) (db.Text, error) {
 
 	msgs := make([]smpp.Message, len(parts))
 	t := db.Text{
-		Direction: db.DirectionOut, MSISDN: req.To, Number: req.From, SMSC: req.SMSC, Account: esme.AccountTexts,
+		Direction: db.DirectionOut, MSISDN: req.To, Number: req.From, SMSC: req.SMSC,
 		Encoding: string(encoding), Body: req.Text, Status: db.TextSending,
 	}
 	pdus := make([]PDU, len(parts))
@@ -407,7 +498,7 @@ func (s *Service) Send(ctx context.Context, req Send) (db.Text, error) {
 		return db.Text{}, err
 	}
 
-	s.total.WithLabelValues(req.SMSC, esme.AccountTexts, db.DirectionOut).Inc()
+	s.total.WithLabelValues(req.SMSC, db.DirectionOut).Inc()
 	s.cfg.Notifier.Notify()
 
 	for i, m := range msgs {

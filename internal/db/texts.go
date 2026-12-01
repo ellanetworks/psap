@@ -27,7 +27,6 @@ type Text struct {
 	MSISDN    string
 	Number    string
 	SMSC      string
-	Account   string
 	Encoding  string
 	Body      string
 	Status    string
@@ -48,9 +47,9 @@ type TextPart struct {
 type TextFilter struct {
 	MSISDN    string
 	Direction string
-	Account   string
 	After     int64
 	Limit     int
+	Newest    bool
 }
 
 type Conversation struct {
@@ -65,7 +64,7 @@ type Conversation struct {
 	LastAt        time.Time
 }
 
-const textColumns = `id, direction, msisdn, number, smsc, account, encoding, body, status, error, pdus, created_at, updated_at`
+const textColumns = `id, direction, msisdn, number, smsc, encoding, body, status, error, pdus, created_at, updated_at`
 
 func scanText(row interface{ Scan(dest ...any) error }) (Text, error) {
 	var (
@@ -73,7 +72,7 @@ func scanText(row interface{ Scan(dest ...any) error }) (Text, error) {
 		created, updated int64
 	)
 
-	if err := row.Scan(&t.ID, &t.Direction, &t.MSISDN, &t.Number, &t.SMSC, &t.Account, &t.Encoding, &t.Body, &t.Status,
+	if err := row.Scan(&t.ID, &t.Direction, &t.MSISDN, &t.Number, &t.SMSC, &t.Encoding, &t.Body, &t.Status,
 		&t.Error, &t.PDUs, &created, &updated); err != nil {
 		return Text{}, err
 	}
@@ -95,9 +94,9 @@ func (d *DB) InsertText(ctx context.Context, t Text) (_ Text, err error) {
 	}
 
 	return write(ctx, d, "insert text", func(tx querier) (Text, error) {
-		res, err := tx.ExecContext(ctx, `INSERT INTO texts (direction, msisdn, number, smsc, account, encoding, body, status,
-			error, pdus, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			t.Direction, t.MSISDN, t.Number, t.SMSC, t.Account, t.Encoding, t.Body, t.Status, t.Error, t.PDUs,
+		res, err := tx.ExecContext(ctx, `INSERT INTO texts (direction, msisdn, number, smsc, encoding, body, status,
+			error, pdus, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			t.Direction, t.MSISDN, t.Number, t.SMSC, t.Encoding, t.Body, t.Status, t.Error, t.PDUs,
 			now.UnixMilli(), now.UnixMilli())
 		if err != nil {
 			return Text{}, err
@@ -225,7 +224,7 @@ func (d *DB) ListTexts(ctx context.Context, f TextFilter) (_ []Text, err error) 
 	where, args := []string{"id > ?"}, []any{f.After}
 
 	for _, c := range []struct{ column, value string }{
-		{"msisdn", f.MSISDN}, {"direction", f.Direction}, {"account", f.Account},
+		{"msisdn", f.MSISDN}, {"direction", f.Direction},
 	} {
 		if c.value != "" {
 			where = append(where, c.column+" = ?")
@@ -238,8 +237,13 @@ func (d *DB) ListTexts(ctx context.Context, f TextFilter) (_ []Text, err error) 
 		limit = 100
 	}
 
+	order := "id"
+	if f.Newest {
+		order = "id DESC"
+	}
+
 	rows, err := d.reader().QueryContext(ctx, `SELECT `+textColumns+` FROM texts WHERE `+strings.Join(where, " AND ")+
-		` ORDER BY id LIMIT ?`, append(args, limit)...)
+		` ORDER BY `+order+` LIMIT ?`, append(args, limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("list texts: %w", err)
 	}
@@ -315,7 +319,7 @@ func (d *DB) LatestInboundText(ctx context.Context, msisdn string) (_ Text, err 
 	defer done(&err)
 
 	t, err := scanText(d.reader().QueryRowContext(ctx, `SELECT `+textColumns+` FROM texts
-		WHERE msisdn = ? AND direction = 'in' AND account = 'texts' ORDER BY id DESC LIMIT 1`, msisdn))
+		WHERE msisdn = ? AND direction = 'in' ORDER BY id DESC LIMIT 1`, msisdn))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Text{}, ErrNotFound
 	}
@@ -332,10 +336,10 @@ func (d *DB) ListConversations(ctx context.Context) (_ []Conversation, err error
 	defer done(&err)
 
 	rows, err := d.reader().QueryContext(ctx, `SELECT c.msisdn,
-		coalesce((SELECT number FROM texts i WHERE i.msisdn = c.msisdn AND i.direction = 'in' AND i.account = 'texts'
+		coalesce((SELECT number FROM texts i WHERE i.msisdn = c.msisdn AND i.direction = 'in'
 			ORDER BY i.id DESC LIMIT 1), ''),
 		l.smsc, c.n, l.id, l.direction, l.body, l.status, l.created_at
-		FROM (SELECT msisdn, count(*) AS n, max(id) AS last FROM texts WHERE account = 'texts' GROUP BY msisdn) c
+		FROM (SELECT msisdn, count(*) AS n, max(id) AS last FROM texts GROUP BY msisdn) c
 		JOIN texts l ON l.id = c.last
 		ORDER BY l.id DESC`)
 	if err != nil {
@@ -369,7 +373,7 @@ func (d *DB) CountTexts(ctx context.Context, since time.Time) (received, sent in
 	defer done(&err)
 
 	err = d.reader().QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE direction = 'in'), count(*) FILTER (WHERE direction = 'out')
-		FROM texts WHERE account = 'texts' AND created_at >= ?`, since.UnixMilli()).Scan(&received, &sent)
+		FROM texts WHERE created_at >= ?`, since.UnixMilli()).Scan(&received, &sent)
 	if err != nil {
 		return 0, 0, fmt.Errorf("count texts: %w", err)
 	}
@@ -382,12 +386,16 @@ func (d *DB) DeleteTexts(ctx context.Context, before time.Time) (_ int64, err er
 	defer done(&err)
 
 	return write(ctx, d, "delete texts", func(tx querier) (int64, error) {
-		query, args := `DELETE FROM texts`, []any{}
+		where, args := "", []any{}
 		if !before.IsZero() {
-			query, args = query+` WHERE created_at < ?`, append(args, before.UnixMilli())
+			where, args = ` WHERE created_at < ?`, append(args, before.UnixMilli())
 		}
 
-		res, err := tx.ExecContext(ctx, query, args...)
+		if _, err := tx.ExecContext(ctx, `DELETE FROM aml_reports`+where, args...); err != nil {
+			return 0, err
+		}
+
+		res, err := tx.ExecContext(ctx, `DELETE FROM texts`+where, args...)
 		if err != nil {
 			return 0, err
 		}

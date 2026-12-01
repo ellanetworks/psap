@@ -8,14 +8,14 @@ import (
 
 func inbound(msisdn, number, body string) Text {
 	return Text{
-		Direction: DirectionIn, MSISDN: msisdn, Number: number, SMSC: "smsc", Account: "texts", Encoding: "gsm7",
+		Direction: DirectionIn, MSISDN: msisdn, Number: number, SMSC: "smsc", Encoding: "gsm7",
 		Body: body, Status: TextReceived,
 	}
 }
 
 func outbound(body string, parts int) Text {
 	t := Text{
-		Direction: DirectionOut, MSISDN: "15550001", Number: "911", SMSC: "smsc", Account: "texts", Encoding: "gsm7",
+		Direction: DirectionOut, MSISDN: "15550001", Number: "911", SMSC: "smsc", Encoding: "gsm7",
 		Body: body, Status: TextSending,
 	}
 
@@ -46,10 +46,7 @@ func TestTextsAndConversations(t *testing.T) {
 	first := insert(t, d, inbound("15550001", "911", "help"))
 	insert(t, d, inbound("15550002", "999", "fire"))
 	reply := insert(t, d, outbound("on our way", 1))
-	insert(t, d, Text{
-		Direction: DirectionIn, MSISDN: "15550003", Number: "112", SMSC: "smsc", Account: "aml", Encoding: "gsm7",
-		Body: `A"ML=1`, Status: TextReceived,
-	})
+	insert(t, d, inbound("15550003", "112", "smoke"))
 
 	got, err := d.GetText(ctx, reply.ID)
 	if err != nil || got.Body != "on our way" || len(got.Parts) != 1 || got.PDUs != "[]" {
@@ -61,8 +58,8 @@ func TestTextsAndConversations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(convs) != 2 || convs[0].MSISDN != "15550001" || convs[0].Number != "911" || convs[0].Texts != 2 ||
-		convs[0].LastDirection != DirectionOut || convs[0].LastBody != "on our way" || convs[1].Number != "999" {
+	if len(convs) != 3 || convs[1].MSISDN != "15550001" || convs[1].Number != "911" || convs[1].Texts != 2 ||
+		convs[1].LastDirection != DirectionOut || convs[1].LastBody != "on our way" || convs[2].Number != "999" {
 		t.Fatalf("conversations = %+v", convs)
 	}
 
@@ -71,8 +68,8 @@ func TestTextsAndConversations(t *testing.T) {
 		t.Fatalf("ListTexts = %+v, %v", list, err)
 	}
 
-	list, err = d.ListTexts(ctx, TextFilter{After: first.ID, Direction: DirectionIn, Account: "aml"})
-	if err != nil || len(list) != 1 || list[0].MSISDN != "15550003" {
+	list, err = d.ListTexts(ctx, TextFilter{After: first.ID, Direction: DirectionIn})
+	if err != nil || len(list) != 2 || list[1].MSISDN != "15550003" {
 		t.Fatalf("ListTexts after = %+v, %v", list, err)
 	}
 
@@ -81,12 +78,8 @@ func TestTextsAndConversations(t *testing.T) {
 		t.Fatalf("LatestInboundText = %+v, %v", latest, err)
 	}
 
-	if _, err := d.LatestInboundText(ctx, "15550003"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("LatestInboundText of an AML sender = %v, want %v", err, ErrNotFound)
-	}
-
 	received, sent, err := d.CountTexts(ctx, time.Now().Add(-time.Hour))
-	if err != nil || received != 2 || sent != 1 {
+	if err != nil || received != 3 || sent != 1 {
 		t.Fatalf("CountTexts = %d, %d, %v", received, sent, err)
 	}
 

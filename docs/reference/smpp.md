@@ -31,7 +31,7 @@ What each account of an SMSC receives.
 | Texts | The emergency texts of the SMSC's text service, and the delivery receipts of replies. |
 | AML | The AML messages of the SMSC's AML service. |
 
-Ella PSAP binds the AML account only when the SMSC has one. An AML message is stored as a text with account `aml`.
+Ella PSAP binds the AML account only when the SMSC has one. An AML message is stored as an [AML report](api/aml.md), not as a text.
 
 ### Reconnection
 
@@ -53,10 +53,10 @@ How the user data, `short_message` or `message_payload`, is read from `data_codi
 
 | `data_coding` | Read as |
 | ------------- | ------- |
-| `0x00`, `0xF0` to `0xF3`, `0xF8` to `0xFB` | GSM 7-bit default alphabet: one septet per octet, unless an octet is over `0x7F`, then packed. |
+| `0x00`; `0x10` to `0x1F` and `0x40` to `0x5F` with bits 3 and 2 at `00`; `0xC0` to `0xDF`; `0xF0` to `0xF3`, `0xF8` to `0xFB` | GSM 7-bit default alphabet: one septet per octet, unless an octet is over `0x7F`, then packed. |
 | `0x01` | ASCII |
 | `0x03` | Latin-1 |
-| `0x08` | UCS-2 |
+| `0x08`; `0x10` to `0x1F` and `0x40` to `0x5F` with bits 3 and 2 at `10`; `0xE0` to `0xEF` | UCS-2 |
 | Other | Binary, not decoded. |
 
 ### Concatenated Texts

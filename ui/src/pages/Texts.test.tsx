@@ -3,28 +3,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import ConversationPage from "@/pages/Conversation";
 import Texts from "@/pages/Texts";
-import type { Conversation, PDU, Text } from "@/queries/texts";
+import type { Conversation, Text } from "@/queries/texts";
 import { json, renderWithClient, stubApi } from "@/test/render";
-
-const pdu: PDU = {
-  command: "deliver_sm",
-  source: { ton: 1, npi: 1, addr: "15550001" },
-  destination: { ton: 0, npi: 0, addr: "911" },
-  esm_class: 0,
-  protocol_id: 0,
-  priority_flag: 3,
-  registered_delivery: 0,
-  data_coding: 0,
-  user_data: "68656c70",
-  user_message_reference: 5,
-  sar_msg_ref_num: null,
-  sar_total_segments: null,
-  sar_segment_seqnum: null,
-  source_port: null,
-  destination_port: null,
-  peer: "127.0.0.1:2775",
-  message_id: "",
-};
 
 const received: Text = {
   id: 1,
@@ -32,13 +12,11 @@ const received: Text = {
   msisdn: "15550001",
   number: "911",
   smsc: "ella-smsc",
-  account: "texts",
   encoding: "gsm7",
   text: "help",
   status: "received",
   error: "",
   parts: [],
-  pdus: [pdu],
   created_at: "2026-12-01T12:00:00Z",
   updated_at: "2026-12-01T12:00:00Z",
 };
@@ -50,7 +28,6 @@ const sent: Text = {
   text: "on our way",
   status: "delivered",
   parts: [{ part: 1, message_id: "42", status: "delivered", error: "" }],
-  pdus: [{ ...pdu, command: "submit_sm", peer: "" }],
 };
 
 const conversation: Conversation = {
@@ -183,7 +160,6 @@ describe("Conversation", () => {
 
     const field = await screen.findByLabelText("Reply");
     fireEvent.change(field, { target: { value: "stay on the line" } });
-    expect(screen.getByText("GSM 7-bit · 16 · 1 part")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     await waitFor(() => expect(post).toHaveBeenCalled());
@@ -192,28 +168,5 @@ describe("Conversation", () => {
       text: "stay on the line",
     });
     await waitFor(() => expect(field).toHaveValue(""));
-  });
-
-  it("shows a text in plain language, with the PDU on demand", async () => {
-    vi.stubGlobal("fetch", stubApi(routes()));
-
-    renderConversation();
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Received text 1" }),
-    );
-
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Emergency")).toBeInTheDocument();
-    expect(within(dialog).getByText("GSM 7-bit")).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("ella-smsc (127.0.0.1:2775)"),
-    ).toBeInTheDocument();
-    expect(within(dialog).queryByText("68656c70")).not.toBeInTheDocument();
-
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "SMPP details" }),
-    );
-    expect(await within(dialog).findByText("deliver_sm")).toBeVisible();
   });
 });

@@ -3,7 +3,7 @@ import { TextField } from "@mui/material";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import EditDialog from "@/components/EditDialog";
 import { useSnackbar } from "@/contexts/SnackbarContext";
-import { sendText, textSize, type Text } from "@/queries/texts";
+import { sendText, type Text } from "@/queries/texts";
 
 const digits = /^[0-9]{1,20}$/;
 
@@ -19,8 +19,6 @@ export default function NewTextDialog({
   const [to, setTo] = useState("");
   const [from, setFrom] = useState("911");
   const [text, setText] = useState("");
-  const size = textSize(text);
-
   const send = useMutation({
     mutationFn: () => sendText(to, text, from),
     onSuccess: (t) => {
@@ -65,7 +63,6 @@ export default function NewTextDialog({
         onChange={(e) => setText(e.target.value)}
         multiline
         minRows={3}
-        helperText={`${size.encoding} · ${size.units} · ${size.parts} ${size.parts === 1 ? "part" : "parts"}`}
         required
       />
     </EditDialog>

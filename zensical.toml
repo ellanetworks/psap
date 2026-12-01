@@ -22,6 +22,7 @@ nav = [
     "reference/index.md",
     { "API" = [
       "reference/api/index.md",
+      { "AML" = "reference/api/aml.md" },
       { "SMSCs" = "reference/api/smscs.md" },
       { "Texts" = "reference/api/texts.md" },
       { "Status" = "reference/api/status.md" },
