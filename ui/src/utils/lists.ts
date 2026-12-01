@@ -22,3 +22,14 @@ export const validAddress = (address: string) => {
 };
 
 export const printable = (value: string) => /^[\x20-\x7e]*$/.test(value);
+
+const IPV4_CIDR = /^(\d{1,3}\.){3}\d{1,3}\/(\d|[12]\d|3[0-2])$/;
+const IPV6_CIDR = /^[0-9a-fA-F:.]+\/(\d|[1-9]\d|1[01]\d|12[0-8])$/;
+
+export const validCIDR = (cidr: string) =>
+  (IPV4_CIDR.test(cidr) &&
+    cidr
+      .split("/")[0]
+      .split(".")
+      .every((o) => Number(o) <= 255)) ||
+  (IPV6_CIDR.test(cidr) && cidr.includes(":"));

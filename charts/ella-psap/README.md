@@ -30,6 +30,7 @@ See [Install](https://docs.ellanetworks.com/psap/how_to/install/).
 | `service.port` | `5040` | Port of the API and UI Service. |
 | `service.nodePort` | | Node port, when `service.type` is `NodePort`. |
 | `service.annotations` | `{}` | Annotations of the API and UI Service. |
+| `sip.interface` | `eth0` | Network interface whose addresses Ella PSAP listens on for SIP, unless `config.sip.addresses` is set. |
 | `sip.service.enabled` | `true` | Create the `<release>-sip` Service. |
 | `sip.service.type` | `ClusterIP` | Type of the SIP Service. |
 | `sip.service.annotations` | `{}` | Annotations of the SIP Service. |

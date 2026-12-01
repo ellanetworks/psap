@@ -48,6 +48,7 @@ const public permission = ""
 const (
 	permSelf         permission = "user:self"
 	permHandleTexts  permission = "texts:handle"
+	permHandleCalls  permission = "calls:handle"
 	permConfigure    permission = "settings:update"
 	permManageUsers  permission = "user:admin"
 	permReadProfiles permission = "pprof:read"
@@ -55,7 +56,7 @@ const (
 	permUpdateOIDC   permission = "oidc:update"
 )
 
-var callTakerPermissions = []permission{permSelf, permHandleTexts}
+var callTakerPermissions = []permission{permSelf, permHandleTexts, permHandleCalls}
 
 var permissions = map[db.Role][]permission{
 	db.RoleAdmin: slices.Concat(callTakerPermissions, []permission{

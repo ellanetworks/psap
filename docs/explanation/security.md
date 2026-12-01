@@ -23,7 +23,7 @@ Every request is authorized against one of two roles.
 | Role | Scope |
 |------|-------|
 | **Admin** | Everything: connections, retention, users, and what a Call Taker does. |
-| **Call Taker** | Reads and replies to texts, and sees the caller's location. |
+| **Call Taker** | Sees calls, reads and replies to texts, and sees the caller's location. |
 
 ## Secret Storage
 

@@ -33,7 +33,7 @@ func testConfig(t *testing.T, store *db.DB) api.Config {
 	t.Helper()
 
 	return api.Config{
-		Texts: store, SMSCs: store, AML: store, Auth: store, Requests: api.NewRequestMetrics(),
+		Texts: store, SMSCs: store, SIPTrunks: store, Calls: store, AML: store, Auth: store, Requests: api.NewRequestMetrics(),
 		Logger: slog.New(slog.DiscardHandler),
 	}
 }

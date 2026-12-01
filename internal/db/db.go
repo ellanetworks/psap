@@ -190,6 +190,33 @@ var migrations = []string{
 		expires_at INTEGER NOT NULL
 	) WITHOUT ROWID;
 	CREATE INDEX oidc_used_states_expires_at ON oidc_used_states (expires_at);`,
+	`CREATE TABLE sip_trunks (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE CHECK (name != ''),
+		enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+		inbound_cidrs TEXT NOT NULL CHECK (json_valid(inbound_cidrs) AND json_type(inbound_cidrs) = 'array'
+			AND json_array_length(inbound_cidrs) > 0),
+		created_at INTEGER NOT NULL
+	);
+	CREATE TABLE calls (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		call_id TEXT NOT NULL,
+		trunk TEXT NOT NULL,
+		service TEXT NOT NULL,
+		callback TEXT NOT NULL,
+		state TEXT NOT NULL CHECK (state IN ('ringing', 'abandoned', 'ended')),
+		locations TEXT NOT NULL CHECK (json_valid(locations) AND json_type(locations) = 'array'),
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL,
+		ended_at INTEGER,
+		CHECK ((state = 'ringing') = (ended_at IS NULL))
+	);
+	CREATE INDEX calls_created_at ON calls (created_at);
+	CREATE TABLE call_retention (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		max_age_days INTEGER NOT NULL CHECK (max_age_days BETWEEN 1 AND 3650)
+	);
+	INSERT INTO call_retention VALUES (1, 31);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

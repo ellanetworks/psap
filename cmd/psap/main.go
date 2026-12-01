@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -44,6 +45,14 @@ func start(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 
+	var sipTLS *tls.Config
+
+	if cfg.SIP != nil && cfg.SIP.TLS != nil {
+		if sipTLS, err = cfg.SIP.TLS.Load(); err != nil {
+			return err
+		}
+	}
+
 	var lc net.ListenConfig
 
 	ln, err := lc.Listen(ctx, "tcp", cfg.API.ListenAddress())
@@ -53,5 +62,6 @@ func start(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 
 	return server.Run(ctx, server.Config{
 		Listener: ln, TLS: tlsConfig, DBPath: cfg.DB.Path, Frontend: ui.FS(), Telemetry: cfg.Telemetry, Logger: logger,
+		SIP: cfg.SIP, SIPTLS: sipTLS,
 	})
 }

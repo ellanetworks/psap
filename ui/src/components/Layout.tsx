@@ -23,6 +23,7 @@ import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import ThemeIcon from "@mui/icons-material/Brightness6";
 import BugReportIcon from "@mui/icons-material/BugReport";
 import DashboardIcon from "@mui/icons-material/Dashboard";
+import CallIcon from "@mui/icons-material/Call";
 import CheckIcon from "@mui/icons-material/Check";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 import InfoIcon from "@mui/icons-material/Info";
@@ -33,6 +34,7 @@ import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import PersonIcon from "@mui/icons-material/Person";
 import KeyIcon from "@mui/icons-material/Key";
 import LanIcon from "@mui/icons-material/Lan";
+import PhoneInTalkIcon from "@mui/icons-material/PhoneInTalk";
 import SmsIcon from "@mui/icons-material/Sms";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import DeploymentIdentity from "@/components/DeploymentIdentity";
@@ -92,6 +94,12 @@ const navSections: { title?: string; items: NavItem[] }[] = [
         permission: "user:self",
       },
       {
+        to: "/calls",
+        label: "Calls",
+        icon: <PhoneInTalkIcon color="primary" />,
+        permission: "calls:handle",
+      },
+      {
         to: "/texts",
         label: "Texts",
         icon: <SmsIcon color="primary" />,
@@ -102,6 +110,12 @@ const navSections: { title?: string; items: NavItem[] }[] = [
   {
     title: "Connections",
     items: [
+      {
+        to: "/sip-trunks",
+        label: "SIP Trunks",
+        icon: <CallIcon color="primary" />,
+        permission: "settings:update",
+      },
       {
         to: "/smscs",
         label: "SMSCs",

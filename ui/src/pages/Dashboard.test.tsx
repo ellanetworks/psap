@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import Dashboard from "@/pages/Dashboard";
-import { json, renderWithClient, stubApi } from "@/test/render";
+import { callTakerAuth, json, renderWithClient, stubApi } from "@/test/render";
 
 const smsc = (name: string, status: string, enabled = true) => ({
   name,
@@ -54,6 +54,10 @@ describe("Dashboard", () => {
         "/api/v1/metrics": () => new Response(metrics, { status: 200 }),
         "/api/v1/texts/counts": () =>
           json(200, { result: { since: "", received: 4, sent: 2 } }),
+        "/api/v1/calls/counts": () =>
+          json(200, {
+            result: { since: "", received: 5, ringing: 2, abandoned: 1 },
+          }),
       }),
     );
 
@@ -66,6 +70,13 @@ describe("Dashboard", () => {
       await screen.findByText("Received in 24 h · 2 sent"),
     ).toBeInTheDocument();
     expect(screen.getByText("8 KiB")).toBeInTheDocument();
+    expect(
+      screen.getByText("Ringing · 5 in 24 h, 1 abandoned"),
+    ).toBeInTheDocument();
+    const titles = screen
+      .getAllByText(/^(Calls|Texts|SMSCs)$/)
+      .map((e) => e.textContent);
+    expect(titles).toEqual(["Calls", "Texts", "SMSCs"]);
     expect(
       screen.getByRole("heading", { name: "Overview" }),
     ).toBeInTheDocument();
@@ -85,5 +96,33 @@ describe("Dashboard", () => {
 
     expect(await screen.findByText("None")).toBeInTheDocument();
     expect(await screen.findAllByText("N/A")).toHaveLength(3);
+  });
+
+  it("shows a call taker only the calls and texts", async () => {
+    const fetch = vi.fn(
+      stubApi({
+        "/api/v1/texts/counts": () =>
+          json(200, { result: { since: "", received: 4, sent: 2 } }),
+        "/api/v1/calls/counts": () =>
+          json(200, {
+            result: { since: "", received: 0, ringing: 0, abandoned: 0 },
+          }),
+      }),
+    );
+    vi.stubGlobal("fetch", fetch);
+
+    renderWithClient(<Dashboard />, "/", callTakerAuth);
+
+    expect(
+      await screen.findByText("Received in 24 h · 2 sent"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "System" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("SMSCs")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("Ringing · 0 in 24 h, 0 abandoned"),
+    ).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

@@ -7,6 +7,7 @@ import PageHeader from "@/components/PageHeader";
 import { getMetrics, sumOf } from "@/queries/metrics";
 import { useAuth } from "@/contexts/AuthContext";
 import { listSMSCs, smscStatus, type SMSC } from "@/queries/smscs";
+import { countCalls } from "@/queries/calls";
 import { countTexts } from "@/queries/texts";
 import { formatDateTime } from "@/utils/dates";
 
@@ -64,6 +65,11 @@ export default function Dashboard() {
     refetchInterval: DASHBOARD_REFRESH_MS,
     enabled: admin,
   });
+  const calls = useQuery({
+    queryKey: ["calls", "counts"],
+    queryFn: countCalls,
+    refetchInterval: DASHBOARD_REFRESH_MS,
+  });
   const counts = useQuery({
     queryKey: ["texts", "counts"],
     queryFn: countTexts,
@@ -73,6 +79,7 @@ export default function Dashboard() {
     queryKey: ["metrics"],
     queryFn: getMetrics,
     refetchInterval: DASHBOARD_REFRESH_MS,
+    enabled: admin,
   });
 
   const failedToLoad = (q: { error: Error | null; data: unknown }) =>
@@ -93,19 +100,28 @@ export default function Dashboard() {
       <PageHeader id="dashboard-title" title="Dashboard" />
 
       <Section title="Overview" first>
-        {admin && (
-          <Grid size={QUARTER}>
-            <KpiCard
-              title="SMSCs"
-              hint={smsc.hint}
-              loading={smscs.isPending}
-              error={failedToLoad(smscs)}
-              value={smsc.value}
-              caption={smsc.caption}
-              to="/smscs"
-            />
-          </Grid>
-        )}
+        <Grid size={QUARTER}>
+          <KpiCard
+            title="Calls"
+            hint="Calls ringing now, and calls received in the last 24 hours."
+            loading={calls.isPending}
+            error={failedToLoad(calls)}
+            value={
+              calls.data ? (
+                <Ratio
+                  value={String(calls.data.ringing)}
+                  color={calls.data.ringing > 0 ? "error.main" : undefined}
+                />
+              ) : undefined
+            }
+            caption={
+              calls.data
+                ? `Ringing · ${calls.data.received} in 24 h, ${calls.data.abandoned} abandoned`
+                : undefined
+            }
+            to="/calls"
+          />
+        </Grid>
         <Grid size={QUARTER}>
           <KpiCard
             title="Texts"
@@ -121,38 +137,53 @@ export default function Dashboard() {
             to="/texts"
           />
         </Grid>
+        {admin && (
+          <Grid size={QUARTER}>
+            <KpiCard
+              title="SMSCs"
+              hint={smsc.hint}
+              loading={smscs.isPending}
+              error={failedToLoad(smscs)}
+              value={smsc.value}
+              caption={smsc.caption}
+              to="/smscs"
+            />
+          </Grid>
+        )}
       </Section>
 
-      <Section title="System">
-        <Grid size={QUARTER}>
-          <KpiCard
-            title="Process Memory"
-            hint="RAM used by the Ella PSAP process (resident set size): what the operating system and a container memory limit count."
-            {...metricCard}
-            value={memory === undefined ? "N/A" : formatBytes(memory)}
-          />
-        </Grid>
-        <Grid size={QUARTER}>
-          <KpiCard
-            title="Database Size"
-            hint="Size of the database on disk, its write-ahead log included."
-            {...metricCard}
-            value={database === undefined ? "N/A" : formatBytes(database)}
-          />
-        </Grid>
-        <Grid size={QUARTER}>
-          <KpiCard
-            title="Up Since"
-            hint="Time when the Ella PSAP process was started."
-            {...metricCard}
-            value={
-              startedAt === undefined
-                ? "N/A"
-                : formatDateTime(new Date(startedAt * 1000).toISOString())
-            }
-          />
-        </Grid>
-      </Section>
+      {admin && (
+        <Section title="System">
+          <Grid size={QUARTER}>
+            <KpiCard
+              title="Process Memory"
+              hint="RAM used by the Ella PSAP process (resident set size): what the operating system and a container memory limit count."
+              {...metricCard}
+              value={memory === undefined ? "N/A" : formatBytes(memory)}
+            />
+          </Grid>
+          <Grid size={QUARTER}>
+            <KpiCard
+              title="Database Size"
+              hint="Size of the database on disk, its write-ahead log included."
+              {...metricCard}
+              value={database === undefined ? "N/A" : formatBytes(database)}
+            />
+          </Grid>
+          <Grid size={QUARTER}>
+            <KpiCard
+              title="Up Since"
+              hint="Time when the Ella PSAP process was started."
+              {...metricCard}
+              value={
+                startedAt === undefined
+                  ? "N/A"
+                  : formatDateTime(new Date(startedAt * 1000).toISOString())
+              }
+            />
+          </Grid>
+        </Section>
+      )}
     </Box>
   );
 }
