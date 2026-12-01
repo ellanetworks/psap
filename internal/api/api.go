@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/pprof"
 	"strings"
+	"time"
 
 	"github.com/ellanetworks/psap/internal/tracing"
 	"github.com/prometheus/client_golang/prometheus"
@@ -21,16 +22,22 @@ type Config struct {
 	Metrics         prometheus.Gatherer
 	Requests        *RequestMetrics
 	Texts           textStore
+	Messaging       Messaging
 	SMSCs           smscStore
 	Sessions        SessionView
 	SecureTransport bool
 	TracerProvider  trace.TracerProvider
+	Now             func() time.Time
 	Logger          *slog.Logger
 }
 
 func NewHandler(cfg Config) http.Handler {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.DiscardHandler)
+	}
+
+	if cfg.Now == nil {
+		cfg.Now = time.Now
 	}
 
 	mux := http.NewServeMux()
@@ -103,6 +110,12 @@ func routes(cfg Config) []route {
 		{"GET /api/v1/openapi.yaml", openAPISpec()},
 		{"GET /api/v1/metrics", getMetrics(cfg)},
 
+		{"GET /api/v1/texts", listTexts(cfg)},
+		{"POST /api/v1/texts", sendText(cfg)},
+		{"DELETE /api/v1/texts", deleteTexts(cfg)},
+		{"GET /api/v1/texts/{id}", getText(cfg)},
+		{"GET /api/v1/texts/conversations", listConversations(cfg)},
+		{"GET /api/v1/texts/counts", countTexts(cfg)},
 		{"GET /api/v1/texts/retention", getTextRetention(cfg)},
 		{"PUT /api/v1/texts/retention", updateTextRetention(cfg)},
 

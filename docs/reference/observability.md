@@ -4,6 +4,8 @@ description: Reference of the logs, metrics and traces of Ella PSAP.
 
 # Observability
 
+The logs, metrics, traces and profiles of Ella PSAP.
+
 ## Logs
 
 JSON, one object per line, on standard output.
@@ -12,6 +14,7 @@ JSON, one object per line, on standard output.
 | ----- | ------- |
 | `ts`, `level`, `msg` | Always. |
 | `trace_id`, `span_id`, `trace_flags` | While a trace is active. |
+| `smsc`, `account`, `smpp` | On the logs of an SMPP session: the SMSC, the account, and the session's own fields. |
 
 ## Metrics
 
@@ -24,18 +27,12 @@ Served at [`GET /api/v1/metrics`](api/metrics.md), with the Go runtime (`go_*`) 
 | `ellapsap_database_query_duration_seconds` | histogram | `pool` (`read`, `write`) | Duration of database calls. |
 | `ellapsap_database_query_errors_total` | counter | `pool` (`read`, `write`) | Database calls that failed. |
 | `ellapsap_database_storage_bytes` | gauge | `file` (`main`, `wal`) | Size of the database on disk. |
+| `ellapsap_texts_total` | counter | `smsc`, `account` (`texts`, `aml`), `direction` (`in`, `out`) | Texts received and sent. A concatenated text counts once. |
 | `ellapsap_smpp_sessions` | gauge | `smsc`, `account` (`texts`, `aml`), `status` (`connecting`, `bound`, `disconnected`) | SMPP sessions to the SMSCs. |
 
 ## Traces
 
-OpenTelemetry traces, exported over OTLP/gRPC when `telemetry.enabled` is set.
-
-| Item | Value |
-| ---- | ----- |
-| Endpoint | `telemetry.otlp_endpoint` |
-| Service name | `ella-psap` |
-| Spans | One per API request, except `/api/v1/livez`, `/api/v1/readyz`, `/api/v1/metrics` and `/api/v1/pprof/`. Database calls are its children. |
-| Propagation | W3C `traceparent` on incoming requests. |
+OpenTelemetry traces, exported over OTLP/gRPC to `telemetry.otlp_endpoint` when `telemetry.enabled` is set. The service name is `ella-psap`. Each API request is a span, except `/api/v1/livez`, `/api/v1/readyz`, `/api/v1/metrics` and `/api/v1/pprof/`, with its database calls as child spans. Incoming W3C `traceparent` headers are honoured.
 
 ## Profiles
 

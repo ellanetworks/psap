@@ -204,7 +204,7 @@ func (m *Manager) connect(s db.SMSC) ([]*conn, error) {
 }
 
 func (m *Manager) newClient(origin Origin, a db.Account, addr string, tlsConfig *tls.Config) (*smpp.Client, error) {
-	logger := m.cfg.Logger.With(slog.String("smsc", origin.SMSC), slog.String("account", origin.Account))
+	logger := m.cfg.Logger.With(slog.String("smsc", origin.SMSC), slog.String("account", origin.Account)).WithGroup("smpp")
 
 	return smpp.NewClient(smpp.ClientConfig{
 		Addr: addr,
@@ -246,6 +246,42 @@ func closeConns(ctx context.Context, conns []*conn) {
 	}
 
 	wg.Wait()
+}
+
+var ErrNotBound = errors.New("no session to the SMSC is bound")
+
+// SMPP 3.4 section 4.4
+func (m *Manager) Submit(ctx context.Context, o Origin, sm *smpp.SubmitSM) (string, error) {
+	m.mu.Lock()
+	e, ok := m.smscs[o.SMSC]
+
+	var conns []*conn
+	if ok {
+		conns = slices.Clone(e.conns)
+	}
+	m.mu.Unlock()
+
+	last := ErrNotBound
+
+	for _, c := range conns {
+		if c.account != o.Account || c.client.State().Status != smpp.ConnBound {
+			continue
+		}
+
+		id, err := c.client.SubmitSM(ctx, sm)
+		if err == nil {
+			return id, nil
+		}
+
+		var se *smpp.StatusError
+		if errors.As(err, &se) {
+			return "", err
+		}
+
+		last = err
+	}
+
+	return "", last
 }
 
 func (m *Manager) Sessions(name string) ([]Session, bool) {

@@ -4,6 +4,8 @@ description: RESTful API reference for viewing the status and health of Ella PSA
 
 # Status
 
+The version and health of Ella PSAP.
+
 ## Get the Status
 
 Returns the version of Ella PSAP.
@@ -40,17 +42,13 @@ Answers `204 No Content` while the process serves HTTP.
 
 ## Check Readiness
 
-Returns whether Ella PSAP is ready to receive traffic, with `Cache-Control: no-store`.
+Returns whether Ella PSAP is ready to receive traffic.
 
 | Method | Path             |
 | ------ | ---------------- |
 | GET    | `/api/v1/readyz` |
 
-### Checks
-
-| Name       | Passes when |
-| ---------- | ----------- |
-| `database` | The database answers. |
+The response carries `Cache-Control: no-store`. Its only check, `database`, passes when the database answers.
 
 ### Response Fields
 

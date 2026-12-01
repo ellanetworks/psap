@@ -52,6 +52,8 @@ describe("Dashboard", () => {
             },
           }),
         "/api/v1/metrics": () => new Response(metrics, { status: 200 }),
+        "/api/v1/texts/counts": () =>
+          json(200, { result: { since: "", received: 4, sent: 2 } }),
       }),
     );
 
@@ -60,6 +62,9 @@ describe("Dashboard", () => {
     expect(await screen.findByText("1/2")).toBeInTheDocument();
     expect(screen.getByText("Bound")).toBeInTheDocument();
     expect(await screen.findByText("50 MiB")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Received in 24 h · 2 sent"),
+    ).toBeInTheDocument();
     expect(screen.getByText("8 KiB")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Overview" }),

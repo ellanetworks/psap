@@ -6,6 +6,7 @@ import { KpiCard, QUARTER, Ratio, Section } from "@/components/DashboardPanels";
 import PageHeader from "@/components/PageHeader";
 import { getMetrics, sumOf } from "@/queries/metrics";
 import { listSMSCs, smscStatus, type SMSC } from "@/queries/smscs";
+import { countTexts } from "@/queries/texts";
 import { formatDateTime } from "@/utils/dates";
 
 export const DASHBOARD_REFRESH_MS = 5000;
@@ -60,6 +61,11 @@ export default function Dashboard() {
     queryFn: listSMSCs,
     refetchInterval: DASHBOARD_REFRESH_MS,
   });
+  const counts = useQuery({
+    queryKey: ["texts", "counts"],
+    queryFn: countTexts,
+    refetchInterval: DASHBOARD_REFRESH_MS,
+  });
   const metrics = useQuery({
     queryKey: ["metrics"],
     queryFn: getMetrics,
@@ -93,6 +99,21 @@ export default function Dashboard() {
             value={smsc.value}
             caption={smsc.caption}
             to="/smscs"
+          />
+        </Grid>
+        <Grid size={QUARTER}>
+          <KpiCard
+            title="Texts"
+            hint="Texts received and sent in the last 24 hours."
+            loading={counts.isPending}
+            error={failedToLoad(counts)}
+            value={counts.data ? String(counts.data.received) : undefined}
+            caption={
+              counts.data
+                ? `Received in 24 h · ${counts.data.sent} sent`
+                : undefined
+            }
+            to="/texts"
           />
         </Grid>
       </Section>

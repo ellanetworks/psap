@@ -9,12 +9,14 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/ellanetworks/psap/internal/api"
 	"github.com/ellanetworks/psap/internal/config"
 	"github.com/ellanetworks/psap/internal/db"
 	"github.com/ellanetworks/psap/internal/esme"
+	"github.com/ellanetworks/psap/internal/texts"
 	"github.com/ellanetworks/psap/internal/tracing"
 	"github.com/ellanetworks/psap/version"
 	"github.com/ellanetworks/smsc/smpp"
@@ -82,7 +84,22 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 	requests := api.NewRequestMetrics()
 
-	esmes := esme.New(esme.Config{Handler: acknowledge{logger: cfg.Logger}, Logger: cfg.Logger})
+	notifier := texts.NewNotifier()
+	handler := &deliverer{}
+	esmes := esme.New(esme.Config{Handler: handler, Logger: cfg.Logger})
+	messaging := texts.New(texts.Config{Store: database, Sender: esmes, Notifier: notifier, Logger: cfg.Logger})
+	handler.texts = messaging
+
+	maintenanceCtx, stopMaintenance := context.WithCancel(context.WithoutCancel(ctx))
+
+	var maintenance sync.WaitGroup
+
+	maintenance.Go(func() { maintain(maintenanceCtx, database, messaging, cfg.Logger) })
+
+	defer func() {
+		stopMaintenance()
+		maintenance.Wait()
+	}()
 
 	defer func() {
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
@@ -98,9 +115,10 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		Handler: api.NewHandler(api.Config{
 			Frontend:        cfg.Frontend,
 			Ready:           readiness(database, cfg.Logger),
-			Metrics:         newRegistry(database, requests, esmes.Collectors()...),
+			Metrics:         newRegistry(database, requests, append(esmes.Collectors(), messaging.Collectors()...)...),
 			Requests:        requests,
 			Texts:           database,
+			Messaging:       messaging,
 			SMSCs:           store,
 			Sessions:        esmes,
 			SecureTransport: cfg.TLS != nil,
@@ -260,14 +278,35 @@ func (r reconciling) DeleteSMSC(ctx context.Context, name string) error {
 	return err
 }
 
-type acknowledge struct {
-	logger *slog.Logger
+type deliverer struct {
+	texts *texts.Service
 }
 
-func (a acknowledge) Deliver(ctx context.Context, o esme.Origin, _ *smpp.Session, m *smpp.DeliverSM) smpp.Response {
-	a.logger.InfoContext(ctx, "text received", slog.String("smsc", o.SMSC), slog.String("account", o.Account),
-		slog.String("destination", m.Destination.Addr),
-		slog.Int("priority_flag", int(m.PriorityFlag)), slog.Int("data_coding", int(m.DataCoding)))
+func (d *deliverer) Deliver(ctx context.Context, o esme.Origin, s *smpp.Session, m *smpp.DeliverSM) smpp.Response {
+	return d.texts.Deliver(ctx, o, s, m)
+}
 
-	return smpp.Response{Status: smpp.StatusOK, PDU: &smpp.DeliverSMResp{}}
+const maintenanceInterval = 30 * time.Second
+
+func maintain(ctx context.Context, database *db.DB, messaging *texts.Service, logger *slog.Logger) {
+	t := time.NewTicker(maintenanceInterval)
+	defer t.Stop()
+
+	for {
+		messaging.Expire(ctx)
+
+		if r, err := database.GetTextRetention(ctx); err != nil {
+			logger.WarnContext(ctx, "failed to read the text retention", slog.Any("error", err))
+		} else if n, err := database.DeleteTexts(ctx, time.Now().Add(-time.Duration(r.MaxAgeDays)*24*time.Hour)); err != nil {
+			logger.WarnContext(ctx, "failed to delete old texts", slog.Any("error", err))
+		} else if n > 0 {
+			logger.InfoContext(ctx, "old texts deleted", slog.Int64("texts", n))
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

@@ -1,5 +1,5 @@
 ---
-description: A test Public Safety Answering Point for emergency calls and texts.
+description: A Public Safety Answering Point that receives and answers emergency texts.
 ---
 
 # Ella PSAP
@@ -8,10 +8,7 @@ description: A test Public Safety Answering Point for emergency calls and texts.
   <img src="images/logo.svg" alt="Ella PSAP Logo" width="200" />
 </p>
 
-**Ella PSAP** is a test Public Safety Answering Point (PSAP). It receives emergency calls and texts at the far end of a mobile network, shows what arrived, and checks it against the standards. Use it to test and demonstrate the emergency services of Ella IMS, Ella SMSC, Ella Core and Ella MOCN.
-
-!!! warning
-    Ella PSAP is a test tool. Never connect it to live emergency traffic. Its API has no authentication: run it on a test network.
+**Ella PSAP** is a Public Safety Answering Point (PSAP). It connects to SMSCs as the ESME of their emergency text and AML services, stores the texts, and lets a call taker reply. Use it with Ella Core and Ella SMSC.
 
 ## Key features
 
