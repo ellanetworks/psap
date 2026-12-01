@@ -17,6 +17,7 @@ nav = [
     "how_to/index.md",
     { "Install" = "how_to/install.md" },
     { "Connect to Ella SMSC" = "how_to/connect_to_ella_smsc.md" },
+    { "Reply to an Emergency Text" = "how_to/reply_to_an_emergency_text.md" },
   ] },
   { "Reference" = [
     "reference/index.md",

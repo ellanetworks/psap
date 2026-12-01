@@ -25,6 +25,155 @@ tags:
   - name: Specification
 
 paths:
+  /api/v1/texts:
+    get:
+      tags: [Texts]
+      operationId: listTexts
+      summary: List texts
+      parameters:
+        - name: msisdn
+          in: query
+          schema:
+            type: string
+        - name: direction
+          in: query
+          schema:
+            type: string
+            enum: [in, out]
+        - name: account
+          in: query
+          schema:
+            type: string
+            enum: [texts, aml]
+        - name: after
+          in: query
+          description: Only texts with a greater ID.
+          schema:
+            type: integer
+            minimum: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+        - name: wait
+          in: query
+          description: Seconds to wait for a matching text when there is none yet.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 30
+            default: 0
+      responses:
+        "200":
+          description: The texts, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListTextsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Texts]
+      operationId: sendText
+      summary: Send a text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendTextParams"
+      responses:
+        "201":
+          $ref: "#/components/responses/Text"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [Texts]
+      operationId: deleteTexts
+      summary: Delete every text
+      responses:
+        "200":
+          $ref: "#/components/responses/Message"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/texts/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      tags: [Texts]
+      operationId: getText
+      summary: Get a text
+      responses:
+        "200":
+          $ref: "#/components/responses/Text"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/texts/conversations:
+    get:
+      tags: [Texts]
+      operationId: listConversations
+      summary: List the conversations
+      responses:
+        "200":
+          description: One conversation per MSISDN, the latest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListConversationsResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/texts/counts:
+    get:
+      tags: [Texts]
+      operationId: countTexts
+      summary: Count the texts
+      parameters:
+        - name: since
+          in: query
+          description: RFC 3339 time. Default 24 hours ago.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: The counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/TextCounts"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/texts/retention:
     get:
       tags: [Texts]
@@ -646,6 +795,196 @@ components:
       properties:
         message:
           type: string
+    TextPart:
+      type: object
+      required: [part, message_id, status, error]
+      properties:
+        part:
+          type: integer
+        message_id:
+          type: string
+          description: The message_id of the submit_sm_resp. Empty before it.
+        status:
+          type: string
+          enum: [sending, sent, delivered, failed]
+        error:
+          type: string
+    Address:
+      type: object
+      required: [ton, npi, addr]
+      properties:
+        ton:
+          type: integer
+        npi:
+          type: integer
+        addr:
+          type: string
+    PDU:
+      type: object
+      required: [command, source, destination, esm_class, protocol_id, priority_flag, registered_delivery, data_coding,
+        user_data, user_message_reference, sar_msg_ref_num, sar_total_segments, sar_segment_seqnum, source_port,
+        destination_port, peer, message_id]
+      properties:
+        command:
+          type: string
+          enum: [deliver_sm, submit_sm]
+        source:
+          $ref: "#/components/schemas/Address"
+        destination:
+          $ref: "#/components/schemas/Address"
+        esm_class:
+          type: integer
+        protocol_id:
+          type: integer
+        priority_flag:
+          type: integer
+        registered_delivery:
+          type: integer
+        data_coding:
+          type: integer
+        user_data:
+          type: string
+          description: short_message, or message_payload, in hexadecimal.
+        user_message_reference:
+          type: [integer, "null"]
+        sar_msg_ref_num:
+          type: [integer, "null"]
+        sar_total_segments:
+          type: [integer, "null"]
+        sar_segment_seqnum:
+          type: [integer, "null"]
+        source_port:
+          type: [integer, "null"]
+        destination_port:
+          type: [integer, "null"]
+        peer:
+          type: string
+          description: The SMSC node the deliver_sm came from. Empty for a submit_sm.
+        message_id:
+          type: string
+    Text:
+      type: object
+      required: [id, direction, msisdn, number, smsc, account, encoding, text, status, error, parts, pdus, created_at,
+        updated_at]
+      properties:
+        id:
+          type: integer
+        direction:
+          type: string
+          enum: [in, out]
+        msisdn:
+          type: string
+          description: The phone.
+        number:
+          type: string
+          description: The number the phone texted, or the number a text to it is sent from.
+        smsc:
+          type: string
+        account:
+          type: string
+          enum: [texts, aml]
+        encoding:
+          type: string
+          enum: [gsm7, ucs2, ascii, latin1, binary]
+        text:
+          type: string
+        status:
+          type: string
+          enum: [received, incomplete, sending, sent, delivered, failed]
+        error:
+          type: string
+        parts:
+          type: array
+          description: The parts of a sent text. Empty for a received text.
+          items:
+            $ref: "#/components/schemas/TextPart"
+        pdus:
+          type: array
+          items:
+            $ref: "#/components/schemas/PDU"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ListTextsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Text"
+    LastText:
+      type: object
+      required: [id, direction, text, status, created_at]
+      properties:
+        id:
+          type: integer
+        direction:
+          type: string
+          enum: [in, out]
+        text:
+          type: string
+        status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Conversation:
+      type: object
+      required: [msisdn, number, smsc, texts, last]
+      properties:
+        msisdn:
+          type: string
+        number:
+          type: string
+          description: The number of the latest text from the phone.
+        smsc:
+          type: string
+        texts:
+          type: integer
+        last:
+          $ref: "#/components/schemas/LastText"
+    ListConversationsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Conversation"
+    TextCounts:
+      type: object
+      required: [since, received, sent]
+      properties:
+        since:
+          type: string
+          format: date-time
+        received:
+          type: integer
+        sent:
+          type: integer
+    SendTextParams:
+      type: object
+      required: [to, text]
+      additionalProperties: false
+      properties:
+        to:
+          type: string
+          pattern: "^[0-9]{1,20}$"
+        from:
+          type: string
+          pattern: "^[0-9]{1,20}$"
+          description: Default the number of the latest text from to.
+        smsc:
+          type: string
+          description: Default the SMSC of the latest text from to, else the only enabled SMSC.
+        text:
+          type: string
+          minLength: 1
+          maxLength: 10000
     Retention:
       type: object
       required: [max_age_days]
@@ -665,6 +1004,16 @@ components:
           type: string
 
   responses:
+    Text:
+      description: The text
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [result]
+            properties:
+              result:
+                $ref: "#/components/schemas/Text"
     SMSC:
       description: The SMSC
       content:

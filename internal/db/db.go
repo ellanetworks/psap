@@ -60,6 +60,32 @@ var migrations = []string{
 		created_at INTEGER NOT NULL,
 		CHECK ((aml_system_id IS NULL) = (aml_password IS NULL))
 	);`,
+	`CREATE TABLE texts (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		direction TEXT NOT NULL CHECK (direction IN ('in', 'out')),
+		msisdn TEXT NOT NULL CHECK (msisdn != ''),
+		number TEXT NOT NULL,
+		smsc TEXT NOT NULL,
+		account TEXT NOT NULL CHECK (account IN ('texts', 'aml')),
+		encoding TEXT NOT NULL,
+		body TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('received', 'incomplete', 'sending', 'sent', 'delivered', 'failed')),
+		error TEXT NOT NULL,
+		pdus TEXT NOT NULL CHECK (json_valid(pdus) AND json_type(pdus) = 'array'),
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL
+	);
+	CREATE INDEX texts_msisdn ON texts (msisdn, id);
+	CREATE INDEX texts_created_at ON texts (created_at);
+	CREATE TABLE text_parts (
+		text_id INTEGER NOT NULL REFERENCES texts (id) ON DELETE CASCADE,
+		part INTEGER NOT NULL CHECK (part > 0),
+		message_id TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('sending', 'sent', 'delivered', 'failed')),
+		error TEXT NOT NULL,
+		PRIMARY KEY (text_id, part)
+	) WITHOUT ROWID;
+	CREATE INDEX text_parts_message_id ON text_parts (message_id);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

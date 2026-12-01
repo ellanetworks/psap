@@ -424,3 +424,75 @@ func TestTextsAndAMLAccounts(t *testing.T) {
 		t.Fatalf("delivered = %v, want %v", rec.delivered, want)
 	}
 }
+
+func TestSubmit(t *testing.T) {
+	t.Parallel()
+
+	var (
+		mu        sync.Mutex
+		submitted []string
+	)
+
+	server, err := smpp.NewServer(smpp.ServerConfig{
+		SystemID: "ella-smsc",
+		Handler: smpp.HandlerFunc(func(_ context.Context, _ *smpp.Session, req smpp.Request) smpp.Response {
+			sm := req.PDU.(*smpp.SubmitSM)
+
+			mu.Lock()
+			defer mu.Unlock()
+
+			submitted = append(submitted, sm.Destination.Addr)
+
+			if sm.Destination.Addr == "0" {
+				return smpp.Response{Status: smpp.StatusInvDstAdr}
+			}
+
+			return smpp.Response{Status: smpp.StatusOK, PDU: &smpp.SubmitSMResp{MessageID: "42"}}
+		}),
+		Authenticate: func(_ context.Context, req smpp.BindRequest) smpp.BindOutcome {
+			return smpp.BindOutcome{Status: smpp.StatusOK, Account: req.Bind.SystemID}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var lc net.ListenConfig
+
+	ln, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	go func() { _ = server.Serve(ln) }()
+
+	t.Cleanup(func() { _ = server.Close() })
+
+	m := newManager(t, nil)
+	o := esme.Origin{SMSC: "tcc", Account: esme.AccountTexts}
+
+	if _, err := m.Submit(t.Context(), o, &smpp.SubmitSM{}); !errors.Is(err, esme.ErrNotBound) {
+		t.Fatalf("Submit without SMSC = %v, want %v", err, esme.ErrNotBound)
+	}
+
+	if err := m.Apply(t.Context(), []db.SMSC{testSMSC(ln.Addr().String())}); err != nil {
+		t.Fatal(err)
+	}
+
+	eventually(t, "a bound session", allBound(m, 1))
+
+	id, err := m.Submit(t.Context(), o, &smpp.SubmitSM{Message: smpp.Message{Destination: smpp.Address{Addr: "15550001"}}})
+	if err != nil || id != "42" {
+		t.Fatalf("Submit = %q, %v", id, err)
+	}
+
+	var se *smpp.StatusError
+	if _, err := m.Submit(t.Context(), o, &smpp.SubmitSM{Message: smpp.Message{Destination: smpp.Address{Addr: "0"}}}); !errors.As(err, &se) ||
+		se.Status != smpp.StatusInvDstAdr {
+		t.Fatalf("refused Submit = %v", err)
+	}
+
+	if _, err := m.Submit(t.Context(), esme.Origin{SMSC: "tcc", Account: esme.AccountAML}, &smpp.SubmitSM{}); !errors.Is(err, esme.ErrNotBound) {
+		t.Fatalf("Submit on the AML account = %v, want %v", err, esme.ErrNotBound)
+	}
+}

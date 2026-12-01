@@ -24,6 +24,7 @@ Served at [`GET /api/v1/metrics`](api/metrics.md), with the Go runtime (`go_*`) 
 | `ellapsap_database_query_duration_seconds` | histogram | `pool` (`read`, `write`) | Duration of database calls. |
 | `ellapsap_database_query_errors_total` | counter | `pool` (`read`, `write`) | Database calls that failed. |
 | `ellapsap_database_storage_bytes` | gauge | `file` (`main`, `wal`) | Size of the database on disk. |
+| `ellapsap_texts_total` | counter | `smsc`, `account` (`texts`, `aml`), `direction` (`in`, `out`) | Texts received and sent. A concatenated text counts once. |
 | `ellapsap_smpp_sessions` | gauge | `smsc`, `account` (`texts`, `aml`), `status` (`connecting`, `bound`, `disconnected`) | SMPP sessions to the SMSCs. |
 
 ## Traces

@@ -28,6 +28,7 @@ import LightModeIcon from "@mui/icons-material/LightMode";
 import MenuIcon from "@mui/icons-material/Menu";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import LanIcon from "@mui/icons-material/Lan";
+import SmsIcon from "@mui/icons-material/Sms";
 import { Link, useLocation } from "react-router-dom";
 import DeploymentIdentity from "@/components/DeploymentIdentity";
 import Footer from "@/components/Footer";
@@ -81,6 +82,11 @@ const navSections: { title?: string; items: NavItem[] }[] = [
         to: "/dashboard",
         label: "Dashboard",
         icon: <DashboardIcon color="primary" />,
+      },
+      {
+        to: "/texts",
+        label: "Texts",
+        icon: <SmsIcon color="primary" />,
       },
     ],
   },

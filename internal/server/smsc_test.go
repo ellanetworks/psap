@@ -47,7 +47,9 @@ func startSMSC(t *testing.T) (*smpp.Server, string) {
 	return server, ln.Addr().String()
 }
 
-func waitStatus(t *testing.T, r *running, want string) {
+func waitBound(t *testing.T, r *running) {
+	const want = "bound"
+
 	t.Helper()
 
 	deadline := time.Now().Add(10 * time.Second)
@@ -78,17 +80,7 @@ func TestSMSCOverHTTP(t *testing.T) {
 		t.Fatalf("add SMSC = %d %s", code, raw)
 	}
 
-	waitStatus(t, r, "bound")
-
-	if _, err := smsc.Deliver(t.Context(), "tcc", &smpp.DeliverSM{Message: smpp.Message{
-		Destination: smpp.Address{Addr: "911"}, PriorityFlag: 3, ShortMessage: []byte("help"),
-	}}); err != nil {
-		t.Fatalf("Deliver: %v", err)
-	}
-
-	if got := r.rec.Messages(t, "text received"); len(got) != 1 || got[0]["destination"] != "911" || got[0]["account"] != "texts" || got[0]["smsc"] != "tcc" {
-		t.Fatalf("text logs = %v", got)
-	}
+	waitBound(t, r)
 
 	code, raw := r.call(t, http.DefaultClient, http.MethodGet, "/api/v1/metrics", nil)
 	if code != http.StatusOK || !containsLine(string(raw), `ellapsap_smpp_sessions{account="texts",smsc="tcc",status="bound"} 1`) {
@@ -102,7 +94,7 @@ func TestSMSCOverHTTP(t *testing.T) {
 	waitSMSC(t, smsc, 0)
 
 	r = startAt(t, nil, dbPath)
-	waitStatus(t, r, "bound")
+	waitBound(t, r)
 	waitSMSC(t, smsc, 1)
 
 	params.Enabled = new(false)
@@ -117,7 +109,7 @@ func TestSMSCOverHTTP(t *testing.T) {
 		t.Fatalf("enable = %d %s", code, raw)
 	}
 
-	waitStatus(t, r, "bound")
+	waitBound(t, r)
 
 	if code, raw := r.call(t, http.DefaultClient, http.MethodDelete, "/api/v1/smscs/tcc", nil); code != http.StatusOK {
 		t.Fatalf("delete = %d %s", code, raw)

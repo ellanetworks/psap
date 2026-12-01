@@ -67,3 +67,21 @@ func validSMPPField(field, value string, minLen, maxLen int) string {
 
 	return ""
 }
+
+func validDigits(field, value string, required bool) string {
+	if value == "" && !required {
+		return ""
+	}
+
+	if len(value) < 1 || len(value) > 20 {
+		return field + " must be 1 to 20 digits"
+	}
+
+	for i := range len(value) {
+		if value[i] < '0' || value[i] > '9' {
+			return field + " must be 1 to 20 digits"
+		}
+	}
+
+	return ""
+}

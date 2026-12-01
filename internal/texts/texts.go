@@ -1,0 +1,447 @@
+package texts
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ellanetworks/psap/internal/db"
+	"github.com/ellanetworks/psap/internal/esme"
+	"github.com/ellanetworks/psap/internal/sms"
+	"github.com/ellanetworks/smsc/smpp"
+	"github.com/prometheus/client_golang/prometheus"
+)
+
+const (
+	reassemblyTimeout  = 2 * time.Minute
+	missingPart        = "�"
+	esmTypeMask        = 0x3c
+	esmDeliveryReceipt = 0x04
+	tonInternational   = 1
+	tonUnknown         = 0
+	npiISDN            = 1
+)
+
+var (
+	ErrNoSMSC   = errors.New("no SMSC to send through")
+	ErrNoSource = errors.New("no number to send from")
+	ErrEmpty    = errors.New("the text is empty")
+)
+
+type Store interface {
+	InsertText(ctx context.Context, t db.Text) (db.Text, error)
+	UpdateTextPart(ctx context.Context, id int64, p db.TextPart) error
+	ApplyReceipt(ctx context.Context, smsc, messageID, status, reason string) (int64, error)
+	LatestInboundText(ctx context.Context, msisdn string) (db.Text, error)
+	GetText(ctx context.Context, id int64) (db.Text, error)
+	ListSMSCs(ctx context.Context) ([]db.SMSC, error)
+}
+
+type Sender interface {
+	Submit(ctx context.Context, o esme.Origin, sm *smpp.SubmitSM) (string, error)
+}
+
+type Config struct {
+	Store    Store
+	Sender   Sender
+	Notifier *Notifier
+	Now      func() time.Time
+	Logger   *slog.Logger
+}
+
+type Service struct {
+	cfg   Config
+	total *prometheus.CounterVec
+
+	mu      sync.Mutex
+	pending map[partKey]*partial
+	ref     uint8
+}
+
+type partKey struct {
+	smsc, account, msisdn string
+	reference             uint16
+	total                 uint8
+}
+
+type partial struct {
+	first time.Time
+	parts map[uint8]received
+}
+
+type received struct {
+	text db.Text
+	pdu  PDU
+}
+
+func New(cfg Config) *Service {
+	if cfg.Logger == nil {
+		cfg.Logger = slog.New(slog.DiscardHandler)
+	}
+
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+
+	if cfg.Notifier == nil {
+		cfg.Notifier = NewNotifier()
+	}
+
+	return &Service{
+		cfg: cfg,
+		total: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "ellapsap_texts_total",
+			Help: "Texts received and sent, by SMSC, account (texts, aml) and direction (in, out). A concatenated text counts once.",
+		}, []string{"smsc", "account", "direction"}),
+		pending: map[partKey]*partial{},
+	}
+}
+
+func (s *Service) Collectors() []prometheus.Collector {
+	return []prometheus.Collector{s.total}
+}
+
+func (s *Service) Notifier() *Notifier {
+	return s.cfg.Notifier
+}
+
+// SMPP 3.4 section 4.6.1
+// SMPP 3.4 section 5.2.12
+func (s *Service) Deliver(ctx context.Context, o esme.Origin, sess *smpp.Session, d *smpp.DeliverSM) smpp.Response {
+	ok := smpp.Response{Status: smpp.StatusOK, PDU: &smpp.DeliverSMResp{}}
+
+	peer := ""
+	if sess != nil {
+		peer = sess.RemoteAddr().String()
+	}
+
+	if d.ESMClass&esmTypeMask == esmDeliveryReceipt {
+		s.receipt(ctx, o, d)
+
+		return ok
+	}
+
+	pdu := pduOf("deliver_sm", d.Message, peer)
+
+	userData := d.ShortMessage
+	if len(userData) == 0 {
+		userData = d.Options.MessagePayload
+	}
+
+	t := db.Text{
+		Direction: db.DirectionIn, MSISDN: d.Source.Addr, Number: d.Destination.Addr, SMSC: o.SMSC, Account: o.Account,
+		Status: db.TextReceived,
+	}
+
+	if t.MSISDN == "" {
+		return smpp.Response{Status: smpp.StatusInvSrcAdr}
+	}
+
+	m, err := sms.Decode(d.DataCoding, d.ESMClass, userData)
+	if err != nil {
+		t.Encoding, t.Error = string(sms.EncodingBinary), err.Error()
+	} else {
+		t.Encoding, t.Body = string(m.Encoding), m.Text
+	}
+
+	if c := concatenation(m, d.Options); c != nil && c.Total > 1 {
+		s.part(ctx, o, t, pdu, c)
+
+		return ok
+	}
+
+	s.store(ctx, t, []PDU{pdu}, 1)
+
+	return ok
+}
+
+// SMPP 3.4 section 5.3.2.22
+// SMPP 3.4 section 5.3.2.23
+// SMPP 3.4 section 5.3.2.24
+func concatenation(m sms.Message, o smpp.Options) *sms.Concatenation {
+	if m.Header.Concatenation != nil {
+		return m.Header.Concatenation
+	}
+
+	if o.SarMsgRefNum == nil || o.SarTotalSegments == nil || o.SarSegmentSeqnum == nil {
+		return nil
+	}
+
+	c := &sms.Concatenation{Reference: *o.SarMsgRefNum, Total: *o.SarTotalSegments, Part: *o.SarSegmentSeqnum}
+	if c.Total == 0 || c.Part == 0 || c.Part > c.Total {
+		return nil
+	}
+
+	return c
+}
+
+// TS 23.040 clause 9.2.3.24.1
+func (s *Service) part(ctx context.Context, o esme.Origin, t db.Text, pdu PDU, c *sms.Concatenation) {
+	key := partKey{smsc: o.SMSC, account: o.Account, msisdn: t.MSISDN, reference: c.Reference, total: c.Total}
+
+	s.mu.Lock()
+
+	p, ok := s.pending[key]
+	if !ok {
+		p = &partial{first: s.cfg.Now(), parts: map[uint8]received{}}
+		s.pending[key] = p
+	}
+
+	p.parts[c.Part] = received{text: t, pdu: pdu}
+
+	var complete *partial
+	if len(p.parts) == int(c.Total) {
+		complete = p
+
+		delete(s.pending, key)
+	}
+
+	s.mu.Unlock()
+
+	if complete != nil {
+		s.assemble(ctx, complete, c.Total, db.TextReceived)
+	}
+}
+
+func (s *Service) assemble(ctx context.Context, p *partial, total uint8, status string) {
+	var (
+		body  strings.Builder
+		pdus  []PDU
+		first db.Text
+	)
+
+	for i := uint8(1); i <= total; i++ {
+		r, ok := p.parts[i]
+		if !ok {
+			body.WriteString(missingPart)
+			continue
+		}
+
+		if first.MSISDN == "" {
+			first = r.text
+		}
+
+		body.WriteString(r.text.Body)
+		pdus = append(pdus, r.pdu)
+	}
+
+	first.Body, first.Status = body.String(), status
+
+	s.store(ctx, first, pdus, int(total))
+}
+
+// TS 23.040 clause 9.2.3.24.1
+func (s *Service) Expire(ctx context.Context) {
+	now := s.cfg.Now()
+
+	type expired struct {
+		p     *partial
+		total uint8
+	}
+
+	var out []expired
+
+	s.mu.Lock()
+	for k, p := range s.pending {
+		if now.Sub(p.first) >= reassemblyTimeout {
+			out = append(out, expired{p: p, total: k.total})
+			delete(s.pending, k)
+		}
+	}
+	s.mu.Unlock()
+
+	for _, e := range out {
+		s.assemble(ctx, e.p, e.total, db.TextIncomplete)
+	}
+}
+
+func (s *Service) store(ctx context.Context, t db.Text, pdus []PDU, parts int) {
+	t.PDUs = encodePDUs(pdus)
+
+	stored, err := s.cfg.Store.InsertText(ctx, t)
+	if err != nil {
+		s.cfg.Logger.ErrorContext(ctx, "failed to store a text", slog.Any("error", err))
+		return
+	}
+
+	s.total.WithLabelValues(t.SMSC, t.Account, db.DirectionIn).Inc()
+	s.cfg.Logger.InfoContext(ctx, "text received", slog.Int64("id", stored.ID), slog.String("smsc", t.SMSC),
+		slog.String("account", t.Account), slog.String("number", t.Number), slog.Int("parts", parts),
+		slog.String("encoding", t.Encoding), slog.String("status", t.Status))
+	s.cfg.Notifier.Notify()
+}
+
+var (
+	receiptID   = regexp.MustCompile(`\bid:(\S+)`)
+	receiptStat = regexp.MustCompile(`\bstat:(\S+)`)
+)
+
+// SMPP 3.4 section 2.11
+// SMPP 3.4 section 5.3.2.12
+// SMPP 3.4 section 5.3.2.35
+// SMPP 3.4 Appendix B
+func (s *Service) receipt(ctx context.Context, o esme.Origin, d *smpp.DeliverSM) {
+	text := string(d.ShortMessage)
+
+	var id string
+	if d.Options.ReceiptedMessageID != nil {
+		id = *d.Options.ReceiptedMessageID
+	} else if m := receiptID.FindStringSubmatch(text); m != nil {
+		id = m[1]
+	}
+
+	state := ""
+	if d.Options.MessageState != nil {
+		state = d.Options.MessageState.String()
+	} else if m := receiptStat.FindStringSubmatch(text); m != nil {
+		state = m[1]
+	}
+
+	status, reason := db.TextFailed, state
+
+	switch state {
+	case "DELIVERED", "DELIVRD":
+		status, reason = db.TextDelivered, ""
+	case "ENROUTE", "ACCEPTED", "ACCEPTD":
+		return
+	}
+
+	if id == "" {
+		s.cfg.Logger.WarnContext(ctx, "delivery receipt without a message ID", slog.String("smsc", o.SMSC))
+		return
+	}
+
+	if _, err := s.cfg.Store.ApplyReceipt(ctx, o.SMSC, id, status, reason); err != nil {
+		if !errors.Is(err, db.ErrNotFound) {
+			s.cfg.Logger.ErrorContext(ctx, "failed to apply a delivery receipt", slog.Any("error", err))
+		}
+
+		return
+	}
+
+	s.cfg.Notifier.Notify()
+}
+
+type Send struct {
+	To   string
+	From string
+	SMSC string
+	Text string
+}
+
+// SMPP 3.4 section 4.4.1
+// SMPP 3.4 section 5.2.17
+func (s *Service) Send(ctx context.Context, req Send) (db.Text, error) {
+	if req.Text == "" {
+		return db.Text{}, ErrEmpty
+	}
+
+	if req.From == "" || req.SMSC == "" {
+		latest, err := s.cfg.Store.LatestInboundText(ctx, req.To)
+		if err != nil && !errors.Is(err, db.ErrNotFound) {
+			return db.Text{}, err
+		}
+
+		if req.From == "" {
+			req.From = latest.Number
+		}
+
+		if req.SMSC == "" {
+			req.SMSC = latest.SMSC
+		}
+	}
+
+	if req.From == "" {
+		return db.Text{}, ErrNoSource
+	}
+
+	if req.SMSC == "" {
+		smsc, err := s.onlySMSC(ctx)
+		if err != nil {
+			return db.Text{}, err
+		}
+
+		req.SMSC = smsc
+	}
+
+	s.mu.Lock()
+	s.ref++
+	ref := s.ref
+	s.mu.Unlock()
+
+	parts, encoding, err := sms.Encode(req.Text, ref)
+	if err != nil {
+		return db.Text{}, err
+	}
+
+	msgs := make([]smpp.Message, len(parts))
+	t := db.Text{
+		Direction: db.DirectionOut, MSISDN: req.To, Number: req.From, SMSC: req.SMSC, Account: esme.AccountTexts,
+		Encoding: string(encoding), Body: req.Text, Status: db.TextSending,
+	}
+	pdus := make([]PDU, len(parts))
+
+	for i, p := range parts {
+		msgs[i] = smpp.Message{
+			Source:             smpp.Address{TON: tonUnknown, NPI: npiISDN, Addr: req.From},
+			Destination:        smpp.Address{TON: tonInternational, NPI: npiISDN, Addr: req.To},
+			ESMClass:           p.ESMClass,
+			RegisteredDelivery: 1,
+			DataCoding:         p.DataCoding,
+			ShortMessage:       p.ShortMessage,
+		}
+		pdus[i] = pduOf("submit_sm", msgs[i], "")
+		t.Parts = append(t.Parts, db.TextPart{Part: i + 1, Status: db.TextSending})
+	}
+
+	t.PDUs = encodePDUs(pdus)
+
+	stored, err := s.cfg.Store.InsertText(ctx, t)
+	if err != nil {
+		return db.Text{}, err
+	}
+
+	s.total.WithLabelValues(req.SMSC, esme.AccountTexts, db.DirectionOut).Inc()
+	s.cfg.Notifier.Notify()
+
+	for i, m := range msgs {
+		part := db.TextPart{Part: i + 1, Status: db.TextSent}
+
+		id, err := s.cfg.Sender.Submit(ctx, esme.Origin{SMSC: req.SMSC, Account: esme.AccountTexts}, &smpp.SubmitSM{Message: m})
+		if err != nil {
+			part.Status, part.Error = db.TextFailed, err.Error()
+		}
+
+		part.MessageID = id
+
+		if err := s.cfg.Store.UpdateTextPart(context.WithoutCancel(ctx), stored.ID, part); err != nil {
+			return db.Text{}, fmt.Errorf("record the part: %w", err)
+		}
+	}
+
+	s.cfg.Logger.InfoContext(ctx, "text sent", slog.Int64("id", stored.ID), slog.String("smsc", req.SMSC),
+		slog.String("number", req.From), slog.Int("parts", len(parts)), slog.String("encoding", string(encoding)))
+	s.cfg.Notifier.Notify()
+
+	return s.cfg.Store.GetText(context.WithoutCancel(ctx), stored.ID)
+}
+
+func (s *Service) onlySMSC(ctx context.Context) (string, error) {
+	smscs, err := s.cfg.Store.ListSMSCs(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	smscs = slices.DeleteFunc(smscs, func(c db.SMSC) bool { return !c.Enabled })
+	if len(smscs) != 1 {
+		return "", ErrNoSMSC
+	}
+
+	return smscs[0].Name, nil
+}
