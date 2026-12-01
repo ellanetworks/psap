@@ -1,4 +1,7 @@
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Box,
   Button,
   Dialog,
@@ -11,38 +14,61 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import type { PDU, Text } from "@/queries/texts";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import type { PDU, Text, TextStatus } from "@/queries/texts";
 import { formatTimestamp } from "@/utils/dates";
+
+const STATUS: Record<TextStatus, string> = {
+  received: "Received",
+  incomplete: "Received, with missing parts",
+  sending: "Sending",
+  sent: "Sent, not yet delivered",
+  delivered: "Delivered",
+  failed: "Failed",
+};
+
+const ENCODING: Record<string, string> = {
+  gsm7: "GSM 7-bit",
+  ucs2: "UCS-2 (Unicode)",
+  ascii: "ASCII",
+  latin1: "Latin-1",
+  binary: "Binary",
+};
+
+const PRIORITY = ["Normal", "Interactive", "Urgent", "Emergency"];
 
 const hex = (n: number) => `0x${n.toString(16).padStart(2, "0").toUpperCase()}`;
 
-const address = (a: PDU["source"]) =>
-  `${a.addr || "—"} (TON ${a.ton}, NPI ${a.npi})`;
-
-function Row({ label, value }: { label: string; value: string }) {
+function Rows({ rows }: { rows: [string, string][] }) {
   return (
-    <TableRow>
-      <TableCell component="th" sx={{ fontWeight: 600, width: "40%" }}>
-        {label}
-      </TableCell>
-      <TableCell sx={{ overflowWrap: "anywhere", fontFamily: "monospace" }}>
-        {value}
-      </TableCell>
-    </TableRow>
+    <Table size="small">
+      <TableBody>
+        {rows.map(([label, value]) => (
+          <TableRow key={label}>
+            <TableCell component="th" sx={{ fontWeight: 600, width: "40%" }}>
+              {label}
+            </TableCell>
+            <TableCell sx={{ overflowWrap: "anywhere" }}>{value}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
 function pduRows(p: PDU): [string, string][] {
   const rows: [string, string][] = [
     ["Command", p.command],
-    ["Source", address(p.source)],
-    ["Destination", address(p.destination)],
+    ["Source", `${p.source.addr} (TON ${p.source.ton}, NPI ${p.source.npi})`],
+    [
+      "Destination",
+      `${p.destination.addr} (TON ${p.destination.ton}, NPI ${p.destination.npi})`,
+    ],
     ["esm_class", hex(p.esm_class)],
     ["protocol_id", hex(p.protocol_id)],
     ["priority_flag", String(p.priority_flag)],
     ["registered_delivery", String(p.registered_delivery)],
     ["data_coding", hex(p.data_coding)],
-    ["User data", p.user_data || "—"],
   ];
   const optional: [string, number | null][] = [
     ["user_message_reference", p.user_message_reference],
@@ -55,7 +81,6 @@ function pduRows(p: PDU): [string, string][] {
   for (const [label, value] of optional) {
     if (value !== null) rows.push([label, String(value)]);
   }
-  if (p.peer) rows.push(["SMSC node", p.peer]);
   return rows;
 }
 
@@ -66,46 +91,70 @@ export default function TextDetailsDialog({
   text: Text;
   onClose: () => void;
 }) {
+  const received = text.direction === "in";
+  const first = text.pdus[0];
+  const nodes = [...new Set(text.pdus.map((p) => p.peer).filter(Boolean))];
+
   const summary: [string, string][] = [
-    ["Time", formatTimestamp(text.created_at)],
-    ["Direction", text.direction === "in" ? "Received" : "Sent"],
-    ["Status", text.status],
-    ["SMSC", text.smsc],
-    ["Encoding", text.encoding],
+    [received ? "Received" : "Sent", formatTimestamp(text.created_at)],
+    ["From", received ? text.msisdn : text.number],
+    ["To", received ? text.number : text.msisdn],
+    [
+      "Through",
+      nodes.length > 0 ? `${text.smsc} (${nodes.join(", ")})` : text.smsc,
+    ],
+    ["Status", STATUS[text.status]],
   ];
+  if (first && received) {
+    summary.push([
+      "Priority",
+      PRIORITY[first.priority_flag] ?? String(first.priority_flag),
+    ]);
+  }
+  summary.push(["Encoding", ENCODING[text.encoding] ?? text.encoding]);
+  summary.push([
+    "Parts",
+    String(Math.max(text.parts.length, text.pdus.length, 1)),
+  ]);
   if (text.error) summary.push(["Error", text.error]);
   for (const p of text.parts) {
     summary.push([
       `Part ${p.part}`,
-      `${p.status}${p.message_id ? ` · message_id ${p.message_id}` : ""}${p.error ? ` · ${p.error}` : ""}`,
+      `${STATUS[p.status]}${p.error ? ` (${p.error})` : ""}`,
     ]);
   }
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Text {text.id}</DialogTitle>
+      <DialogTitle>{received ? "Received text" : "Sent text"}</DialogTitle>
       <DialogContent dividers>
-        <Table size="small" aria-label="Summary">
-          <TableBody>
-            {summary.map(([label, value]) => (
-              <Row key={label} label={label} value={value} />
-            ))}
-          </TableBody>
-        </Table>
-        {text.pdus.map((p, i) => (
-          <Box key={i} sx={{ mt: 3 }}>
-            <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
-              {text.pdus.length > 1 ? `PDU ${i + 1}` : "PDU"}
+        <Rows rows={summary} />
+        <Accordion disableGutters variant="outlined" sx={{ mt: 3 }}>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+            <Typography variant="subtitle2" component="h3">
+              SMPP details
             </Typography>
-            <Table size="small" aria-label={`PDU ${i + 1}`}>
-              <TableBody>
-                {pduRows(p).map(([label, value]) => (
-                  <Row key={label} label={label} value={value} />
-                ))}
-              </TableBody>
-            </Table>
-          </Box>
-        ))}
+          </AccordionSummary>
+          <AccordionDetails>
+            {text.pdus.map((p, i) => (
+              <Box key={i} sx={{ mb: 2 }}>
+                {text.pdus.length > 1 && (
+                  <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
+                    Part {i + 1}
+                  </Typography>
+                )}
+                <Rows
+                  rows={[
+                    ...pduRows(p),
+                    ...(p.message_id
+                      ? ([["message_id", p.message_id]] as [string, string][])
+                      : []),
+                  ]}
+                />
+              </Box>
+            ))}
+          </AccordionDetails>
+        </Accordion>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Close</Button>

@@ -15,8 +15,8 @@ func TestTextRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if r != (TextRetention{MaxAgeDays: 7}) {
-		t.Fatalf("default = %+v, want 7 days", r)
+	if r != (TextRetention{MaxAgeDays: 31}) {
+		t.Fatalf("default = %+v, want 31 days", r)
 	}
 
 	if err := d.UpdateTextRetention(t.Context(), TextRetention{MaxAgeDays: 30}); err != nil {

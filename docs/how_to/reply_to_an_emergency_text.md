@@ -16,6 +16,6 @@ The reply shows **Sending**, then **Sent** once the SMSC accepts it, then **Deli
 
 ## 3. Inspect a text
 
-Click a text to see its status, each part, and the SMPP PDUs.
+Click a text to see who sent it, when, through which SMSC, and its delivery status. Expand **SMPP details** for the PDU fields.
 
 The same can be done with the [Texts API](../reference/api/texts.md).

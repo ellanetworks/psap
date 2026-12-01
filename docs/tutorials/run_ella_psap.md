@@ -61,18 +61,18 @@ Browse to `http://localhost:5040`. The dashboard shows the version of Ella PSAP 
 
 ## 4. Change a Setting
 
-Ella PSAP keeps texts for 7 days by default. Keep them for 30 days instead:
+Ella PSAP keeps texts for 31 days by default. Keep them for 90 days instead:
 
 ```shell
 curl -X PUT http://localhost:5040/api/v1/texts/retention \
   -H 'Content-Type: application/json' \
-  -d '{"max_age_days": 30}'
+  -d '{"max_age_days": 90}'
 ```
 
 The response shows the new retention:
 
 ```json
-{"result":{"max_age_days":30}}
+{"result":{"max_age_days":90}}
 ```
 
 ## 5. Clean Up

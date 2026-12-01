@@ -85,7 +85,8 @@ var migrations = []string{
 		error TEXT NOT NULL,
 		PRIMARY KEY (text_id, part)
 	) WITHOUT ROWID;
-	CREATE INDEX text_parts_message_id ON text_parts (message_id);`,
+	CREATE INDEX text_parts_message_id ON text_parts (message_id);
+	UPDATE text_retention SET max_age_days = 31 WHERE max_age_days = 7;`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

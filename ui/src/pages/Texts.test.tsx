@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Route, Routes } from "react-router-dom";
+import ConversationPage from "@/pages/Conversation";
 import Texts from "@/pages/Texts";
 import type { Conversation, PDU, Text } from "@/queries/texts";
 import { json, renderWithClient, stubApi } from "@/test/render";
@@ -75,61 +77,48 @@ const routes = (post?: (url: URL, init?: RequestInit) => Response) => ({
       : json(200, { result: { items: [received, sent] } }),
 });
 
+const renderConversation = () =>
+  renderWithClient(
+    <Routes>
+      <Route path="/texts/:msisdn" element={<ConversationPage />} />
+    </Routes>,
+    "/texts/15550001",
+  );
+
 describe("Texts", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows the conversations and the thread", async () => {
+  it("lists the conversations", async () => {
     vi.stubGlobal("fetch", stubApi(routes()));
 
     renderWithClient(<Texts />);
 
-    const list = await screen.findByRole("list", { name: "Conversations" });
-    expect(await within(list).findByText("15550001")).toBeInTheDocument();
-    expect(within(list).getByText("You: on our way")).toBeInTheDocument();
-
-    const log = await screen.findByRole("log", { name: "Messages" });
-    expect(await within(log).findByText("help")).toBeInTheDocument();
-    expect(within(log).getByText(/Delivered/)).toBeInTheDocument();
     expect(
-      screen.getByText("Texted 911 through ella-smsc"),
+      await screen.findByRole("link", { name: "15550001" }),
+    ).toHaveAttribute("href", "/texts/15550001");
+    expect(screen.getByText("You: on our way")).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Phone" }),
     ).toBeInTheDocument();
     expect(await screen.findByText("7")).toBeInTheDocument();
   });
 
-  it("replies to the phone", async () => {
-    const post = vi.fn((_url: URL, init?: RequestInit) =>
-      json(201, { result: { ...sent, ...JSON.parse(String(init?.body)) } }),
+  it("shows an empty table", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubApi({
+        ...routes(),
+        "/api/v1/texts/conversations": () =>
+          json(200, { result: { items: [] } }),
+      }),
     );
-    vi.stubGlobal("fetch", stubApi(routes(post)));
 
     renderWithClient(<Texts />);
 
-    const field = await screen.findByLabelText("Reply");
-    fireEvent.change(field, { target: { value: "stay on the line" } });
-    expect(screen.getByText("GSM 7-bit · 16 · 1 part")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
-
-    await waitFor(() => expect(post).toHaveBeenCalled());
-    expect(JSON.parse(String(post.mock.calls[0][1]?.body))).toEqual({
-      to: "15550001",
-      text: "stay on the line",
-    });
-    await waitFor(() => expect(field).toHaveValue(""));
-  });
-
-  it("shows the PDU of a text", async () => {
-    vi.stubGlobal("fetch", stubApi(routes()));
-
-    renderWithClient(<Texts />);
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Received text 1" }),
-    );
-
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("deliver_sm")).toBeInTheDocument();
-    expect(within(dialog).getByText("68656c70")).toBeInTheDocument();
-    expect(within(dialog).getByText("127.0.0.1:2775")).toBeInTheDocument();
+    expect(await screen.findByText("No rows")).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Last text" }),
+    ).toBeInTheDocument();
   });
 
   it("starts a new text", async () => {
@@ -163,19 +152,68 @@ describe("Texts", () => {
       text: "Are you safe?",
     });
   });
+});
 
-  it("says when there is no text", async () => {
-    vi.stubGlobal(
-      "fetch",
-      stubApi({
-        ...routes(),
-        "/api/v1/texts/conversations": () =>
-          json(200, { result: { items: [] } }),
-      }),
+describe("Conversation", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows the thread", async () => {
+    vi.stubGlobal("fetch", stubApi(routes()));
+
+    renderConversation();
+
+    expect(
+      await screen.findByRole("heading", { name: "Texts / 15550001" }),
+    ).toBeInTheDocument();
+    const log = await screen.findByRole("log", { name: "Messages" });
+    expect(await within(log).findByText("help")).toBeInTheDocument();
+    expect(within(log).getByText(/Delivered/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Texted 911 through ella-smsc"),
+    ).toBeInTheDocument();
+  });
+
+  it("replies to the phone", async () => {
+    const post = vi.fn((_url: URL, init?: RequestInit) =>
+      json(201, { result: { ...sent, ...JSON.parse(String(init?.body)) } }),
+    );
+    vi.stubGlobal("fetch", stubApi(routes(post)));
+
+    renderConversation();
+
+    const field = await screen.findByLabelText("Reply");
+    fireEvent.change(field, { target: { value: "stay on the line" } });
+    expect(screen.getByText("GSM 7-bit · 16 · 1 part")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    expect(JSON.parse(String(post.mock.calls[0][1]?.body))).toEqual({
+      to: "15550001",
+      text: "stay on the line",
+    });
+    await waitFor(() => expect(field).toHaveValue(""));
+  });
+
+  it("shows a text in plain language, with the PDU on demand", async () => {
+    vi.stubGlobal("fetch", stubApi(routes()));
+
+    renderConversation();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Received text 1" }),
     );
 
-    renderWithClient(<Texts />);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Emergency")).toBeInTheDocument();
+    expect(within(dialog).getByText("GSM 7-bit")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("ella-smsc (127.0.0.1:2775)"),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText("68656c70")).not.toBeInTheDocument();
 
-    expect(await screen.findByText(/No texts yet/)).toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "SMPP details" }),
+    );
+    expect(await within(dialog).findByText("deliver_sm")).toBeVisible();
   });
 });

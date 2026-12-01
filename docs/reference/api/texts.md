@@ -206,7 +206,7 @@ Returns how long Ella PSAP keeps texts.
 ```json
 {
     "result": {
-        "max_age_days": 7
+        "max_age_days": 31
     }
 }
 ```

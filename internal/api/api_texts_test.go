@@ -31,7 +31,7 @@ func TestRetention(t *testing.T) {
 
 	h := api.NewHandler(testConfig(t, openStore(t)))
 
-	if got, want := retention(t, h), (api.Retention{MaxAgeDays: 7}); got != want {
+	if got, want := retention(t, h), (api.Retention{MaxAgeDays: 31}); got != want {
 		t.Fatalf("default retention = %+v, want %+v", got, want)
 	}
 
@@ -71,7 +71,7 @@ func TestUpdateRetentionRejects(t *testing.T) {
 		})
 	}
 
-	if got, want := retention(t, h), (api.Retention{MaxAgeDays: 7}); got != want {
+	if got, want := retention(t, h), (api.Retention{MaxAgeDays: 31}); got != want {
 		t.Fatalf("retention = %+v after rejected updates, want %+v", got, want)
 	}
 }
