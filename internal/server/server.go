@@ -9,14 +9,17 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/ellanetworks/psap/internal/api"
+	"github.com/ellanetworks/psap/internal/calls"
 	"github.com/ellanetworks/psap/internal/config"
 	"github.com/ellanetworks/psap/internal/db"
 	"github.com/ellanetworks/psap/internal/esme"
 	"github.com/ellanetworks/psap/internal/oidc"
+	"github.com/ellanetworks/psap/internal/sipua"
 	"github.com/ellanetworks/psap/internal/texts"
 	"github.com/ellanetworks/psap/internal/tracing"
 	"github.com/ellanetworks/psap/version"
@@ -48,6 +51,8 @@ type Config struct {
 	Telemetry      config.Telemetry
 	TracerProvider trace.TracerProvider
 	BcryptCost     int
+	SIP            *config.SIP
+	SIPTLS         *tls.Config
 	Logger         *slog.Logger
 }
 
@@ -128,16 +133,52 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	store := reconciling{DB: database, esmes: esmes, logger: cfg.Logger}
 	store.reconcile(ctx)
 
+	callService := calls.New(calls.Config{Store: database, Notifier: notifier, Logger: cfg.Logger})
+	trunks := trunkSyncing{DB: database, logger: cfg.Logger}
+
+	if cfg.SIP != nil {
+		if _, err := database.EndRingingCalls(ctx); err != nil {
+			return fmt.Errorf("end the calls of before the restart: %w", err)
+		}
+
+		agent, err := sipua.New(sipua.Config{
+			Addresses: cfg.SIP.Addresses, Port: cfg.SIP.Port, TLS: cfg.SIPTLS, TLSPort: sipTLSPort(cfg.SIP),
+			OnInvite: callService.OnInvite, TracerProvider: tp, Logger: cfg.Logger,
+		})
+		if err != nil {
+			return err
+		}
+
+		trunks.agent = agent
+		trunks.sync(ctx)
+
+		if err := agent.Start(ctx); err != nil {
+			return fmt.Errorf("start SIP: %w", err)
+		}
+
+		defer func() {
+			closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+			defer cancel()
+
+			if err := agent.Shutdown(closeCtx); err != nil {
+				cfg.Logger.WarnContext(closeCtx, "failed to stop SIP", slog.Any("error", err))
+			}
+		}()
+	}
+
 	srv := &http.Server{
 		Handler: api.NewHandler(api.Config{
-			Frontend:        cfg.Frontend,
-			Ready:           readiness(database, cfg.Logger),
-			Metrics:         newRegistry(database, requests, append(esmes.Collectors(), messaging.Collectors()...)...),
+			Frontend: cfg.Frontend,
+			Ready:    readiness(database, cfg.Logger),
+			Metrics: newRegistry(database, requests,
+				slices.Concat(esmes.Collectors(), messaging.Collectors(), callService.Collectors())...),
 			Requests:        requests,
 			Texts:           database,
 			Messaging:       messaging,
 			AML:             database,
 			SMSCs:           store,
+			SIPTrunks:       trunks,
+			Calls:           database,
 			Sessions:        esmes,
 			Auth:            database,
 			OIDC:            oidc.NewLive(database, oidcSettings),
@@ -301,6 +342,61 @@ func (r reconciling) DeleteSMSC(ctx context.Context, name string) error {
 	return err
 }
 
+func sipTLSPort(s *config.SIP) int {
+	if s.TLS == nil {
+		return 0
+	}
+
+	return s.TLS.Port
+}
+
+type trunkSyncing struct {
+	*db.DB
+	agent  *sipua.Agent
+	logger *slog.Logger
+}
+
+func (t trunkSyncing) sync(ctx context.Context) {
+	if t.agent == nil {
+		return
+	}
+
+	trunks, err := t.ListSIPTrunks(context.WithoutCancel(ctx))
+	if err != nil {
+		t.logger.ErrorContext(ctx, "failed to read the SIP trunks", slog.Any("error", err))
+		return
+	}
+
+	t.agent.SetTrunks(trunks)
+}
+
+func (t trunkSyncing) CreateSIPTrunk(ctx context.Context, trunk db.SIPTrunk) (db.SIPTrunk, error) {
+	out, err := t.DB.CreateSIPTrunk(ctx, trunk)
+	if err == nil {
+		t.sync(ctx)
+	}
+
+	return out, err
+}
+
+func (t trunkSyncing) UpdateSIPTrunk(ctx context.Context, trunk db.SIPTrunk) error {
+	err := t.DB.UpdateSIPTrunk(ctx, trunk)
+	if err == nil {
+		t.sync(ctx)
+	}
+
+	return err
+}
+
+func (t trunkSyncing) DeleteSIPTrunk(ctx context.Context, name string) error {
+	err := t.DB.DeleteSIPTrunk(ctx, name)
+	if err == nil {
+		t.sync(ctx)
+	}
+
+	return err
+}
+
 type deliverer struct {
 	texts *texts.Service
 }
@@ -324,6 +420,14 @@ func maintain(ctx context.Context, database *db.DB, messaging *texts.Service, lo
 			logger.WarnContext(ctx, "failed to delete old texts", slog.Any("error", err))
 		} else if n > 0 {
 			logger.InfoContext(ctx, "old texts deleted", slog.Int64("texts", n))
+		}
+
+		if r, err := database.GetCallRetention(ctx); err != nil {
+			logger.WarnContext(ctx, "failed to read the call retention", slog.Any("error", err))
+		} else if n, err := database.DeleteCalls(ctx, time.Now().Add(-time.Duration(r.MaxAgeDays)*24*time.Hour)); err != nil {
+			logger.WarnContext(ctx, "failed to delete old calls", slog.Any("error", err))
+		} else if n > 0 {
+			logger.InfoContext(ctx, "old calls deleted", slog.Int64("calls", n))
 		}
 
 		select {

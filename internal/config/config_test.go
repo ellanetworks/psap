@@ -1,12 +1,21 @@
 package config
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"log/slog"
+	"math/big"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeConfig(t *testing.T, content string) string {
@@ -161,4 +170,88 @@ func TestExampleConfig(t *testing.T) {
 	if _, err := Load(filepath.Join("..", "..", "psap.yaml")); err != nil {
 		t.Fatalf("Load psap.yaml: %v", err)
 	}
+}
+
+func TestLoadSIP(t *testing.T) {
+	cfg, err := Load(writeConfig(t, "db:\n  path: psap.db\n"))
+	if err != nil || cfg.SIP != nil {
+		t.Fatalf("no sip section = %+v, %v", cfg.SIP, err)
+	}
+
+	cfg, err = Load(writeConfig(t, "db:\n  path: psap.db\nsip:\n  addresses: [10.0.0.5, \"::ffff:10.0.0.6\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []netip.Addr{netip.MustParseAddr("10.0.0.5"), netip.MustParseAddr("10.0.0.6")}
+	if !slices.Equal(cfg.SIP.Addresses, want) || cfg.SIP.Port != 5060 || cfg.SIP.TLS != nil {
+		t.Fatalf("sip = %+v", cfg.SIP)
+	}
+
+	cfg, err = Load(writeConfig(t, "db:\n  path: psap.db\nsip:\n  name: lo\n"))
+	if err != nil || !slices.Contains(cfg.SIP.Addresses, netip.MustParseAddr("127.0.0.1")) {
+		t.Fatalf("sip.name lo = %+v, %v", cfg.SIP, err)
+	}
+
+	cert, key := writeCert(t)
+
+	cfg, err = Load(writeConfig(t, "db:\n  path: psap.db\nsip:\n  addresses: [10.0.0.5]\n  port: 5070\n  tls:\n    cert: "+
+		cert+"\n    key: "+key+"\n"))
+	if err != nil || cfg.SIP.Port != 5070 || cfg.SIP.TLS.Port != 5061 {
+		t.Fatalf("sip with TLS = %+v, %v", cfg.SIP, err)
+	}
+
+	if _, err := cfg.SIP.TLS.Load(); err != nil {
+		t.Fatalf("Load the SIP TLS: %v", err)
+	}
+
+	for name, content := range map[string]string{
+		"no address":          "sip:\n  port: 5060\n",
+		"name and addresses":  "sip:\n  name: lo\n  addresses: [10.0.0.5]\n",
+		"unknown interface":   "sip:\n  name: nonexistent0\n",
+		"unspecified address": "sip:\n  addresses: [0.0.0.0]\n",
+		"repeated address":    "sip:\n  addresses: [10.0.0.5, 10.0.0.5]\n",
+		"bad port":            "sip:\n  addresses: [10.0.0.5]\n  port: 70000\n",
+		"same TLS port":       "sip:\n  addresses: [10.0.0.5]\n  tls:\n    port: 5060\n    cert: " + cert + "\n    key: " + key + "\n",
+		"TLS without key":     "sip:\n  addresses: [10.0.0.5]\n  tls:\n    cert: " + cert + "\n",
+		"missing CA":          "sip:\n  addresses: [10.0.0.5]\n  tls:\n    cert: " + cert + "\n    key: " + key + "\n    ca: /nonexistent\n",
+	} {
+		if _, err := Load(writeConfig(t, "db:\n  path: psap.db\n"+content)); err == nil || !strings.Contains(err.Error(), "sip.") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func writeCert(t *testing.T) (string, string) {
+	t.Helper()
+
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "psap"}, NotAfter: time.Now().Add(time.Hour)}
+
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	kder, err := x509.MarshalECPrivateKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	cert, key := filepath.Join(dir, "sip.pem"), filepath.Join(dir, "sip.key")
+
+	if err := os.WriteFile(cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(key, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kder}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	return cert, key
 }

@@ -22,6 +22,7 @@ export type Permission =
   | "user:self"
   | "user:admin"
   | "texts:handle"
+  | "calls:handle"
   | "settings:update"
   | "oidc:read"
   | "oidc:update";
@@ -31,11 +32,12 @@ const permissions: Record<RoleID, Permission[]> = {
     "user:self",
     "user:admin",
     "texts:handle",
+    "calls:handle",
     "settings:update",
     "oidc:read",
     "oidc:update",
   ],
-  [RoleID.CallTaker]: ["user:self", "texts:handle"],
+  [RoleID.CallTaker]: ["user:self", "texts:handle", "calls:handle"],
 };
 
 export interface Auth {

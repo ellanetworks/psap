@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ellanetworks/psap/internal/api"
+	"github.com/ellanetworks/psap/internal/config"
 	"github.com/ellanetworks/psap/internal/logging/logtest"
 	"github.com/ellanetworks/psap/internal/server"
 	"golang.org/x/crypto/bcrypt"
@@ -35,6 +36,12 @@ func start(t *testing.T, frontend fstest.MapFS) *running {
 func startAt(t *testing.T, frontend fstest.MapFS, dbPath string) *running {
 	t.Helper()
 
+	return startWith(t, frontend, dbPath, nil)
+}
+
+func startWith(t *testing.T, frontend fstest.MapFS, dbPath string, sip *config.SIP) *running {
+	t.Helper()
+
 	var lc net.ListenConfig
 
 	ln, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -52,6 +59,7 @@ func startAt(t *testing.T, frontend fstest.MapFS, dbPath string) *running {
 			DBPath:     dbPath,
 			Frontend:   frontend,
 			BcryptCost: bcrypt.MinCost,
+			SIP:        sip,
 			Logger:     rec.Logger(),
 		})
 	}()

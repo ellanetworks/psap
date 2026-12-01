@@ -58,14 +58,18 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
 {{- define "ella-psap.config" -}}
+{{- $user := deepCopy .Values.config }}
 {{- $base := dict
   "db" (dict "path" "/data/psap.db")
   "api" (dict "address" "0.0.0.0" "port" 5040)
 }}
+{{- if not (dig "sip" "addresses" nil $user) }}
+{{- $_ := set $base "sip" (dict "name" .Values.sip.interface) }}
+{{- end }}
 {{- if .Values.api.tls.secretName }}
 {{- $_ := set $base.api "tls" (dict "cert" "/tls/api/tls.crt" "key" "/tls/api/tls.key") }}
 {{- end }}
-{{- toYaml (mustMergeOverwrite $base (deepCopy .Values.config)) }}
+{{- toYaml (mustMergeOverwrite $base $user) }}
 {{- end }}
 
 {{- define "ella-psap.apiScheme" -}}

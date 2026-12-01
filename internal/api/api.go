@@ -26,6 +26,8 @@ type Config struct {
 	Messaging       Messaging
 	AML             amlStore
 	SMSCs           smscStore
+	SIPTrunks       sipTrunkStore
+	Calls           callStore
 	Sessions        SessionView
 	Auth            authStore
 	OIDC            oidcProvider
@@ -140,6 +142,12 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/oidc", permReadOIDC, getOIDC(cfg)},
 		{"PUT /api/v1/oidc", permUpdateOIDC, a.needsLogin(updateOIDC(a))},
 
+		{"GET /api/v1/calls", permHandleCalls, listCalls(cfg)},
+		{"GET /api/v1/calls/counts", permHandleCalls, countCalls(cfg)},
+		{"GET /api/v1/calls/retention", permConfigure, getCallRetention(cfg)},
+		{"PUT /api/v1/calls/retention", permConfigure, updateCallRetention(a)},
+		{"GET /api/v1/calls/{id}", permHandleCalls, getCall(cfg)},
+
 		{"GET /api/v1/texts", permHandleTexts, listTexts(cfg)},
 		{"POST /api/v1/texts", permHandleTexts, sendText(a)},
 		{"DELETE /api/v1/texts", permConfigure, deleteTexts(a)},
@@ -157,6 +165,12 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/smscs/{name}", permConfigure, getSMSC(cfg)},
 		{"PUT /api/v1/smscs/{name}", permConfigure, updateSMSC(a)},
 		{"DELETE /api/v1/smscs/{name}", permConfigure, deleteSMSC(a)},
+
+		{"GET /api/v1/sip-trunks", permConfigure, listSIPTrunks(cfg)},
+		{"POST /api/v1/sip-trunks", permConfigure, createSIPTrunk(a)},
+		{"GET /api/v1/sip-trunks/{name}", permConfigure, getSIPTrunk(cfg)},
+		{"PUT /api/v1/sip-trunks/{name}", permConfigure, updateSIPTrunk(a)},
+		{"DELETE /api/v1/sip-trunks/{name}", permConfigure, deleteSIPTrunk(a)},
 
 		{"GET /api/v1/users", permManageUsers, a.needsLogin(listUsers(a))},
 		{"POST /api/v1/users", permManageUsers, a.needsLogin(createUser(a))},

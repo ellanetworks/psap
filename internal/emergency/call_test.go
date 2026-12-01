@@ -1,0 +1,210 @@
+package emergency
+
+import (
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/ellanetworks/ims/sip"
+)
+
+const pidfCircle = `<?xml version="1.0" encoding="UTF-8"?>
+<presence xmlns="urn:ietf:params:xml:ns:pidf"
+  xmlns:gp="urn:ietf:params:xml:ns:pidf:geopriv10"
+  xmlns:gml="http://www.opengis.net/gml"
+  xmlns:gs="http://www.opengis.net/pidflo/1.0"
+  xmlns:con="urn:ietf:params:xml:ns:geopriv:conf"
+  xmlns:ca="urn:ietf:params:xml:ns:pidf:geopriv10:civicAddr"
+  entity="pres:alice@ims.example.com">
+  <tuple id="network">
+    <status>
+      <gp:geopriv>
+        <gp:location-info>
+          <gs:Circle srsName="urn:ogc:def:crs:EPSG::4326">
+            <gml:pos>42.5463 -73.2512</gml:pos>
+            <gs:radius uom="urn:ogc:def:uom:EPSG::9001">850.24</gs:radius>
+          </gs:Circle>
+          <con:confidence pdf="normal">90</con:confidence>
+        </gp:location-info>
+        <gp:usage-rules/>
+        <gp:method>Cell</gp:method>
+        <gp:provided-by><ProviderInfo>ims.example.com</ProviderInfo></gp:provided-by>
+      </gp:geopriv>
+    </status>
+    <timestamp>2026-12-01T10:00:00Z</timestamp>
+  </tuple>
+  <tuple id="civic">
+    <status>
+      <gp:geopriv>
+        <gp:location-info>
+          <ca:civicAddress xml:lang="en-AU">
+            <ca:country>AU</ca:country>
+            <ca:A1>NSW</ca:A1>
+            <ca:RD>Pacific</ca:RD>
+            <ca:HNO>123</ca:HNO>
+          </ca:civicAddress>
+        </gp:location-info>
+        <gp:usage-rules/>
+        <gp:method>Manual</gp:method>
+      </gp:geopriv>
+    </status>
+  </tuple>
+</presence>`
+
+func invite(t *testing.T, headers string, body string) *sip.Request {
+	t.Helper()
+
+	raw := "INVITE urn:service:sos SIP/2.0\r\n" +
+		"Via: SIP/2.0/UDP 10.0.0.1:5060;branch=z9hG4bK1\r\n" +
+		"Max-Forwards: 70\r\n" +
+		"From: <sip:alice@ims.example.com>;tag=1\r\n" +
+		"To: <urn:service:sos>\r\n" +
+		"Call-ID: c1\r\n" +
+		"CSeq: 1 INVITE\r\n" +
+		"Contact: <sip:alice@10.0.0.2>\r\n" +
+		headers +
+		"Content-Length: " + itoa(len(body)) + "\r\n\r\n" + body
+
+	m, err := sip.Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return m.(*sip.Request)
+}
+
+func itoa(n int) string {
+	var b []byte
+	for n >= 10 {
+		b = append([]byte{byte('0' + n%10)}, b...)
+		n /= 10
+	}
+
+	return string(append([]byte{byte('0' + n)}, b...))
+}
+
+func multipart(parts ...[2]string) string {
+	var b strings.Builder
+	for _, p := range parts {
+		b.WriteString("--b\r\n" + p[0] + "\r\n\r\n" + p[1] + "\r\n")
+	}
+
+	b.WriteString("--b--\r\n")
+
+	return b.String()
+}
+
+func TestParseCall(t *testing.T) {
+	t.Parallel()
+
+	body := multipart(
+		[2]string{"Content-Type: application/sdp", "v=0\r\no=- 1 1 IN IP4 10.0.0.2\r\ns=-\r\nc=IN IP4 10.0.0.2\r\nt=0 0\r\nm=audio 4000 RTP/AVP 0"},
+		[2]string{"Content-Type: application/pidf+xml\r\nContent-ID: <loc1@ims.example.com>", pidfCircle},
+	)
+
+	req := invite(t,
+		"P-Asserted-Identity: <sip:+15555550100@ims.example.com;user=phone>, <tel:+15555550100;phone-context=x>\r\n"+
+			"Geolocation: <cid:loc1@ims.example.com>, <https://lis.example.com/l/1>;loc-src=lrf.example.com\r\n"+
+			"Content-Type: multipart/mixed;boundary=b\r\n", body)
+
+	c, warnings := Parse(req)
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %v", warnings)
+	}
+
+	if c.Service != "urn:service:sos" || c.Callback != "+15555550100" || len(c.Locations) != 3 {
+		t.Fatalf("call = %+v", c)
+	}
+
+	circle := c.Locations[0]
+	if circle.Shape.Type != ShapeCircle || circle.Shape.Positions[0].Latitude != 42.5463 || *circle.Shape.Radius != 850.24 ||
+		*circle.Confidence != 90 || circle.Method != "Cell" || circle.ProvidedBy != "ims.example.com" || circle.Timestamp == nil {
+		t.Fatalf("circle = %+v", circle)
+	}
+
+	if civic := c.Locations[1]; civic.Shape != nil || len(civic.Civic) != 4 || civic.Civic[2] != (CivicElement{"RD", "Pacific"}) {
+		t.Fatalf("civic = %+v", civic)
+	}
+
+	if ref := c.Locations[2]; ref.Reference != "https://lis.example.com/l/1" || ref.LocSrc != "lrf.example.com" {
+		t.Fatalf("reference = %+v", ref)
+	}
+}
+
+func TestParseCallWithoutGeolocation(t *testing.T) {
+	t.Parallel()
+
+	req := invite(t, "P-Asserted-Identity: <sip:alice@ims.example.com>\r\nContent-Type: application/pidf+xml\r\n", pidfCircle)
+
+	c, _ := Parse(req)
+	if c.Callback != "sip:alice@ims.example.com" || len(c.Locations) != 2 {
+		t.Fatalf("call = %+v", c)
+	}
+}
+
+func TestParseCallTolerates(t *testing.T) {
+	t.Parallel()
+
+	req := invite(t, "Geolocation: <cid:missing@x>\r\n", "")
+
+	c, warnings := Parse(req)
+	if c.Callback != "" || len(c.Locations) != 0 || len(warnings) != 1 {
+		t.Fatalf("call = %+v, warnings %v", c, warnings)
+	}
+}
+
+func TestParseShapes(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		xml  string
+		want func(*Shape) bool
+	}{
+		"point": {`<gml:Point><gml:pos>-34.407 150.88001 10</gml:pos></gml:Point>`, func(s *Shape) bool {
+			return s.Type == ShapePoint && *s.Positions[0].Altitude == 10
+		}},
+		"polygon": {`<gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>43.311 -73.422 43.111 -73.322 43.111 -73.222 43.311 -73.422</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon>`, func(s *Shape) bool {
+			return s.Type == ShapePolygon && len(s.Positions) == 4
+		}},
+		"ellipse in radians": {`<gs:Ellipse><gml:pos>42.5 -73.2</gml:pos><gs:semiMajorAxis uom="urn:ogc:def:uom:EPSG::9001">1275</gs:semiMajorAxis><gs:semiMinorAxis uom="urn:ogc:def:uom:EPSG::9001">670</gs:semiMinorAxis><gs:orientation uom="urn:ogc:def:uom:EPSG::9101">3.14159265358979</gs:orientation></gs:Ellipse>`, func(s *Shape) bool {
+			return *s.SemiMajor == 1275 && math.Round(*s.Orientation) == 180
+		}},
+		"arc band": {`<gs:ArcBand><gml:pos>-43.5 153</gml:pos><gs:innerRadius uom="urn:ogc:def:uom:EPSG::9001">1661.55</gs:innerRadius><gs:outerRadius uom="urn:ogc:def:uom:EPSG::9001">2215.4</gs:outerRadius><gs:startAngle uom="urn:ogc:def:uom:EPSG::9102">266.25</gs:startAngle><gs:openingAngle uom="urn:ogc:def:uom:EPSG::9102">120</gs:openingAngle></gs:ArcBand>`, func(s *Shape) bool {
+			return *s.OuterRadius == 2215.4 && *s.OpeningAngle == 120
+		}},
+	} {
+		doc := `<presence xmlns="urn:ietf:params:xml:ns:pidf" xmlns:gp="urn:ietf:params:xml:ns:pidf:geopriv10" xmlns:gml="http://www.opengis.net/gml" xmlns:gs="http://www.opengis.net/pidflo/1.0" entity="pres:a@b"><tuple id="t"><status><gp:geopriv><gp:location-info>` +
+			tc.xml + `</gp:location-info><gp:usage-rules/></gp:geopriv></status></tuple></presence>`
+
+		locs, warnings, err := ParsePIDFLO([]byte(doc))
+		if err != nil || len(warnings) != 0 || len(locs) != 1 || !tc.want(locs[0].Shape) {
+			t.Errorf("%s: %+v, %v, %v", name, locs, warnings, err)
+		}
+	}
+}
+
+func TestParseShapeErrors(t *testing.T) {
+	t.Parallel()
+
+	for name, x := range map[string]string{
+		"radius in feet":    `<gs:Circle><gml:pos>1 2</gml:pos><gs:radius uom="feet">3</gs:radius></gs:Circle>`,
+		"latitude too high": `<gml:Point><gml:pos>95 2</gml:pos></gml:Point>`,
+		"no position":       `<gml:Point></gml:Point>`,
+		"unknown shape":     `<gml:LineString><gml:posList>1 2 3 4</gml:posList></gml:LineString>`,
+	} {
+		doc := `<presence xmlns="urn:ietf:params:xml:ns:pidf" xmlns:gp="urn:ietf:params:xml:ns:pidf:geopriv10" xmlns:gml="http://www.opengis.net/gml" xmlns:gs="http://www.opengis.net/pidflo/1.0" entity="pres:a@b"><tuple id="t"><status><gp:geopriv><gp:location-info>` +
+			x + `</gp:location-info><gp:usage-rules/></gp:geopriv></status></tuple></presence>`
+
+		locs, warnings, err := ParsePIDFLO([]byte(doc))
+		if err != nil || len(locs) != 0 || len(warnings) != 1 {
+			t.Errorf("%s: %+v, %v, %v", name, locs, warnings, err)
+		}
+	}
+}
+
+func FuzzParsePIDFLO(f *testing.F) {
+	f.Add([]byte(pidfCircle))
+	f.Fuzz(func(_ *testing.T, b []byte) {
+		_, _, _ = ParsePIDFLO(b)
+	})
+}

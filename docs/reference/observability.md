@@ -43,7 +43,9 @@ The values of `action`.
 | `update_oidc` | A change to the single sign-on settings. |
 | `create_api_token`, `delete_api_token` | A change to an API token. |
 | `create_smsc`, `update_smsc`, `delete_smsc` | A change to an SMSC. |
+| `create_sip_trunk`, `update_sip_trunk`, `delete_sip_trunk` | A change to a SIP trunk. |
 | `update_text_retention` | A change to the text retention. |
+| `update_call_retention` | A change to the call retention. |
 | `delete_texts` | All texts and AML reports deleted. |
 | `send_text` | A text sent to a caller: its ID and the caller's number. |
 
@@ -58,6 +60,7 @@ Served at [`GET /api/v1/metrics`](api/metrics.md), with the Go runtime (`go_*`) 
 | `ellapsap_database_query_duration_seconds` | histogram | `pool` (`read`, `write`) | Duration of database calls. |
 | `ellapsap_database_query_errors_total` | counter | `pool` (`read`, `write`) | Database calls that failed. |
 | `ellapsap_database_storage_bytes` | gauge | `file` (`main`, `wal`) | Size of the database on disk. |
+| `ellapsap_calls_total` | counter | `trunk`, `outcome` (`abandoned`, `ended`) | Emergency calls received, counted when they end. |
 | `ellapsap_texts_total` | counter | `smsc`, `direction` (`in`, `out`) | Texts received and sent. A concatenated text counts once. |
 | `ellapsap_oidc_logins_total` | counter | `outcome` (`success`, or a [login error](api/auth.md#errors)) | Logins through the identity provider. |
 | `ellapsap_aml_reports_total` | counter | `smsc`, `method` (`G`, `W`, `C`, `N`, `other`, or empty when missing) | AML reports received. |

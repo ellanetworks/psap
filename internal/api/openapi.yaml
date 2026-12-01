@@ -21,8 +21,10 @@ tags:
   - name: Auth
   - name: Users
   - name: Single sign-on
+  - name: Calls
   - name: Texts
   - name: AML
+  - name: SIP trunks
   - name: SMSCs
   - name: Status
   - name: Metrics
@@ -619,6 +621,159 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/calls:
+    get:
+      tags: [Calls]
+      operationId: listCalls
+      summary: List calls
+      parameters:
+        - name: order
+          in: query
+          description: asc, oldest first, or desc, newest first.
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+        - name: after
+          in: query
+          description: Only calls with a greater ID.
+          schema:
+            type: integer
+            minimum: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+        - name: wait
+          in: query
+          description: Seconds to wait for a matching call when there is none yet.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 30
+            default: 0
+      responses:
+        "200":
+          description: The calls
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListCallsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/calls/counts:
+    get:
+      tags: [Calls]
+      operationId: countCalls
+      summary: Count the calls
+      parameters:
+        - name: since
+          in: query
+          description: RFC 3339 time. Default 24 hours ago.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: The counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/CallCounts"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/calls/retention:
+    get:
+      tags: [Calls]
+      operationId: getCallRetention
+      summary: Get the call retention
+      responses:
+        "200":
+          $ref: "#/components/responses/Retention"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [Calls]
+      operationId: updateCallRetention
+      summary: Update the call retention
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Retention"
+      responses:
+        "200":
+          $ref: "#/components/responses/Retention"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/calls/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      tags: [Calls]
+      operationId: getCall
+      summary: Get a call
+      responses:
+        "200":
+          description: The call
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/Call"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/texts:
     get:
       tags: [Texts]
@@ -874,6 +1029,145 @@ paths:
                 properties:
                   result:
                     $ref: "#/components/schemas/AMLReport"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/sip-trunks:
+    get:
+      tags: [SIP trunks]
+      operationId: listSIPTrunks
+      summary: List SIP trunks
+      responses:
+        "200":
+          description: The SIP trunks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListSIPTrunksResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [SIP trunks]
+      operationId: createSIPTrunk
+      summary: Add a SIP trunk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SIPTrunkParams"
+      responses:
+        "201":
+          description: The SIP trunk
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/SIPTrunk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/sip-trunks/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [SIP trunks]
+      operationId: getSIPTrunk
+      summary: Get a SIP trunk
+      responses:
+        "200":
+          description: The SIP trunk
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/SIPTrunk"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [SIP trunks]
+      operationId: updateSIPTrunk
+      summary: Update a SIP trunk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SIPTrunkParams"
+      responses:
+        "200":
+          description: The SIP trunk
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/SIPTrunk"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [SIP trunks]
+      operationId: deleteSIPTrunk
+      summary: Delete a SIP trunk
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -1314,6 +1608,171 @@ components:
         type: integer
         default: 0
   schemas:
+    Call:
+      type: object
+      required: [id, trunk, service, callback, state, locations, created_at, updated_at, ended_at]
+      properties:
+        id:
+          type: integer
+        trunk:
+          type: string
+          description: The SIP trunk the call came through.
+        service:
+          type: string
+          description: The Request-URI, such as urn:service:sos.
+        callback:
+          type: string
+          description: The callback number or SIP URI from P-Asserted-Identity. Empty when none.
+        state:
+          type: string
+          enum: [ringing, abandoned, ended]
+        locations:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallLocation"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: [string, "null"]
+          format: date-time
+    CallLocation:
+      type: object
+      properties:
+        shape:
+          $ref: "#/components/schemas/Shape"
+        civic:
+          type: array
+          items:
+            type: object
+            required: [name, value]
+            properties:
+              name:
+                type: string
+              value:
+                type: string
+        method:
+          type: string
+        provided_by:
+          type: string
+        confidence:
+          type: integer
+          description: Percent. Absent means 95 for a shape other than a point.
+        timestamp:
+          type: string
+          format: date-time
+        reference:
+          type: string
+          description: A location URI from Geolocation, not fetched.
+        loc_src:
+          type: string
+    Shape:
+      type: object
+      required: [type, positions]
+      properties:
+        type:
+          type: string
+          enum: [Point, Polygon, Circle, Ellipse, ArcBand, Sphere, Ellipsoid, Prism]
+        positions:
+          type: array
+          items:
+            type: object
+            required: [latitude, longitude]
+            properties:
+              latitude:
+                type: number
+              longitude:
+                type: number
+              altitude:
+                type: number
+        radius:
+          type: number
+        inner_radius:
+          type: number
+        outer_radius:
+          type: number
+        semi_major_axis:
+          type: number
+        semi_minor_axis:
+          type: number
+        vertical_axis:
+          type: number
+        orientation:
+          type: number
+          description: Degrees.
+        start_angle:
+          type: number
+          description: Degrees.
+        opening_angle:
+          type: number
+          description: Degrees.
+        height:
+          type: number
+    CallCounts:
+      type: object
+      required: [since, received, ringing, abandoned]
+      properties:
+        since:
+          type: string
+          format: date-time
+        received:
+          type: integer
+          description: Calls received since `since`.
+        ringing:
+          type: integer
+          description: Calls ringing now.
+        abandoned:
+          type: integer
+          description: Calls received since `since` that the caller hung up while they rang.
+    ListCallsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Call"
+    SIPTrunk:
+      type: object
+      required: [name, enabled, inbound_cidrs]
+      properties:
+        name:
+          type: string
+        enabled:
+          type: boolean
+        inbound_cidrs:
+          type: array
+          description: Networks that the trunk's requests come from. Requests from elsewhere get 403.
+          items:
+            type: string
+            examples: [10.0.0.0/24]
+    SIPTrunkParams:
+      type: object
+      required: [name, inbound_cidrs]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: 1 to 63 lowercase letters, digits and inner hyphens. Ignored on update.
+        enabled:
+          type: boolean
+        inbound_cidrs:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            type: string
+    ListSIPTrunksResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SIPTrunk"
     RoleID:
       type: integer
       enum: [1, 2]

@@ -5,9 +5,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import NewTextDialog from "@/components/NewTextDialog";
 import PageHeader from "@/components/PageHeader";
-import TextRetention from "@/components/TextRetention";
+import RetentionSetting from "@/components/RetentionSetting";
 import { useAuth } from "@/contexts/AuthContext";
-import { listConversations, type Conversation } from "@/queries/texts";
+import {
+  listConversations,
+  type Conversation,
+  getTextRetention,
+  updateTextRetention,
+} from "@/queries/texts";
 import { GRID_SX } from "@/utils/layout";
 import { formatDateTime } from "@/utils/dates";
 
@@ -101,7 +106,12 @@ export default function Texts() {
       />
       {admin && (
         <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
-          <TextRetention />
+          <RetentionSetting
+            noun="text"
+            queryKey={["texts", "retention"]}
+            get={getTextRetention}
+            update={updateTextRetention}
+          />
         </Box>
       )}
       {conversations.isError && (

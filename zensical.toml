@@ -29,6 +29,8 @@ nav = [
       { "Users" = "reference/api/users.md" },
       { "Single Sign-On" = "reference/api/oidc.md" },
       { "AML" = "reference/api/aml.md" },
+      { "Calls" = "reference/api/calls.md" },
+      { "SIP Trunks" = "reference/api/sip_trunks.md" },
       { "SMSCs" = "reference/api/smscs.md" },
       { "Texts" = "reference/api/texts.md" },
       { "Status" = "reference/api/status.md" },
@@ -38,6 +40,7 @@ nav = [
     { "Configuration File" = "reference/config_file.md" },
     { "Connectivity" = "reference/connectivity.md" },
     { "Observability" = "reference/observability.md" },
+    { "SIP" = "reference/sip.md" },
     { "SMPP" = "reference/smpp.md" },
   ] },
   { "Explanation" = [
