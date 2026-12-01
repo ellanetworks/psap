@@ -4,7 +4,7 @@
   <img src="docs/images/logo.svg" alt="Ella PSAP" width="120"/>
 </p>
 
-**Ella PSAP** is a Public Safety Answering Point (PSAP). It receives emergency calls and texts at the far end of a mobile network, shows what arrived, and checks it against the standards. Use it to test and demonstrate the emergency services of Ella IMS, Ella SMSC, Ella Core and Ella MOCN.
+**Ella PSAP** is a Public Safety Answering Point (PSAP) that receives emergency texts and shows call takers where the caller is. It connects to SMSCs over SMPP, such as Ella SMSC.
 
 [Get Started Now!](https://docs.ellanetworks.com/psap/tutorials/receive_your_first_emergency_text/)
 

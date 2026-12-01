@@ -79,7 +79,7 @@ func smscHandler(t *testing.T, sessions api.SessionView) http.Handler {
 	cfg := testConfig(t, openStore(t))
 	cfg.Sessions = sessions
 
-	return api.NewHandler(cfg)
+	return newHandler(t, cfg)
 }
 
 func TestSMSCs(t *testing.T) {

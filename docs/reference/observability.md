@@ -16,6 +16,37 @@ JSON, one object per line, on standard output.
 | `trace_id`, `span_id`, `trace_flags` | While a trace is active. |
 | `smsc`, `account`, `smpp` | On the logs of an SMPP session: the SMSC, the account, and the session's own fields. |
 
+### Audit events
+
+Audit events are logs at level `info` with `msg` set to `audit event`.
+
+| Field | Description |
+| --- | --- |
+| `action` | What was done. See [Actions](#actions). |
+| `actor` | Email of the user who did it. Empty when unknown. |
+| `ip` | Address the request came from. |
+| `details` | What was done, in words. |
+
+### Actions
+
+The values of `action`.
+
+| `action` | Event |
+| --- | --- |
+| `initialize` | The first user was created. |
+| `auth_login` | A login with a password, successful or not. |
+| `auth_oidc_login` | A login through the identity provider, successful or not. |
+| `auth_logout` | A logout. |
+| `user_authentication` | A request with an invalid token. |
+| `create_user`, `update_user`, `update_user_password`, `delete_user_password`, `delete_user` | A change to a user. |
+| `link_user_oidc`, `delete_user_oidc_link` | A user linked to, or unlinked from, their account at the identity provider. |
+| `update_oidc` | A change to the single sign-on settings. |
+| `create_api_token`, `delete_api_token` | A change to an API token. |
+| `create_smsc`, `update_smsc`, `delete_smsc` | A change to an SMSC. |
+| `update_text_retention` | A change to the text retention. |
+| `delete_texts` | All texts and AML reports deleted. |
+| `send_text` | A text sent to a caller: its ID and the caller's number. |
+
 ## Metrics
 
 Served at [`GET /api/v1/metrics`](api/metrics.md), with the Go runtime (`go_*`) and process (`process_*`) metrics.
@@ -28,6 +59,7 @@ Served at [`GET /api/v1/metrics`](api/metrics.md), with the Go runtime (`go_*`) 
 | `ellapsap_database_query_errors_total` | counter | `pool` (`read`, `write`) | Database calls that failed. |
 | `ellapsap_database_storage_bytes` | gauge | `file` (`main`, `wal`) | Size of the database on disk. |
 | `ellapsap_texts_total` | counter | `smsc`, `direction` (`in`, `out`) | Texts received and sent. A concatenated text counts once. |
+| `ellapsap_oidc_logins_total` | counter | `outcome` (`success`, or a [login error](api/auth.md#errors)) | Logins through the identity provider. |
 | `ellapsap_aml_reports_total` | counter | `smsc`, `method` (`G`, `W`, `C`, `N`, `other`, or empty when missing) | AML reports received. |
 | `ellapsap_aml_findings_total` | counter | `rule` (`AML-1` to `AML-7`), `severity` (`error`, `warning`) | Findings on AML reports. |
 | `ellapsap_smpp_sessions` | gauge | `smsc`, `account` (`texts`, `aml`), `status` (`connecting`, `bound`, `disconnected`) | SMPP sessions to the SMSCs. |

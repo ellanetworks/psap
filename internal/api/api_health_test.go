@@ -17,7 +17,7 @@ func TestLivez(t *testing.T) {
 		return []api.Check{{Name: "database", Detail: "database is locked"}}
 	}
 
-	if rec := serve(api.NewHandler(cfg), request(http.MethodGet, "/api/v1/livez", "")); rec.Code != http.StatusNoContent {
+	if rec := serve(newHandler(t, cfg), request(http.MethodGet, "/api/v1/livez", "")); rec.Code != http.StatusNoContent {
 		t.Fatalf("code = %d", rec.Code)
 	}
 }
@@ -49,7 +49,7 @@ func TestReadyz(t *testing.T) {
 
 	cfg := testConfig(t, openStore(t))
 	cfg.Ready = func(context.Context) []api.Check { return checks }
-	h := api.NewHandler(cfg)
+	h := newHandler(t, cfg)
 
 	checks = []api.Check{{Name: "shutdown", OK: true}, {Name: "database", OK: true}}
 
@@ -76,7 +76,7 @@ func TestReadyzWithoutChecks(t *testing.T) {
 	cfg := testConfig(t, openStore(t))
 	cfg.Ready = nil
 
-	code, res := readyz(t, api.NewHandler(cfg))
+	code, res := readyz(t, newHandler(t, cfg))
 	if code != http.StatusOK || !res.Ready || res.Checks == nil {
 		t.Fatalf("code = %d, result = %+v", code, res)
 	}

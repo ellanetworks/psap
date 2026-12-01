@@ -50,7 +50,9 @@ func getTextRetention(cfg Config) http.Handler {
 	})
 }
 
-func updateTextRetention(cfg Config) http.Handler {
+func updateTextRetention(a *auth) http.Handler {
+	cfg := a.cfg
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var p Retention
 		if !decodeBody(w, r, &p, cfg, maxSettingsBody) {
@@ -73,6 +75,7 @@ func updateTextRetention(cfg Config) http.Handler {
 			return
 		}
 
+		a.audit(r, "update_text_retention", principalEmail(r), fmt.Sprintf("Text retention set to %d days", p.MaxAgeDays))
 		writeResponse(r.Context(), w, p, http.StatusOK, cfg.Logger)
 	})
 }
@@ -285,7 +288,9 @@ func getText(cfg Config) http.Handler {
 	})
 }
 
-func sendText(cfg Config) http.Handler {
+func sendText(a *auth) http.Handler {
+	cfg := a.cfg
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var p SendTextParams
 		if !decodeBody(w, r, &p, cfg, maxSendBody) {
@@ -316,17 +321,23 @@ func sendText(cfg Config) http.Handler {
 		case err != nil:
 			writeError(r.Context(), w, http.StatusInternalServerError, "Failed to send the text", err, cfg.Logger)
 		default:
+			a.audit(r, "send_text", principalEmail(r), fmt.Sprintf("Text %d sent to %s", t.ID, t.MSISDN))
 			writeResponse(r.Context(), w, textResponse(t), http.StatusCreated, cfg.Logger)
 		}
 	})
 }
 
-func deleteTexts(cfg Config) http.Handler {
+func deleteTexts(a *auth) http.Handler {
+	cfg := a.cfg
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := cfg.Texts.DeleteTexts(r.Context(), time.Time{}); err != nil {
+		n, err := cfg.Texts.DeleteTexts(r.Context(), time.Time{})
+		if err != nil {
 			writeError(r.Context(), w, http.StatusInternalServerError, "Failed to delete the texts", err, cfg.Logger)
 			return
 		}
+
+		a.audit(r, "delete_texts", principalEmail(r), fmt.Sprintf("All texts and AML reports deleted (%d texts)", n))
 
 		writeResponse(r.Context(), w, MessageResponse{Message: "Texts deleted"}, http.StatusOK, cfg.Logger)
 	})

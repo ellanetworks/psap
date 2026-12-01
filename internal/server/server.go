@@ -16,6 +16,7 @@ import (
 	"github.com/ellanetworks/psap/internal/config"
 	"github.com/ellanetworks/psap/internal/db"
 	"github.com/ellanetworks/psap/internal/esme"
+	"github.com/ellanetworks/psap/internal/oidc"
 	"github.com/ellanetworks/psap/internal/texts"
 	"github.com/ellanetworks/psap/internal/tracing"
 	"github.com/ellanetworks/psap/version"
@@ -24,6 +25,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	versioncollector "github.com/prometheus/client_golang/prometheus/collectors/version"
 	"go.opentelemetry.io/otel/trace"
+	"golang.org/x/crypto/bcrypt"
 )
 
 const (
@@ -45,6 +47,7 @@ type Config struct {
 	Frontend       fs.FS
 	Telemetry      config.Telemetry
 	TracerProvider trace.TracerProvider
+	BcryptCost     int
 	Logger         *slog.Logger
 }
 
@@ -56,6 +59,10 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			_ = cfg.Listener.Close()
 		}
 	}()
+
+	if c := cfg.BcryptCost; c != 0 && (c < bcrypt.MinCost || c > bcrypt.MaxCost) {
+		return fmt.Errorf("bcrypt cost %d is out of range [%d, %d]", c, bcrypt.MinCost, bcrypt.MaxCost)
+	}
 
 	tp, shutdownTracing, err := newTracerProvider(ctx, cfg)
 	if err != nil {
@@ -81,6 +88,16 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			err = errors.Join(err, fmt.Errorf("close database: %w", cerr))
 		}
 	}()
+
+	secrets, err := database.InitSecrets(ctx)
+	if err != nil {
+		return fmt.Errorf("read the secrets: %w", err)
+	}
+
+	oidcSettings, err := database.GetOIDC(ctx)
+	if err != nil {
+		return fmt.Errorf("read the OIDC settings: %w", err)
+	}
 
 	requests := api.NewRequestMetrics()
 
@@ -122,6 +139,11 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			AML:             database,
 			SMSCs:           store,
 			Sessions:        esmes,
+			Auth:            database,
+			OIDC:            oidc.NewLive(database, oidcSettings),
+			OIDCCookieKey:   func() []byte { return secrets.OIDCCookieKey },
+			JWTSecret:       func() []byte { return secrets.JWT },
+			BcryptCost:      cfg.BcryptCost,
 			SecureTransport: cfg.TLS != nil,
 			TracerProvider:  tp,
 			Logger:          cfg.Logger,

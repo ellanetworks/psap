@@ -65,9 +65,18 @@ docker run -d --name ella-psap --network host \
   ghcr.io/ellanetworks/ella-psap:latest
 ```
 
-Open your browser at `http://<host-ip>:5040`.
+## 4. Initialize Ella PSAP
 
-## 4. Connect Ella PSAP to Ella SMSC
+Open your browser at `http://<host-ip>:5040`. The **Initialize Ella PSAP** page opens.
+
+Create the first user:
+
+- Email: `admin@ellanetworks.com`
+- Password: `adminadmin`
+
+Click **Create**. The **Dashboard** opens.
+
+## 5. Connect Ella PSAP to Ella SMSC
 
 In the Ella PSAP UI, go to **SMSCs** and click **Add SMSC**. Set:
 
@@ -80,7 +89,7 @@ Click **Add**. Within a few seconds, the SMSC's status turns **Bound**.
 
 In the Ella SMSC UI, on the **Emergency** page, `tcc` shows as bound.
 
-## 5. Text 911
+## 6. Text 911
 
 On the phone, send a text to `911`:
 
@@ -90,7 +99,7 @@ Help, I need an ambulance.
 
 In the Ella PSAP UI, go to **Texts**. The phone's number shows, with the text you sent.
 
-## 6. Reply
+## 7. Reply
 
 Click the phone's number. Type a reply:
 
@@ -102,7 +111,7 @@ Press **Enter**. The reply shows **Sent**, then **Delivered**.
 
 The phone receives the reply from `911`.
 
-## 7. Clean up
+## 8. Clean up
 
 Stop and remove Ella PSAP and its data:
 

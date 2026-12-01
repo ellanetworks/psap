@@ -80,7 +80,7 @@ func failed(err error) bool {
 	return err != nil && !slices.ContainsFunc(outcomes, func(o error) bool { return errors.Is(err, o) })
 }
 
-var outcomes = []error{ErrNotFound, ErrDuplicate, ErrInvalid, ErrConstraintCheck, ErrTooMany}
+var outcomes = []error{ErrNotFound, ErrDuplicate, ErrInvalid, ErrConstraintCheck, ErrTooMany, ErrLastPasswordAdmin, ErrTooManyUsers, ErrNoPassword}
 
 func (d *DB) Collectors() []prometheus.Collector {
 	return []prometheus.Collector{d.metrics.duration, d.metrics.errors, storageCollector{path: d.path}}

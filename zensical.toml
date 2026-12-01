@@ -17,11 +17,17 @@ nav = [
     "how_to/index.md",
     { "Install" = "how_to/install.md" },
     { "Connect to Ella SMSC" = "how_to/connect_to_ella_smsc.md" },
+    { "Configure Single Sign-On" = "how_to/configure_single_sign_on.md" },
+    { "Manage Single Sign-On Users" = "how_to/manage_single_sign_on_users.md" },
   ] },
   { "Reference" = [
     "reference/index.md",
     { "API" = [
       "reference/api/index.md",
+      { "Initialize" = "reference/api/initialize.md" },
+      { "Authentication" = "reference/api/auth.md" },
+      { "Users" = "reference/api/users.md" },
+      { "Single Sign-On" = "reference/api/oidc.md" },
       { "AML" = "reference/api/aml.md" },
       { "SMSCs" = "reference/api/smscs.md" },
       { "Texts" = "reference/api/texts.md" },
@@ -37,6 +43,8 @@ nav = [
   { "Explanation" = [
     "explanation/index.md",
     { "Emergency Texts" = "explanation/emergency_texts.md" },
+    { "Security" = "explanation/security.md" },
+    { "Single Sign-On" = "explanation/single_sign_on.md" },
   ] },
 ]
 

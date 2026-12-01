@@ -1,7 +1,5 @@
 Ella PSAP {{ .Chart.AppVersion }} is deployed in namespace {{ .Release.Namespace }}.
 
-Ella PSAP is a test tool. Do not connect it to live emergency traffic. Its API has no authentication: keep it on a test network.
-
 Open the API and UI:
 
   kubectl -n {{ .Release.Namespace }} port-forward service/{{ include "ella-psap.fullname" . }} 5040:{{ .Values.service.port }}

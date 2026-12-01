@@ -8,7 +8,27 @@ The RESTful API of Ella PSAP, under `/api/v1`.
 
 ## Authentication
 
-The API has no authentication.
+Requests send a token in the `Authorization` header:
+
+```
+Authorization: Bearer <token>
+```
+
+The token is either:
+
+- an access token, from [log in](auth.md#log-in), [refresh the access token](auth.md#refresh-the-access-token) or [initialize](initialize.md), valid for 15 minutes;
+- an [API token](users.md#create-an-api-token), which starts with `ellapsap_`.
+
+These paths take no token: `GET /api/v1/livez`, `GET /api/v1/readyz`, `GET /api/v1/status`, `GET /api/v1/metrics`, `GET /api/v1/openapi.yaml`, `POST /api/v1/init`, `POST /api/v1/auth/login`, `/refresh` and `/logout`, and `GET /api/v1/auth/oidc`, `/oidc/login` and `/oidc/callback`.
+
+### Roles
+
+The roles a user can have.
+
+| Role       | `role_id` | Allows |
+| ---------- | --------- | ------ |
+| Admin      | `1`       | Everything. |
+| Call Taker | `2`       | Reading and sending [texts](texts.md), reading [AML reports](aml.md), and managing their own password and API tokens. |
 
 ## Responses
 

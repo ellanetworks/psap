@@ -8,7 +8,7 @@ The version and health of Ella PSAP.
 
 ## Get the Status
 
-Returns the version of Ella PSAP.
+Returns the version of Ella PSAP, and whether it is initialized.
 
 | Method | Path             |
 | ------ | ---------------- |
@@ -20,6 +20,7 @@ Returns the version of Ella PSAP.
 | ---------- | ------ | ----------- |
 | `version`  | string | Version. |
 | `revision` | string | Git commit of the build. Empty in development builds. |
+| `initialized` | boolean | Whether the first user exists. Until then, [initialize](initialize.md) creates it. |
 
 ### Sample Response
 
@@ -27,7 +28,8 @@ Returns the version of Ella PSAP.
 {
     "result": {
         "version": "v0.0.1",
-        "revision": ""
+        "revision": "",
+        "initialized": true
     }
 }
 ```

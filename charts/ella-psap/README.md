@@ -1,8 +1,6 @@
 # Ella PSAP Helm Chart
 
-[Ella PSAP](https://docs.ellanetworks.com/psap/) is a test Public Safety Answering Point for emergency calls and texts. This chart deploys one Ella PSAP instance.
-
-Ella PSAP is a test tool. Do not connect it to live emergency traffic. Its API has no authentication: keep it on a test network.
+[Ella PSAP](https://docs.ellanetworks.com/psap/) is a Public Safety Answering Point that receives emergency texts and shows call takers where the caller is. This chart deploys one Ella PSAP instance.
 
 ## Install
 

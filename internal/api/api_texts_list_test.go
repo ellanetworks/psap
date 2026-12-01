@@ -26,7 +26,7 @@ func textsHandler(t *testing.T) (http.Handler, *texts.Service) {
 	cfg := testConfig(t, store)
 	cfg.Messaging = svc
 
-	return api.NewHandler(cfg), svc
+	return newHandler(t, cfg), svc
 }
 
 func receive(svc *texts.Service, msisdn, number, body string) {

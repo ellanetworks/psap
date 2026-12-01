@@ -57,7 +57,7 @@ describe("Dashboard", () => {
       }),
     );
 
-    renderWithClient(<Dashboard />);
+    renderWithClient(<Dashboard />, "/");
 
     expect(await screen.findByText("1/2")).toBeInTheDocument();
     expect(screen.getByText("Bound")).toBeInTheDocument();
@@ -81,7 +81,7 @@ describe("Dashboard", () => {
       }),
     );
 
-    renderWithClient(<Dashboard />);
+    renderWithClient(<Dashboard />, "/");
 
     expect(await screen.findByText("None")).toBeInTheDocument();
     expect(await screen.findAllByText("N/A")).toHaveLength(3);
