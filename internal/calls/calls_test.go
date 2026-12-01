@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -18,12 +19,26 @@ import (
 	"github.com/ellanetworks/psap/internal/sipua"
 )
 
+var errCancellable = errors.New("the store got a context that the SIP transaction can cancel")
+
+func outlives(ctx context.Context) error {
+	if ctx.Done() != nil {
+		return errCancellable
+	}
+
+	return nil
+}
+
 type store struct {
 	mu    sync.Mutex
 	calls map[int64]db.Call
 }
 
-func (s *store) InsertCall(_ context.Context, c db.Call) (db.Call, error) {
+func (s *store) InsertCall(ctx context.Context, c db.Call) (db.Call, error) {
+	if err := outlives(ctx); err != nil {
+		return db.Call{}, err
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -34,7 +49,11 @@ func (s *store) InsertCall(_ context.Context, c db.Call) (db.Call, error) {
 	return c, nil
 }
 
-func (s *store) UpdateCallLocations(_ context.Context, id int64, locations string) error {
+func (s *store) UpdateCallLocations(ctx context.Context, id int64, locations string) error {
+	if err := outlives(ctx); err != nil {
+		return err
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -45,7 +64,11 @@ func (s *store) UpdateCallLocations(_ context.Context, id int64, locations strin
 	return nil
 }
 
-func (s *store) EndCall(_ context.Context, id int64, state string) error {
+func (s *store) EndCall(ctx context.Context, id int64, state string) error {
+	if err := outlives(ctx); err != nil {
+		return err
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -312,6 +335,29 @@ func TestByeBeforeAnswerIsAbandoned(t *testing.T) {
 	for st.first().State != db.CallAbandoned {
 		if time.Now().After(deadline) {
 			t.Fatalf("state after BYE = %q", st.first().State)
+		}
+
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// RFC 3261 section 9.2
+func TestCancelAbandonsTheCall(t *testing.T) {
+	t.Parallel()
+
+	p, st := start(t)
+
+	p.send(p.request("INVITE", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-c", "1", "Content-Type: application/sdp\r\n", sdp))
+	p.expect(180)
+
+	p.send(p.request("CANCEL", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-c", "1", "", ""))
+	p.expect(200)
+	p.expect(487)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for st.first().State != db.CallAbandoned {
+		if time.Now().After(deadline) {
+			t.Fatalf("state after CANCEL = %q", st.first().State)
 		}
 
 		time.Sleep(20 * time.Millisecond)
