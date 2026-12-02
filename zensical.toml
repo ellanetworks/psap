@@ -45,6 +45,7 @@ nav = [
   ] },
   { "Explanation" = [
     "explanation/index.md",
+    { "Emergency Calls" = "explanation/emergency_calls.md" },
     { "Emergency Texts" = "explanation/emergency_texts.md" },
     { "Security" = "explanation/security.md" },
     { "Single Sign-On" = "explanation/single_sign_on.md" },

@@ -38,8 +38,8 @@ func TestCalls(t *testing.T) {
 		t.Fatalf("GetCall = %+v, %v", got, err)
 	}
 
-	if n, err := d.EndRingingCalls(ctx); err != nil || n != 1 {
-		t.Fatalf("EndRingingCalls = %d, %v", n, err)
+	if n, err := d.EndActiveCalls(ctx); err != nil || n != 1 {
+		t.Fatalf("EndActiveCalls = %d, %v", n, err)
 	}
 
 	list, err := d.ListCalls(ctx, CallFilter{Newest: true})
@@ -79,5 +79,46 @@ func TestCalls(t *testing.T) {
 
 	if _, err := d.GetCall(ctx, 99); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("GetCall unknown = %v", err)
+	}
+}
+
+func TestAnswerCall(t *testing.T) {
+	t.Parallel()
+
+	d := openTestDB(t)
+	ctx := t.Context()
+
+	c, err := d.InsertCall(ctx, Call{CallID: "c1", Trunk: "ims", Service: "urn:service:sos"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.AnswerCall(ctx, c.ID, "taker@example.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.AnswerCall(ctx, c.ID, "other@example.com"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("answering an answered call = %v, want ErrNotFound", err)
+	}
+
+	got, err := d.GetCall(ctx, c.ID)
+	if err != nil || got.State != CallAnswered || got.AnsweredBy != "taker@example.com" || got.AnsweredAt == nil {
+		t.Fatalf("GetCall = %+v, %v", got, err)
+	}
+
+	if n, err := d.DeleteCalls(ctx, time.Now().Add(time.Hour)); err != nil || n != 0 {
+		t.Fatalf("DeleteCalls of an answered call = %d, %v", n, err)
+	}
+
+	if err := d.EndCall(ctx, c.ID, CallEnded); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := d.GetCall(ctx, c.ID); err != nil || got.State != CallEnded || got.AnsweredBy != "taker@example.com" {
+		t.Fatalf("GetCall after the end = %+v, %v", got, err)
+	}
+
+	if err := d.AnswerCall(ctx, c.ID, "taker@example.com"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("answering an ended call = %v, want ErrNotFound", err)
 	}
 }

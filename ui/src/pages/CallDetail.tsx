@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
+import CallControls from "@/components/CallControls";
 import CallMap from "@/components/CallMap";
 import PageHeader from "@/components/PageHeader";
 import { CALLS_REFRESH_MS, STATE_COLORS } from "@/pages/Calls";
@@ -128,6 +129,7 @@ export default function CallDetail() {
               {c.service} · received {formatTimestamp(c.created_at)}
             </Typography>
           </Stack>
+          <CallControls call={c} />
           <Paper variant="outlined" sx={{ p: 2 }} aria-label="Location">
             <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
               Location

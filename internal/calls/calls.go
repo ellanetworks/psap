@@ -3,24 +3,35 @@ package calls
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ellanetworks/ims/sip"
 	"github.com/ellanetworks/ims/sip/ua"
 	"github.com/ellanetworks/psap/internal/db"
 	"github.com/ellanetworks/psap/internal/emergency"
+	"github.com/ellanetworks/psap/internal/media"
 	"github.com/ellanetworks/psap/internal/sipua"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
 const RingInterval = 3 * time.Second
 
+var (
+	ErrNotActive   = errors.New("calls: the call is not in progress")
+	ErrAnswered    = errors.New("calls: another call taker answered the call")
+	ErrNotAnswered = errors.New("calls: the call is not answered")
+	ErrNoVoice     = errors.New("calls: the call has no audio stream the PSAP supports")
+)
+
 type Store interface {
 	InsertCall(ctx context.Context, c db.Call) (db.Call, error)
 	UpdateCallLocations(ctx context.Context, id int64, locations string) error
+	AnswerCall(ctx context.Context, id int64, by string) error
 	EndCall(ctx context.Context, id int64, state string) error
 }
 
@@ -32,12 +43,33 @@ type Config struct {
 	Store        Store
 	Notifier     Notifier
 	RingInterval time.Duration
+	Ports        media.Ports
+	Browsers     *media.Browsers
 	Logger       *slog.Logger
 }
 
 type Service struct {
 	cfg   Config
 	total *prometheus.CounterVec
+
+	mu     sync.Mutex
+	active map[int64]*call
+}
+
+type call struct {
+	id      int64
+	trunk   string
+	r       *ua.Request
+	contact sip.Address
+	ringing chan struct{}
+	silence sync.Once
+	leg     *media.Leg
+	offered bool
+
+	mu         sync.Mutex
+	local      media.Local
+	answeredBy string
+	peer       *media.Peer
 }
 
 func New(cfg Config) *Service {
@@ -49,7 +81,7 @@ func New(cfg Config) *Service {
 		cfg.Logger = slog.Default()
 	}
 
-	return &Service{cfg: cfg, total: prometheus.NewCounterVec(prometheus.CounterOpts{
+	return &Service{cfg: cfg, active: map[int64]*call{}, total: prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "ellapsap_calls_total",
 		Help: "Emergency calls received, by SIP trunk and outcome (abandoned or ended).",
 	}, []string{"trunk", "outcome"})}
@@ -72,7 +104,11 @@ func (s *Service) OnInvite(ctx context.Context, in sipua.Invite, r *ua.Request) 
 		return ua.Handler{}
 	}
 
-	ringing := ringingReply(req, in.Contact)
+	c := &call{trunk: in.Trunk, r: r, contact: in.Contact, ringing: make(chan struct{})}
+	c.offered = hasSDP(req)
+	c.leg = s.leg(ctx, req, c)
+
+	ringing := s.ringingReply(req, c)
 	if err := r.Progress(ringing); err != nil {
 		s.cfg.Logger.WarnContext(ctx, "failed to send 180 Ringing", slog.Any("error", err))
 	}
@@ -82,36 +118,83 @@ func (s *Service) OnInvite(ctx context.Context, in sipua.Invite, r *ua.Request) 
 	parsed, warnings := emergency.Parse(req)
 	s.warn(ctx, req, warnings)
 
-	c, err := s.cfg.Store.InsertCall(context.WithoutCancel(ctx), db.Call{
+	stored, err := s.cfg.Store.InsertCall(context.WithoutCancel(ctx), db.Call{
 		CallID: req.Header.Get("Call-ID"), Trunk: in.Trunk, Service: parsed.Service, Callback: parsed.Callback,
 		Locations: encode(parsed.Locations),
 	})
 	if err != nil {
 		s.cfg.Logger.ErrorContext(ctx, "failed to store a call", slog.Any("error", err))
+		c.close()
 
 		_ = r.Reject(500)
 
 		return ua.Handler{}
 	}
 
-	s.cfg.Logger.InfoContext(ctx, "emergency call ringing", slog.Int64("call", c.ID), slog.String("trunk", in.Trunk),
-		slog.String("service", parsed.Service), slog.Int("locations", len(parsed.Locations)))
+	c.id = stored.ID
+
+	s.mu.Lock()
+	s.active[c.id] = c
+	s.mu.Unlock()
+
+	s.cfg.Logger.InfoContext(ctx, "emergency call ringing", slog.Int64("call", c.id), slog.String("trunk", in.Trunk),
+		slog.String("service", parsed.Service), slog.Int("locations", len(parsed.Locations)),
+		slog.Bool("voice", c.leg != nil))
 	s.cfg.Notifier.Notify()
 
-	stop := make(chan struct{})
-	go s.ring(r, ringing, stop)
+	go s.ring(r, ringing, c.ringing)
 
 	locations := parsed.Locations
 
 	return ua.Handler{
+		Answer: func(ctx context.Context, _ *ua.Session, sdp []byte) {
+			s.answered(ctx, c, sdp)
+		},
 		Request: func(ctx context.Context, _ *ua.Session, in *ua.Request) {
-			locations = s.request(ctx, c.ID, locations, in)
+			locations = s.request(ctx, c, locations, in)
 		},
 		Ended: func(ctx context.Context, _ *ua.Session, e ua.End) {
-			close(stop)
 			s.end(ctx, c, e)
 		},
 	}
+}
+
+func hasSDP(req *sip.Request) bool {
+	_, ok, _ := req.Content().Find("application/sdp")
+
+	return ok
+}
+
+func (s *Service) leg(ctx context.Context, req *sip.Request, c *call) *media.Leg {
+	if s.cfg.Browsers == nil {
+		return nil
+	}
+
+	addr := req.Flow.Local.Addr().Unmap()
+
+	if c.offered {
+		offer, _, _ := req.Content().Find("application/sdp")
+		if _, _, err := media.Answer(offer.Body, media.Local{Addr: addr, Port: 9}); err != nil {
+			s.cfg.Logger.WarnContext(ctx, "emergency call without usable audio", slog.String("call_id", req.Header.Get("Call-ID")),
+				slog.Any("error", err))
+
+			return nil
+		}
+	}
+
+	conn, err := s.cfg.Ports.Listen(addr)
+	if err != nil {
+		s.cfg.Logger.ErrorContext(ctx, "failed to open an RTP port", slog.Any("error", err))
+		return nil
+	}
+
+	leg := media.NewLeg(conn)
+	leg.Start(context.WithoutCancel(ctx))
+
+	now := uint64(time.Now().Unix())
+	c.local = media.Local{Addr: addr, Port: leg.Local().Port(), Session: now, Version: now}
+
+	return leg
 }
 
 func (s *Service) ring(r *ua.Request, ringing ua.Reply, stop <-chan struct{}) {
@@ -132,9 +215,174 @@ func (s *Service) ring(r *ua.Request, ringing ua.Reply, stop <-chan struct{}) {
 	}
 }
 
+func (c *call) sdp() []byte {
+	c.local.Version++
+
+	return media.Offer(c.local)
+}
+
+// RFC 3264 section 6.1
+// RFC 3311 section 5.2
+func (c *call) answer(offer []byte) ([]byte, error) {
+	if c.leg == nil {
+		return nil, ErrNoVoice
+	}
+
+	l := c.local
+	l.Version++
+
+	answer, n, err := media.Answer(offer, l)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := c.leg.Apply(n); err != nil {
+		return nil, err
+	}
+
+	c.local = l
+
+	return answer, nil
+}
+
+func (s *Service) Answer(ctx context.Context, id int64, by, offer string) (string, error) {
+	c := s.lookup(id)
+	if c == nil {
+		return "", ErrNotActive
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	switch {
+	case c.answeredBy != "" && c.answeredBy != by:
+		return "", ErrAnswered
+	case c.leg == nil:
+		return "", ErrNoVoice
+	}
+
+	peer, answer, err := s.cfg.Browsers.Connect(ctx, offer, c.leg.Write)
+	if err != nil {
+		return "", err
+	}
+
+	if c.answeredBy == "" {
+		if err := s.accept(ctx, c, by); err != nil {
+			peer.Close()
+			return "", err
+		}
+	}
+
+	if c.peer != nil {
+		c.peer.Close()
+	}
+
+	c.peer = peer
+	c.leg.SetSink(peer.Write)
+
+	go func() {
+		<-peer.Done()
+
+		c.mu.Lock()
+		defer c.mu.Unlock()
+
+		if c.peer == peer {
+			c.peer = nil
+			c.leg.SetSink(nil)
+		}
+	}()
+
+	return answer, nil
+}
+
+// RFC 3261 section 13.3.1.4
+// RFC 3264 section 5.1
+func (s *Service) accept(ctx context.Context, c *call, by string) error {
+	rp := ua.Reply{Code: 200}
+	rp.Header.Set("Contact", c.contact.String())
+
+	_, _, negotiated := c.r.Session().Negotiated()
+
+	switch {
+	case c.offered:
+		offer, _, _ := c.r.Message().Content().Find("application/sdp")
+
+		answer, err := c.answer(offer.Body)
+		if err != nil {
+			return err
+		}
+
+		rp.Bodies = []sip.BodyPart{sip.NewBodyPart("application/sdp", answer)}
+	case !negotiated:
+		rp.Bodies = []sip.BodyPart{sip.NewBodyPart("application/sdp", c.sdp())}
+	}
+
+	if err := s.cfg.Store.AnswerCall(context.WithoutCancel(ctx), c.id, by); err != nil {
+		return err
+	}
+
+	c.stopRinging()
+
+	if err := c.r.Respond(rp); err != nil {
+		return err
+	}
+
+	c.answeredBy = by
+
+	s.cfg.Logger.InfoContext(ctx, "emergency call answered", slog.Int64("call", c.id))
+	s.cfg.Notifier.Notify()
+
+	return nil
+}
+
+// RFC 3261 section 15.1.1
+func (s *Service) HangUp(ctx context.Context, id int64, by string) error {
+	c := s.lookup(id)
+	if c == nil {
+		return ErrNotActive
+	}
+
+	c.mu.Lock()
+	answered := c.answeredBy != ""
+	c.mu.Unlock()
+
+	if !answered {
+		return ErrNotAnswered
+	}
+
+	s.cfg.Logger.InfoContext(ctx, "call taker hung up", slog.Int64("call", id), slog.String("by", by))
+
+	return c.r.Session().Bye(context.WithoutCancel(ctx), ua.Change{}, nil)
+}
+
+func (s *Service) lookup(id int64) *call {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.active[id]
+}
+
+// RFC 3262 section 5
+// RFC 3264 section 5.1
+func (s *Service) answered(ctx context.Context, c *call, sdp []byte) {
+	if c.leg == nil {
+		return
+	}
+
+	n, err := media.Answered(sdp)
+	if err == nil {
+		err = c.leg.Apply(n)
+	}
+
+	if err != nil {
+		s.cfg.Logger.WarnContext(ctx, "unusable SDP answer", slog.Int64("call", c.id), slog.Any("error", err))
+	}
+}
+
 // TS 24.229 clause 5.1.6.10
 // RFC 3311 section 5.2
-func (s *Service) request(ctx context.Context, id int64, known []emergency.LocationSource, r *ua.Request,
+// RFC 3264 section 8
+func (s *Service) request(ctx context.Context, c *call, known []emergency.LocationSource, r *ua.Request,
 ) []emergency.LocationSource {
 	req := r.Message()
 
@@ -143,7 +391,7 @@ func (s *Service) request(ctx context.Context, id int64, known []emergency.Locat
 		s.warn(ctx, req, warnings)
 
 		if merged := emergency.Merge(known, received); len(merged) > len(known) {
-			if err := s.cfg.Store.UpdateCallLocations(context.WithoutCancel(ctx), id, encode(merged)); err != nil {
+			if err := s.cfg.Store.UpdateCallLocations(context.WithoutCancel(ctx), c.id, encode(merged)); err != nil {
 				s.cfg.Logger.ErrorContext(ctx, "failed to store the location of a call", slog.Any("error", err))
 			} else {
 				known = merged
@@ -153,26 +401,70 @@ func (s *Service) request(ctx context.Context, id int64, known []emergency.Locat
 		}
 	}
 
-	_ = r.RespondDefault()
+	offer, ok := r.Offer()
+	if !ok || r.Refresh() {
+		_ = r.RespondDefault()
+		return known
+	}
+
+	c.mu.Lock()
+	answer, err := c.answer(offer)
+	c.mu.Unlock()
+
+	if err != nil {
+		s.cfg.Logger.WarnContext(ctx, "refused an SDP offer", slog.Int64("call", c.id), slog.Any("error", err))
+
+		_ = r.Reject(488)
+
+		return known
+	}
+
+	_ = r.Respond(ua.Reply{Code: 200, Bodies: []sip.BodyPart{sip.NewBodyPart("application/sdp", answer)}})
 
 	return known
 }
 
 // RFC 3261 section 9.2
-func (s *Service) end(ctx context.Context, c db.Call, e ua.End) {
+func (s *Service) end(ctx context.Context, c *call, e ua.End) {
+	s.mu.Lock()
+	delete(s.active, c.id)
+	s.mu.Unlock()
+
+	c.mu.Lock()
+	answered := c.answeredBy != ""
+
+	c.stopRinging()
+	c.close()
+	c.mu.Unlock()
+
 	state := db.CallEnded
-	if e.Cause == ua.EndCancelled || e.Cause == ua.EndBye && e.Remote {
+	if !answered && (e.Cause == ua.EndCancelled || e.Cause == ua.EndBye && e.Remote) {
 		state = db.CallAbandoned
 	}
 
-	if err := s.cfg.Store.EndCall(context.WithoutCancel(ctx), c.ID, state); err != nil {
+	if err := s.cfg.Store.EndCall(context.WithoutCancel(ctx), c.id, state); err != nil {
 		s.cfg.Logger.ErrorContext(ctx, "failed to end a call", slog.Any("error", err))
 		return
 	}
 
-	s.total.WithLabelValues(c.Trunk, state).Inc()
-	s.cfg.Logger.InfoContext(ctx, "emergency call "+state, slog.Int64("call", c.ID), slog.String("cause", e.Cause.String()))
+	s.total.WithLabelValues(c.trunk, state).Inc()
+	s.cfg.Logger.InfoContext(ctx, "emergency call "+state, slog.Int64("call", c.id), slog.String("cause", e.Cause.String()))
 	s.cfg.Notifier.Notify()
+}
+
+func (c *call) stopRinging() {
+	c.silence.Do(func() { close(c.ringing) })
+}
+
+func (c *call) close() {
+	if c.peer != nil {
+		c.peer.Close()
+		c.peer = nil
+	}
+
+	if c.leg != nil {
+		c.leg.Close()
+	}
 }
 
 func (s *Service) warn(ctx context.Context, req *sip.Request, warnings []string) {
@@ -184,29 +476,37 @@ func (s *Service) warn(ctx context.Context, req *sip.Request, warnings []string)
 
 // RFC 3262 section 5
 // RFC 3264 section 5.1
-func ringingReply(req *sip.Request, contact sip.Address) ua.Reply {
+func (s *Service) ringingReply(req *sip.Request, c *call) ua.Reply {
 	rp := ua.Reply{Code: 180}
-	rp.Header.Set("Contact", contact.String())
+	rp.Header.Set("Contact", c.contact.String())
 
-	if !req.Header.HasOptionTag("Require", sip.OptionTag100rel) {
+	if !req.Header.HasOptionTag("Require", sip.OptionTag100rel) || c.offered {
 		return rp
 	}
 
-	if _, ok, _ := req.Content().Find("application/sdp"); ok {
-		return rp
+	var sdp []byte
+
+	if c.leg != nil {
+		sdp = c.sdp()
+	} else {
+		sdp = refusal(c.contact)
 	}
 
+	rp.Bodies = []sip.BodyPart{sip.NewBodyPart("application/sdp", sdp)}
+
+	return rp
+}
+
+func refusal(contact sip.Address) []byte {
 	addr, network := contact.URI.Host, "IP4"
 	if strings.Contains(addr, ":") {
 		addr, network = strings.Trim(addr, "[]"), "IP6"
 	}
 
 	session := strconv.FormatInt(time.Now().Unix(), 10)
-	sdp := "v=0\r\no=- " + session + " " + session + " IN " + network + " " + addr + "\r\ns=-\r\nc=IN " + network + " " + addr +
-		"\r\nt=0 0\r\nm=audio 0 RTP/AVP 0\r\n"
-	rp.Bodies = []sip.BodyPart{sip.NewBodyPart("application/sdp", []byte(sdp))}
 
-	return rp
+	return []byte("v=0\r\no=- " + session + " " + session + " IN " + network + " " + addr + "\r\ns=-\r\nc=IN " + network + " " +
+		addr + "\r\nt=0 0\r\nm=audio 0 RTP/AVP 0\r\n")
 }
 
 func encode(locations []emergency.LocationSource) string {

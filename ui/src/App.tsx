@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { AuthProvider, useAuth, type Permission } from "@/contexts/AuthContext";
+import { VoiceProvider } from "@/contexts/VoiceContext";
 import CallDetail from "@/pages/CallDetail";
 import Calls from "@/pages/Calls";
 import Conversation from "@/pages/Conversation";
@@ -25,9 +26,11 @@ export default function App() {
         path="*"
         element={
           <AuthProvider>
-            <Layout>
-              <Pages />
-            </Layout>
+            <VoiceProvider>
+              <Layout>
+                <Pages />
+              </Layout>
+            </VoiceProvider>
           </AuthProvider>
         }
       />

@@ -1,7 +1,7 @@
 import type { Retention } from "@/queries/texts";
 import { apiFetch } from "@/queries/utils";
 
-export type CallState = "ringing" | "abandoned" | "ended";
+export type CallState = "ringing" | "answered" | "abandoned" | "ended";
 
 export interface Position {
   latitude: number;
@@ -52,6 +52,8 @@ export interface Call {
   callback: string;
   state: CallState;
   locations: CallLocation[];
+  answered_by: string | null;
+  answered_at: string | null;
   created_at: string;
   updated_at: string;
   ended_at: string | null;
@@ -64,6 +66,15 @@ export const listCalls = () =>
 
 export const getCall = (id: string) =>
   apiFetch<Call>(`/api/v1/calls/${encodeURIComponent(id)}`);
+
+export const answerCall = (id: number, sdp: string) =>
+  apiFetch<{ sdp: string }>(`/api/v1/calls/${id}/answer`, {
+    method: "POST",
+    body: { sdp },
+  }).then((r) => r.sdp);
+
+export const hangUpCall = (id: number) =>
+  apiFetch<void>(`/api/v1/calls/${id}/hangup`, { method: "POST" });
 
 export interface CallCounts {
   since: string;
@@ -85,6 +96,7 @@ export const updateCallRetention = (days: number) =>
 
 export const STATE_LABELS: Record<CallState, string> = {
   ringing: "Ringing",
+  answered: "Answered",
   abandoned: "Abandoned",
   ended: "Ended",
 };

@@ -1,14 +1,119 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/ellanetworks/psap/internal/api"
+	"github.com/ellanetworks/psap/internal/calls"
 	"github.com/ellanetworks/psap/internal/db"
+	"github.com/ellanetworks/psap/internal/media"
 )
+
+type voice struct {
+	err    error
+	by     string
+	offer  string
+	hungUp int64
+}
+
+func (v *voice) Answer(_ context.Context, id int64, by, offer string) (string, error) {
+	if v.err != nil {
+		return "", v.err
+	}
+
+	v.by, v.offer = by, offer
+
+	return "v=0 answer for " + offer, nil
+}
+
+func (v *voice) HangUp(_ context.Context, id int64, by string) error {
+	if v.err != nil {
+		return v.err
+	}
+
+	v.by, v.hungUp = by, id
+
+	return nil
+}
+
+func TestAnswerAndHangUp(t *testing.T) {
+	t.Parallel()
+
+	store := openStore(t)
+	v := &voice{}
+	cfg := testConfig(t, store)
+	cfg.Voice = v
+	h := newHandler(t, cfg)
+
+	c, err := store.InsertCall(t.Context(), db.Call{CallID: "c1", Trunk: "ims", Service: "urn:service:sos"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := serve(h, request(http.MethodPost, "/api/v1/calls/1/answer", `{"sdp": "v=0 offer"}`))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"sdp":"v=0 answer for v=0 offer"`) ||
+		v.by != "admin@example.com" {
+		t.Fatalf("answer = %d %s, by %q", rec.Code, rec.Body.String(), v.by)
+	}
+
+	if rec := serve(h, request(http.MethodPost, "/api/v1/calls/1/hangup", "")); rec.Code != http.StatusNoContent ||
+		v.hungUp != c.ID {
+		t.Fatalf("hang up = %d %s", rec.Code, rec.Body.String())
+	}
+
+	if err := store.AnswerCall(t.Context(), c.ID, "admin@example.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	rec = serve(h, request(http.MethodGet, "/api/v1/calls/1", ""))
+	if !strings.Contains(rec.Body.String(), `"state":"answered"`) ||
+		!strings.Contains(rec.Body.String(), `"answered_by":"admin@example.com"`) {
+		t.Fatalf("answered call = %s", rec.Body.String())
+	}
+
+	for _, tc := range []struct {
+		path, body string
+		err        error
+		want       int
+	}{
+		{"/api/v1/calls/1/answer", `{"sdp": ""}`, nil, http.StatusBadRequest},
+		{"/api/v1/calls/1/answer", `{}`, nil, http.StatusBadRequest},
+		{"/api/v1/calls/99/answer", `{"sdp": "v=0"}`, nil, http.StatusNotFound},
+		{"/api/v1/calls/99/hangup", "", nil, http.StatusNotFound},
+		{"/api/v1/calls/1/answer", `{"sdp": "v=0"}`, calls.ErrAnswered, http.StatusConflict},
+		{"/api/v1/calls/1/answer", `{"sdp": "v=0"}`, calls.ErrNotActive, http.StatusConflict},
+		{"/api/v1/calls/1/answer", `{"sdp": "v=0"}`, calls.ErrNoVoice, http.StatusConflict},
+		{"/api/v1/calls/1/answer", `{"sdp": "v=0"}`, media.ErrBrowserOffer, http.StatusBadRequest},
+		{"/api/v1/calls/1/answer", `{"sdp": "v=0"}`, errors.New("boom"), http.StatusInternalServerError},
+		{"/api/v1/calls/1/hangup", "", calls.ErrNotAnswered, http.StatusConflict},
+	} {
+		v.err = tc.err
+
+		if rec := serve(h, request(http.MethodPost, tc.path, tc.body)); rec.Code != tc.want {
+			t.Errorf("POST %s %s with %v = %d, want %d", tc.path, tc.body, tc.err, rec.Code, tc.want)
+		}
+	}
+}
+
+func TestAnswerWithoutVoice(t *testing.T) {
+	t.Parallel()
+
+	store := openStore(t)
+	h := newHandler(t, testConfig(t, store))
+
+	if _, err := store.InsertCall(t.Context(), db.Call{CallID: "c1", Trunk: "ims", Service: "urn:service:sos"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if rec := serve(h, request(http.MethodPost, "/api/v1/calls/1/answer", `{"sdp": "v=0"}`)); rec.Code != http.StatusConflict {
+		t.Fatalf("answer without voice = %d %s", rec.Code, rec.Body.String())
+	}
+}
 
 func TestCalls(t *testing.T) {
 	t.Parallel()

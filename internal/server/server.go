@@ -18,6 +18,7 @@ import (
 	"github.com/ellanetworks/psap/internal/config"
 	"github.com/ellanetworks/psap/internal/db"
 	"github.com/ellanetworks/psap/internal/esme"
+	"github.com/ellanetworks/psap/internal/media"
 	"github.com/ellanetworks/psap/internal/oidc"
 	"github.com/ellanetworks/psap/internal/sipua"
 	"github.com/ellanetworks/psap/internal/texts"
@@ -53,6 +54,7 @@ type Config struct {
 	BcryptCost     int
 	SIP            *config.SIP
 	SIPTLS         *tls.Config
+	Media          config.Media
 	Logger         *slog.Logger
 }
 
@@ -133,11 +135,26 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	store := reconciling{DB: database, esmes: esmes, logger: cfg.Logger}
 	store.reconcile(ctx)
 
-	callService := calls.New(calls.Config{Store: database, Notifier: notifier, Logger: cfg.Logger})
+	var browsers *media.Browsers
+
+	if cfg.SIP != nil {
+		if browsers, err = media.NewBrowsers(media.BrowsersConfig{
+			Port: cfg.Media.WebRTC.Port, Addresses: cfg.Media.WebRTC.Addresses,
+		}); err != nil {
+			return fmt.Errorf("listen for WebRTC: %w", err)
+		}
+
+		defer func() { _ = browsers.Close() }()
+	}
+
+	callService := calls.New(calls.Config{
+		Store: database, Notifier: notifier, Browsers: browsers, Logger: cfg.Logger,
+		Ports: media.Ports{Min: cfg.Media.RTP.MinPort, Max: cfg.Media.RTP.MaxPort},
+	})
 	trunks := trunkSyncing{DB: database, logger: cfg.Logger}
 
 	if cfg.SIP != nil {
-		if _, err := database.EndRingingCalls(ctx); err != nil {
+		if _, err := database.EndActiveCalls(ctx); err != nil {
 			return fmt.Errorf("end the calls of before the restart: %w", err)
 		}
 
@@ -179,6 +196,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			SMSCs:           store,
 			SIPTrunks:       trunks,
 			Calls:           database,
+			Voice:           voice(callService, browsers),
 			Sessions:        esmes,
 			Auth:            database,
 			OIDC:            oidc.NewLive(database, oidcSettings),
@@ -436,4 +454,12 @@ func maintain(ctx context.Context, database *db.DB, messaging *texts.Service, lo
 		case <-t.C:
 		}
 	}
+}
+
+func voice(s *calls.Service, b *media.Browsers) api.Voice {
+	if b == nil {
+		return nil
+	}
+
+	return s
 }

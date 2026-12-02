@@ -4,7 +4,7 @@ description: RESTful API reference for the emergency calls Ella PSAP receives.
 
 # Calls
 
-The emergency calls Ella PSAP receives over [SIP](../sip.md).
+The emergency calls Ella PSAP receives over [SIP](../sip.md), and the call taker's answer.
 
 ## List Calls
 
@@ -34,9 +34,11 @@ Returns calls, oldest first by default.
 | `items[].callback` | string | The callback number, or SIP URI, from `P-Asserted-Identity`. Empty when there is none. |
 | `items[].state` | string | See [States](#states). |
 | `items[].locations` | array | See [Locations](#locations). Empty when the call carries none. |
+| `items[].answered_by` | string | Email of the call taker who answered. `null` until a call taker answers. |
+| `items[].answered_at` | string | Time a call taker answered. `null` until a call taker answers. |
 | `items[].created_at` | string | Time the call arrived. |
 | `items[].updated_at` | string | Time of the last change. |
-| `items[].ended_at` | string | Time the call ended. `null` while it rings. |
+| `items[].ended_at` | string | Time the call ended. `null` while it rings or is answered. |
 
 ### States
 
@@ -45,8 +47,9 @@ The state of a call.
 | State | Meaning |
 | ----- | ------- |
 | `ringing` | The call waits for a call taker. |
+| `answered` | A call taker answered, and the call is in progress. |
 | `abandoned` | A CANCEL or a BYE ended the call while it rang. |
-| `ended` | The call ended for another reason, such as a restart of Ella PSAP. |
+| `ended` | The call ended after an answer, or for another reason, such as a restart of Ella PSAP. |
 
 ### Locations
 
@@ -103,6 +106,8 @@ A geodetic shape, in WGS 84. Lengths are in metres. `orientation` and `start_ang
                         "confidence": 90
                     }
                 ],
+                "answered_by": null,
+                "answered_at": null,
                 "created_at": "2026-12-01T22:19:45.120Z",
                 "updated_at": "2026-12-01T22:19:45.120Z",
                 "ended_at": null
@@ -160,7 +165,7 @@ Returns how long Ella PSAP keeps ended calls.
 
 | Field          | Type    | Description |
 | -------------- | ------- | ----------- |
-| `max_age_days` | integer | Calls that ended more than this many days ago are deleted. A ringing call is kept. |
+| `max_age_days` | integer | Calls that ended more than this many days ago are deleted. A ringing or answered call is kept. |
 
 ### Sample Response
 
@@ -195,3 +200,42 @@ Returns one call, with the fields of [List Calls](#list-calls).
 | Method | Path                 |
 | ------ | -------------------- |
 | GET    | `/api/v1/calls/{id}` |
+
+## Answer a Call
+
+Answers a ringing call and connects its audio to the WebRTC peer that sent the offer, such as the call taker's browser. The call taker who answered can send a new offer to reconnect, for example after reloading the page.
+
+| Method | Path                        |
+| ------ | --------------------------- |
+| POST   | `/api/v1/calls/{id}/answer` |
+
+### Request Body
+
+| Field | Type   | Required | Description |
+| ----- | ------ | -------- | ----------- |
+| `sdp` | string | Yes      | A WebRTC SDP offer with an audio stream in PCMU, with all its ICE candidates. |
+
+### Response Fields
+
+| Field | Type   | Description |
+| ----- | ------ | ----------- |
+| `sdp` | string | The WebRTC SDP answer of Ella PSAP, with all its ICE candidates. |
+
+### Errors
+
+The errors of this action.
+
+| Status | Error |
+| ------ | ----- |
+| 400 | `sdp is required`, or `sdp must be a WebRTC audio offer with PCMU`. |
+| 409 | `The call is not in progress`, `Another call taker answered the call`, or `The call has no audio stream the PSAP supports`. |
+
+## Hang Up a Call
+
+Ends an answered call. Ella PSAP sends BYE to the caller.
+
+| Method | Path                        |
+| ------ | --------------------------- |
+| POST   | `/api/v1/calls/{id}/hangup` |
+
+The response is `204 No Content`. It is `409` with `The call is not answered` while the call rings, and with `The call is not in progress` after it ends.

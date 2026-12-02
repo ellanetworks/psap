@@ -46,6 +46,8 @@ The values of `action`.
 | `create_sip_trunk`, `update_sip_trunk`, `delete_sip_trunk` | A change to a SIP trunk. |
 | `update_text_retention` | A change to the text retention. |
 | `update_call_retention` | A change to the call retention. |
+| `answer_call` | A call answered, or reconnected, by a call taker: the call's ID. |
+| `hang_up_call` | A call hung up by a call taker: the call's ID. |
 | `delete_texts` | All texts and AML reports deleted. |
 | `send_text` | A text sent to a caller: its ID and the caller's number. |
 

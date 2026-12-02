@@ -20,6 +20,7 @@ export const CALLS_REFRESH_MS = 2000;
 
 export const STATE_COLORS: Record<CallState, ChipProps["color"]> = {
   ringing: "error",
+  answered: "success",
   abandoned: "warning",
   ended: "default",
 };

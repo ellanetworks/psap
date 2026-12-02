@@ -34,8 +34,8 @@ See [Install](https://docs.ellanetworks.com/psap/how_to/install/).
 | `sip.service.enabled` | `true` | Create the `<release>-sip` Service. |
 | `sip.service.type` | `ClusterIP` | Type of the SIP Service. |
 | `sip.service.annotations` | `{}` | Annotations of the SIP Service. |
-| `sip.service.ports` | UDP 5060, TCP 5060, TCP 5061 | Ports of the SIP Service and the container, each with `name`, `port`, `protocol` and an optional `nodePort`. They must match the listeners configured in Ella PSAP. |
-| `hostNetwork` | `false` | Run the pod on the node's network, so that SIP and RTP peers outside the cluster reach it. |
+| `sip.service.ports` | UDP 5060, TCP 5060, TCP 5061, UDP 5041 (WebRTC) | Ports of the SIP Service and the container, each with `name`, `port`, `protocol` and an optional `nodePort`. They must match the listeners configured in Ella PSAP. |
+| `hostNetwork` | `false` | Run the pod on the node's network, so that SIP and RTP peers and the call takers' browsers outside the cluster reach it. |
 | `api.tls.secretName` | | Secret of type `kubernetes.io/tls` that serves the API and UI over HTTPS. |
 | `ingress.enabled` | `false` | Create an Ingress for the API and UI. |
 | `ingress.className` | | Ingress class. |

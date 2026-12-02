@@ -11,21 +11,24 @@ import (
 
 const (
 	CallRinging   = "ringing"
+	CallAnswered  = "answered"
 	CallAbandoned = "abandoned"
 	CallEnded     = "ended"
 )
 
 type Call struct {
-	ID        int64
-	CallID    string
-	Trunk     string
-	Service   string
-	Callback  string
-	State     string
-	Locations string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	EndedAt   *time.Time
+	ID         int64
+	CallID     string
+	Trunk      string
+	Service    string
+	Callback   string
+	State      string
+	Locations  string
+	AnsweredBy string
+	AnsweredAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	EndedAt    *time.Time
 }
 
 type CallFilter struct {
@@ -34,18 +37,25 @@ type CallFilter struct {
 	Newest bool
 }
 
-const callColumns = `id, call_id, trunk, service, callback, state, locations, created_at, updated_at, ended_at`
+const callColumns = `id, call_id, trunk, service, callback, state, locations, answered_by, answered_at, created_at,
+	updated_at, ended_at`
 
 func scanCall(row scanner) (Call, error) {
 	var (
 		c                Call
 		created, updated int64
-		ended            sql.NullInt64
+		ended, answered  sql.NullInt64
+		by               sql.NullString
 	)
 
-	if err := row.Scan(&c.ID, &c.CallID, &c.Trunk, &c.Service, &c.Callback, &c.State, &c.Locations, &created, &updated,
-		&ended); err != nil {
+	if err := row.Scan(&c.ID, &c.CallID, &c.Trunk, &c.Service, &c.Callback, &c.State, &c.Locations, &by, &answered,
+		&created, &updated, &ended); err != nil {
 		return Call{}, err
+	}
+
+	c.AnsweredBy = by.String
+	if answered.Valid {
+		c.AnsweredAt = new(time.UnixMilli(answered.Int64).UTC())
 	}
 
 	c.CreatedAt, c.UpdatedAt = time.UnixMilli(created).UTC(), time.UnixMilli(updated).UTC()
@@ -96,15 +106,15 @@ func (d *DB) UpdateCallLocations(ctx context.Context, id int64, locations string
 	})
 }
 
-func (d *DB) EndCall(ctx context.Context, id int64, state string) (err error) {
-	ctx, done := d.observe(ctx, "EndCall", poolWrite)
+func (d *DB) AnswerCall(ctx context.Context, id int64, by string) (err error) {
+	ctx, done := d.observe(ctx, "AnswerCall", poolWrite)
 	defer done(&err)
 
 	now := time.Now().UnixMilli()
 
-	return d.exec(ctx, "end call", func(tx querier) error {
-		res, err := tx.ExecContext(ctx, `UPDATE calls SET state = ?, updated_at = ?, ended_at = ? WHERE id = ? AND state = ?`,
-			state, now, now, id, CallRinging)
+	return d.exec(ctx, "answer call", func(tx querier) error {
+		res, err := tx.ExecContext(ctx, `UPDATE calls SET state = ?, answered_by = ?, answered_at = ?, updated_at = ?
+			WHERE id = ? AND state = ?`, CallAnswered, by, now, now, id, CallRinging)
 		if err != nil {
 			return err
 		}
@@ -113,15 +123,32 @@ func (d *DB) EndCall(ctx context.Context, id int64, state string) (err error) {
 	})
 }
 
-func (d *DB) EndRingingCalls(ctx context.Context) (_ int64, err error) {
-	ctx, done := d.observe(ctx, "EndRingingCalls", poolWrite)
+func (d *DB) EndCall(ctx context.Context, id int64, state string) (err error) {
+	ctx, done := d.observe(ctx, "EndCall", poolWrite)
 	defer done(&err)
 
 	now := time.Now().UnixMilli()
 
-	return write(ctx, d, "end ringing calls", func(tx querier) (int64, error) {
-		res, err := tx.ExecContext(ctx, `UPDATE calls SET state = ?, updated_at = ?, ended_at = ? WHERE state = ?`,
-			CallEnded, now, now, CallRinging)
+	return d.exec(ctx, "end call", func(tx querier) error {
+		res, err := tx.ExecContext(ctx, `UPDATE calls SET state = ?, updated_at = ?, ended_at = ? WHERE id = ?
+			AND state IN (?, ?)`, state, now, now, id, CallRinging, CallAnswered)
+		if err != nil {
+			return err
+		}
+
+		return checkAffected(res)
+	})
+}
+
+func (d *DB) EndActiveCalls(ctx context.Context) (_ int64, err error) {
+	ctx, done := d.observe(ctx, "EndActiveCalls", poolWrite)
+	defer done(&err)
+
+	now := time.Now().UnixMilli()
+
+	return write(ctx, d, "end active calls", func(tx querier) (int64, error) {
+		res, err := tx.ExecContext(ctx, `UPDATE calls SET state = ?, updated_at = ?, ended_at = ? WHERE state IN (?, ?)`,
+			CallEnded, now, now, CallRinging, CallAnswered)
 		if err != nil {
 			return 0, err
 		}
@@ -208,8 +235,7 @@ func (d *DB) DeleteCalls(ctx context.Context, before time.Time) (_ int64, err er
 	defer done(&err)
 
 	return write(ctx, d, "delete calls", func(tx querier) (int64, error) {
-		res, err := tx.ExecContext(ctx, `DELETE FROM calls WHERE state != ? AND ended_at < ?`, CallRinging,
-			before.UnixMilli())
+		res, err := tx.ExecContext(ctx, `DELETE FROM calls WHERE ended_at < ?`, before.UnixMilli())
 		if err != nil {
 			return 0, err
 		}
