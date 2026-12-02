@@ -8,7 +8,7 @@ SMSCs that deliver emergency texts and AML to Ella PSAP over SMPP.
 
 ## List SMSCs
 
-Returns the SMSCs that Ella PSAP receives emergency texts from, with their connection state.
+Returns every SMSC, with its accounts and sessions.
 
 | Method | Path            |
 | ------ | --------------- |

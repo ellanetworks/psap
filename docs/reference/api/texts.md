@@ -139,7 +139,7 @@ Deletes every text and AML report.
 
 ## List Conversations
 
-Returns one conversation per phone, the most recent first.
+Returns one conversation per phone, the latest first, without AML.
 
 | Method | Path                          |
 | ------ | ----------------------------- |
