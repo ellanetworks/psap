@@ -16,7 +16,7 @@ Connections Ella PSAP accepts.
 | 5060 | UDP and TCP (SIP) | Emergency calls from the [SIP trunks](api/sip_trunks.md) | `sip.port` in the [configuration file](config_file.md) |
 | 5061 | TCP (SIP over TLS) | Emergency calls from the SIP trunks | `sip.tls.port` in the [configuration file](config_file.md) |
 | 5041 | UDP (WebRTC: ICE, DTLS-SRTP) | The call takers' audio, from their browsers | `media.webrtc.port` in the [configuration file](config_file.md) |
-| 20000 to 20999 | UDP (RTP) | The callers' audio, from the media gateways or phones in the SIP trunks' SDP | `media.rtp` in the [configuration file](config_file.md) |
+| 20000 to 20999 | UDP (RTP and RTCP) | The callers' audio, from the media gateways or phones in the SIP trunks' SDP | `media.rtp` in the [configuration file](config_file.md) |
 
 ## Outbound
 

@@ -30,9 +30,9 @@ Every key of the configuration file.
         - `key` (string): The path to the PEM private key.
         - `ca` (string, optional): The path to PEM certificates that sign the clients' certificates. When set, every client presents a certificate.
 - `media` (object, optional): The audio of answered calls. Used only with `sip`.
-    - `rtp` (object, optional): The RTP ports for the callers' audio, on the SIP addresses, two per call.
+    - `rtp` (object, optional): The RTP and RTCP ports for the callers' audio, on the SIP addresses: an even RTP port and the RTCP port above it, per call.
         - `min_port` (int, optional): The lowest port, even, from 1024. Default `20000`.
-        - `max_port` (int, optional): The highest port. Default `20999`.
+        - `max_port` (int, optional): The highest port, above `min_port`. Default `20999`.
     - `webrtc` (object, optional): The call takers' audio, from their browsers.
         - `port` (int, optional): The UDP port, on every address, outside the `rtp` range. Default `5041`.
         - `addresses` (list of strings, optional): The IP addresses that browsers reach Ella PSAP at, such as the public address in front of a NAT. Default: the addresses of the host.

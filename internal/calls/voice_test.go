@@ -390,3 +390,151 @@ func TestReliableRingingOffersAudio(t *testing.T) {
 		t.Fatalf("reliable 180 offer: %s", ringing)
 	}
 }
+
+func prack(p *phone, ringing, branch, cseq, body string) {
+	extra := "RAck: " + header(ringing, "RSeq") + " 1 INVITE\r\n"
+	if body != "" {
+		extra += "Content-Type: application/sdp\r\n"
+	}
+
+	p.send(p.request("PRACK", strings.Trim(header(ringing, "Contact"), "<>"), header(ringing, "To"), branch, cseq, extra, body))
+}
+
+func phoneAnswer(port int) string {
+	return "v=0\r\no=- 7 7 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio " + strconv.Itoa(port) +
+		" RTP/AVP 0\r\n"
+}
+
+// RFC 3262 section 5
+// RFC 3264 section 5.1
+// RFC 6337 section 3.1.2
+func TestReliableRingingOffersOnce(t *testing.T) {
+	t.Parallel()
+
+	p, _, _ := startWith(t, browsers(t))
+
+	p.send(p.request("INVITE", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-once", "1", "Require: 100rel\r\n", ""))
+
+	first := p.expect(180)
+	if mAudio.FindStringSubmatch(first) == nil {
+		t.Fatalf("first reliable 180 without an offer: %s", first)
+	}
+
+	prack(p, first, "z9hG4bK-once-p", "2", phoneAnswer(4000))
+	p.expect(200)
+
+	next := p.next(func(m string) bool {
+		return strings.HasPrefix(m, "SIP/2.0 180 ") && header(m, "RSeq") != header(first, "RSeq")
+	})
+	if strings.Contains(next, "m=audio") {
+		t.Fatalf("a later 180 repeats the offer: %s", next)
+	}
+}
+
+// RFC 3261 section 13.3.1.4
+// RFC 3262 section 5
+func TestOKAfterReliableOfferCarriesNoOffer(t *testing.T) {
+	t.Parallel()
+
+	p, st, svc := startWith(t, browsers(t))
+
+	p.send(p.request("INVITE", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-ok", "1", "Require: 100rel\r\n", ""))
+
+	ringing := p.expect(180)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for st.first().ID == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the call was not stored")
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	_, browserOffer := newBrowser(t)
+
+	done := make(chan error, 1)
+
+	go func() {
+		_, err := svc.Answer(t.Context(), 1, "taker@example.com", browserOffer)
+		done <- err
+	}()
+
+	time.Sleep(200 * time.Millisecond)
+	prack(p, ringing, "z9hG4bK-ok-p", "2", phoneAnswer(4000))
+
+	ok := p.next(func(m string) bool {
+		return strings.HasPrefix(m, "SIP/2.0 200 ") && strings.HasSuffix(header(m, "CSeq"), "INVITE")
+	})
+	if strings.Contains(ok, "m=audio") {
+		t.Fatalf("the 200 OK carries a second offer: %s", ok)
+	}
+
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// RFC 3261 section 14.2
+// RFC 3261 section 20.43
+func TestUnacceptableReofferIsRefusedWithAWarning(t *testing.T) {
+	t.Parallel()
+
+	p, st, svc := startWith(t, browsers(t))
+	c := answered(t, p, st, svc)
+
+	offer := "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 4000 RTP/AVP 18\r\n"
+	p.send(p.request("INVITE", strings.Trim(header(c.ok, "Contact"), "<>"), header(c.ok, "To"), "z9hG4bK-g729", "3",
+		"Content-Type: application/sdp\r\n", offer))
+
+	refused := p.expect(488)
+	if w := header(refused, "Warning"); !strings.HasPrefix(w, "305 ") || !strings.Contains(w, `"Incompatible media format"`) {
+		t.Fatalf("Warning = %q", w)
+	}
+}
+
+// RFC 3264 section 7
+// RFC 3311 section 5.2
+func TestOfferlessReinviteMovesTheMedia(t *testing.T) {
+	t.Parallel()
+
+	p, st, svc := startWith(t, browsers(t))
+	c := answered(t, p, st, svc)
+
+	moved, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = moved.Close() })
+
+	p.send(p.request("INVITE", strings.Trim(header(c.ok, "Contact"), "<>"), header(c.ok, "To"), "z9hG4bK-3pcc", "3", "", ""))
+
+	ok := p.expect(200)
+	if m := mAudio.FindStringSubmatch(ok); m == nil || m[2] != "0 101" {
+		t.Fatalf("offer in the 200 OK: %s", ok)
+	}
+
+	p.send(p.request("ACK", strings.Trim(header(ok, "Contact"), "<>"), header(ok, "To"), "z9hG4bK-3pcc-ack", "3",
+		"Content-Type: application/sdp\r\n", phoneAnswer(moved.LocalAddr().(*net.UDPAddr).Port)))
+
+	every(t, func(int) {
+		_ = c.browser.track.WriteSample(pmedia.Sample{Data: fill(0x20), Duration: 20 * time.Millisecond})
+	})
+
+	buf := make([]byte, 1500)
+
+	for {
+		_ = moved.SetReadDeadline(time.Now().Add(10 * time.Second))
+
+		n, err := moved.Read(buf)
+		if err != nil {
+			t.Fatalf("no call taker audio at the new address: %v", err)
+		}
+
+		var pkt rtp.Packet
+		if pkt.Unmarshal(buf[:n]) == nil && pkt.PayloadType == 0 && len(pkt.Payload) == 160 {
+			return
+		}
+	}
+}

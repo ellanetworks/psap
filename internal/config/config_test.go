@@ -281,6 +281,7 @@ func TestLoadMedia(t *testing.T) {
 		"media:\n  rtp:\n    min_port: 30001\n    max_port: 30099\n": "media.rtp.min_port must be even",
 		"media:\n  rtp:\n    min_port: 30000\n    max_port: 20000\n": "must form a range",
 		"media:\n  rtp:\n    min_port: 80\n    max_port: 100\n":      "must form a range",
+		"media:\n  rtp:\n    min_port: 30000\n    max_port: 30000\n": "must form a range",
 		"media:\n  webrtc:\n    port: 20010\n":                       "outside the media.rtp range",
 		"media:\n  webrtc:\n    port: 70000\n":                       "media.webrtc.port",
 		"media:\n  webrtc:\n    addresses: [0.0.0.0]\n":              "media.webrtc.addresses[0]",

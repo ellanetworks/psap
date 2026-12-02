@@ -29,9 +29,12 @@ type Format struct {
 }
 
 type Negotiated struct {
-	Format Format
-	Remote netip.AddrPort
-	Send   bool
+	Format  Format
+	Receive []Format
+	Remote  netip.AddrPort
+	RTCP    netip.AddrPort
+	Send    bool
+	Frames  int
 }
 
 type amrParams struct {
@@ -39,6 +42,12 @@ type amrParams struct {
 	modeSet                        []amrnb.Mode
 	changePeriod                   int
 	changeNeighbor                 bool
+}
+
+func (f Format) equal(g Format) bool {
+	return f.Encoding == g.Encoding && f.PayloadType == g.PayloadType && f.amr.octetAlign == g.amr.octetAlign &&
+		f.amr.crc == g.amr.crc && f.amr.robustSorting == g.amr.robustSorting && slices.Equal(f.amr.modeSet, g.amr.modeSet) &&
+		f.amr.changePeriod == g.amr.changePeriod && f.amr.changeNeighbor == g.amr.changeNeighbor
 }
 
 func (p amrParams) mode() amrnb.Mode {
@@ -63,10 +72,10 @@ func (f Format) newCodec() (codec, error) {
 }
 
 const (
-	offerAMROctet  = 96
-	offerAMR       = 97
 	offerEvents    = 101
 	telephoneEvent = "telephone-event"
+	plainRTP       = "RTP/AVP"
+	framesPerPtime = 20
 )
 
 // RFC 3264 section 5.1
@@ -81,77 +90,43 @@ func Offer(l Local) []byte {
 }
 
 // RFC 3264 section 5.1
+func Offered() Negotiated {
+	return Negotiated{Receive: []Format{
+		{Encoding: "AMR", PayloadType: 96, Events: offerEvents, amr: amrParams{octetAlign: true}},
+		{Encoding: "AMR", PayloadType: 97, Events: offerEvents},
+		{Encoding: "PCMU", PayloadType: 0, Events: offerEvents},
+		{Encoding: "PCMA", PayloadType: 8, Events: offerEvents},
+	}, Frames: 1}
+}
+
+// RFC 3264 section 7
+// RFC 3264 section 8.4
+// RFC 4867 section 8.3.1
 func Answered(answer []byte) (Negotiated, error) {
 	s, err := sdp.Parse(answer)
 	if err != nil {
 		return Negotiated{}, err
 	}
 
-	if len(s.Media) == 0 {
-		return Negotiated{}, ErrNoCodec
-	}
-
-	m := s.Media[0]
-
-	d, err := m.Desc()
-	if err != nil || d.Port == 0 || len(d.Formats) == 0 {
-		return Negotiated{}, ErrNoCodec
-	}
-
-	f := Format{Events: -1}
-
-	if slices.Contains(d.Formats, strconv.Itoa(offerEvents)) {
-		f.Events = offerEvents
-	}
-
-	for _, v := range d.Formats {
-		pt, err := strconv.ParseUint(v, 10, 8)
-		if err != nil {
+	for i, m := range s.Media {
+		d, err := m.Desc()
+		if err != nil || !usable(d) {
 			continue
 		}
 
-		if f.Encoding, f.amr.octetAlign = offered(pt); f.Encoding != "" {
-			f.PayloadType = uint8(pt)
-			break
+		formats := supported(m)
+		if len(formats) == 0 {
+			return Negotiated{}, ErrNoCodec
 		}
+
+		return negotiated(s, i, formats[0], formats, s.MediaDirection(i).Reverse())
 	}
 
-	if f.Encoding == "" {
-		return Negotiated{}, ErrNoCodec
-	}
-
-	if f.Encoding == "AMR" {
-		if params, ok := m.Fmtp(strconv.Itoa(int(f.PayloadType))); ok {
-			if p, ok := amrOf(params); ok {
-				f.amr.modeSet, f.amr.changePeriod = p.modeSet, p.changePeriod
-			}
-		}
-	}
-
-	remote, err := s.RTPEndpoint(0)
-	if err != nil {
-		return Negotiated{}, err
-	}
-
-	return Negotiated{Format: f, Remote: netip.AddrPortFrom(remote.Addr, remote.Port), Send: sends(s.MediaDirection(0).Reverse())}, nil
-}
-
-func offered(pt uint64) (string, bool) {
-	switch pt {
-	case offerAMROctet:
-		return "AMR", true
-	case offerAMR:
-		return "AMR", false
-	case 0:
-		return "PCMU", false
-	case 8:
-		return "PCMA", false
-	}
-
-	return "", false
+	return Negotiated{}, ErrNoCodec
 }
 
 // RFC 3264 section 6.1
+// RFC 3264 section 8.4
 // RFC 4867 section 8.3.1
 // RFC 4733 section 2.5.1.1
 func Answer(offer []byte, l Local) ([]byte, Negotiated, error) {
@@ -173,17 +148,19 @@ func Answer(offer []byte, l Local) ([]byte, Negotiated, error) {
 			return nil, Negotiated{}, err
 		}
 
-		if chosen == nil && d.Type == "audio" && d.IsRTP() && !d.IsTCP() && d.Port != 0 {
-			if f, fmtp, ok := pick(m); ok {
-				remote, err := s.RTPEndpoint(i)
+		if chosen == nil && usable(d) {
+			if formats := supported(m); len(formats) > 0 {
+				dir := s.MediaDirection(i).Reverse()
+
+				n, err := negotiated(s, i, formats[0], formats[:1], dir)
 				if err != nil {
 					return nil, Negotiated{}, err
 				}
 
-				dir := s.MediaDirection(i).Reverse()
-				chosen = &Negotiated{Format: f, Remote: netip.AddrPortFrom(remote.Addr, remote.Port), Send: sends(dir)}
+				chosen = &n
 
-				writeAudio(&b, l, d.Proto, f, fmtp, dir)
+				params, _ := m.Fmtp(strconv.Itoa(int(n.Format.PayloadType)))
+				writeAudio(&b, l, d.Proto, n.Format, params, dir)
 
 				continue
 			}
@@ -199,6 +176,52 @@ func Answer(offer []byte, l Local) ([]byte, Negotiated, error) {
 	return []byte(b.String()), *chosen, nil
 }
 
+// RFC 3264 section 6.1
+// RFC 3264 section 7
+// RFC 3264 section 8.4
+// RFC 4867 section 8.3.1
+func negotiated(s *sdp.Session, i int, send Format, receive []Format, dir sdp.Direction) (Negotiated, error) {
+	remote, err := s.RTPEndpoint(i)
+	if err != nil {
+		return Negotiated{}, err
+	}
+
+	rtcp, err := s.RTCPEndpoint(i)
+	if err != nil {
+		return Negotiated{}, err
+	}
+
+	return Negotiated{
+		Format: send, Receive: receive, Remote: netip.AddrPortFrom(remote.Addr, remote.Port),
+		RTCP: netip.AddrPortFrom(rtcp.Addr, rtcp.Port), Send: sends(dir) && !remote.Addr.IsUnspecified(),
+		Frames: frames(s.Media[i]),
+	}, nil
+}
+
+func usable(d sdp.MediaDesc) bool {
+	return d.Type == "audio" && strings.EqualFold(d.Proto, plainRTP) && d.Port != 0
+}
+
+// RFC 3264 section 6.1
+// RFC 4867 section 8.3.1
+func frames(m *sdp.Media) int {
+	n := 1
+
+	if v, ok := m.Attr("ptime"); ok {
+		if p, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && p > 0 {
+			n = max(1, int(p+framesPerPtime/2)/framesPerPtime)
+		}
+	}
+
+	if v, ok := m.Attr("maxptime"); ok {
+		if p, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && p >= framesPerPtime {
+			n = min(n, p/framesPerPtime)
+		}
+	}
+
+	return min(n, maxFrames)
+}
+
 func header(l Local) string {
 	network := "IP4"
 	if l.Addr.Is6() {
@@ -211,7 +234,7 @@ func header(l Local) string {
 		addr + "\r\ns=-\r\nc=IN " + network + " " + addr + "\r\nt=0 0\r\n"
 }
 
-func writeAudio(b *strings.Builder, l Local, proto string, f Format, fmtp string, dir sdp.Direction) {
+func writeAudio(b *strings.Builder, l Local, proto string, f Format, params string, dir sdp.Direction) {
 	pt := strconv.Itoa(int(f.PayloadType))
 
 	formats := pt
@@ -222,8 +245,8 @@ func writeAudio(b *strings.Builder, l Local, proto string, f Format, fmtp string
 	b.WriteString("m=audio " + strconv.Itoa(int(l.Port)) + " " + proto + " " + formats + "\r\n")
 	b.WriteString("a=rtpmap:" + pt + " " + f.Encoding + "/8000\r\n")
 
-	if fmtp != "" {
-		b.WriteString("a=fmtp:" + pt + " " + fmtp + "\r\n")
+	if f.Encoding == "AMR" {
+		b.WriteString("a=fmtp:" + pt + " " + amrAnswer(sdp.ParseFormatParams(params)) + "\r\n")
 	}
 
 	if f.Events >= 0 {
@@ -238,43 +261,43 @@ func sends(d sdp.Direction) bool {
 	return d == sdp.SendRecv || d == sdp.SendOnly
 }
 
-func pick(m *sdp.Media) (Format, string, bool) {
+// RFC 3264 section 5.1
+// RFC 4867 section 8.1
+func supported(m *sdp.Media) []Format {
 	codecs, _ := m.Codecs()
 
-	f := Format{Events: -1}
+	events := -1
 
 	for _, c := range codecs {
-		if strings.EqualFold(c.Encoding, telephoneEvent) && c.ClockRate == SampleRate && f.Events < 0 {
-			f.Events = int(c.Payload)
+		if strings.EqualFold(c.Encoding, telephoneEvent) && c.ClockRate == SampleRate {
+			events = int(c.Payload)
+			break
 		}
 	}
 
+	var out []Format
+
 	for _, c := range codecs {
-		if !strings.EqualFold(c.Encoding, "AMR") || c.ClockRate != SampleRate || c.Params != "" && c.Params != "1" {
+		if c.ClockRate != SampleRate {
 			continue
 		}
 
-		params, _ := m.Fmtp(strconv.Itoa(int(c.Payload)))
+		switch name := strings.ToUpper(c.Encoding); name {
+		case "PCMU", "PCMA":
+			out = append(out, Format{Encoding: name, PayloadType: c.Payload, Events: events})
+		case "AMR":
+			if c.Params != "" && c.Params != "1" {
+				continue
+			}
 
-		p, ok := amrOf(params)
-		if !ok {
-			continue
-		}
-
-		f.Encoding, f.PayloadType, f.amr = "AMR", c.Payload, p
-
-		return f, amrAnswer(sdp.ParseFormatParams(params)), true
-	}
-
-	for _, c := range codecs {
-		if name := strings.ToUpper(c.Encoding); (name == "PCMU" || name == "PCMA") && c.ClockRate == SampleRate {
-			f.Encoding, f.PayloadType = name, c.Payload
-
-			return f, "", true
+			params, _ := m.Fmtp(strconv.Itoa(int(c.Payload)))
+			if p, ok := amrOf(params); ok {
+				out = append(out, Format{Encoding: "AMR", PayloadType: c.Payload, Events: events, amr: p})
+			}
 		}
 	}
 
-	return Format{}, "", false
+	return out
 }
 
 // RFC 4867 section 8.1
@@ -328,7 +351,7 @@ func flag(ps sdp.FormatParams, name string) bool {
 func amrAnswer(ps sdp.FormatParams) string {
 	var out []string
 
-	for _, name := range []string{"octet-align", "mode-set", "mode-change-period", "crc", "robust-sorting"} {
+	for _, name := range []string{"octet-align", "mode-set", "crc", "robust-sorting", "channels"} {
 		if v, ok := ps.Get(name); ok {
 			out = append(out, name+"="+v)
 		}

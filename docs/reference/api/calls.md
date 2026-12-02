@@ -238,6 +238,7 @@ The errors of this action.
 | Status | Error |
 | ------ | ----- |
 | 400 | `sdp is required`, or `sdp must be a WebRTC audio offer with PCMU`. |
+| 404 | `Call not found`. |
 | 409 | `The call is not in progress`, `Another call taker answered the call`, or `The call has no audio stream the PSAP supports`. |
 
 ## Hang Up a Call
@@ -248,4 +249,4 @@ Ends an answered call. Ella PSAP sends BYE to the caller.
 | ------ | --------------------------- |
 | POST   | `/api/v1/calls/{id}/hangup` |
 
-The response is `204 No Content`. It is `409` with `The call is not answered` while the call rings, and with `The call is not in progress` after it ends.
+The response is `204 No Content`. It is `404` with `Call not found` for an unknown call, `409` with `The call is not answered` while the call rings, and `409` with `The call is not in progress` after it ends.

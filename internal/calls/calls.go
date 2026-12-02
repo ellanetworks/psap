@@ -66,6 +66,8 @@ type call struct {
 	leg     *media.Leg
 	offered bool
 
+	offerSent bool
+
 	mu         sync.Mutex
 	local      media.Local
 	answeredBy string
@@ -182,13 +184,13 @@ func (s *Service) leg(ctx context.Context, req *sip.Request, c *call) *media.Leg
 		}
 	}
 
-	conn, err := s.cfg.Ports.Listen(addr)
+	data, control, err := s.cfg.Ports.Listen(addr)
 	if err != nil {
 		s.cfg.Logger.ErrorContext(ctx, "failed to open an RTP port", slog.Any("error", err))
 		return nil
 	}
 
-	leg := media.NewLeg(conn)
+	leg := media.NewLeg(data, control)
 	leg.Start(context.WithoutCancel(ctx))
 
 	now := uint64(time.Now().Unix())
@@ -215,8 +217,12 @@ func (s *Service) ring(r *ua.Request, ringing ua.Reply, stop <-chan struct{}) {
 	}
 }
 
+// RFC 3264 section 5.1
 func (c *call) sdp() []byte {
 	c.local.Version++
+	c.offerSent = true
+
+	_ = c.leg.Apply(media.Offered())
 
 	return media.Offer(c.local)
 }
@@ -313,7 +319,7 @@ func (s *Service) accept(ctx context.Context, c *call, by string) error {
 		}
 
 		rp.Bodies = []sip.BodyPart{sip.NewBodyPart("application/sdp", answer)}
-	case !negotiated:
+	case !negotiated && !c.offerSent:
 		rp.Bodies = []sip.BodyPart{sip.NewBodyPart("application/sdp", c.sdp())}
 	}
 
@@ -363,7 +369,7 @@ func (s *Service) lookup(id int64) *call {
 }
 
 // RFC 3262 section 5
-// RFC 3264 section 5.1
+// RFC 3264 section 7
 func (s *Service) answered(ctx context.Context, c *call, sdp []byte) {
 	if c.leg == nil {
 		return
@@ -414,7 +420,7 @@ func (s *Service) request(ctx context.Context, c *call, known []emergency.Locati
 	if err != nil {
 		s.cfg.Logger.WarnContext(ctx, "refused an SDP offer", slog.Int64("call", c.id), slog.Any("error", err))
 
-		_ = r.Reject(488)
+		_ = r.Respond(c.incompatible())
 
 		return known
 	}
@@ -422,6 +428,15 @@ func (s *Service) request(ctx context.Context, c *call, known []emergency.Locati
 	_ = r.Respond(ua.Reply{Code: 200, Bodies: []sip.BodyPart{sip.NewBodyPart("application/sdp", answer)}})
 
 	return known
+}
+
+// RFC 3261 section 20.43
+// RFC 3311 section 5.2
+func (c *call) incompatible() ua.Reply {
+	rp := ua.Reply{Code: 488}
+	rp.Header.Set("Warning", `305 `+c.contact.URI.HostPort()+` "Incompatible media format"`)
+
+	return rp
 }
 
 // RFC 3261 section 9.2

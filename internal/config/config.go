@@ -230,7 +230,7 @@ func (m *Media) defaults() {
 
 func (m Media) validate() error {
 	switch {
-	case m.RTP.MinPort < 1024 || m.RTP.MaxPort > 65535 || m.RTP.MinPort > m.RTP.MaxPort:
+	case m.RTP.MinPort < 1024 || m.RTP.MaxPort > 65535 || m.RTP.MinPort >= m.RTP.MaxPort:
 		return errors.New("media.rtp.min_port and media.rtp.max_port must form a range between 1024 and 65535")
 	case m.RTP.MinPort%2 != 0:
 		return errors.New("media.rtp.min_port must be even")

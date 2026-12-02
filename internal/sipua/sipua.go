@@ -132,16 +132,20 @@ func (a *Agent) filter(m sip.Message) error {
 	return &sip.StatusError{StatusCode: 403, Err: errNotAllowed}
 }
 
-// RFC 3261 section 12.2.1.1
+// RFC 3261 section 8.1.2
 // RFC 3263 section 4
 func (a *Agent) prepare(ctx context.Context, req *sip.Request) error {
 	target := req.URI
 
 	switch route, err := req.Header.TopRoute(); {
-	case err == nil:
+	case err == nil && route.URI.IsLooseRouter():
 		target = route.URI
-	case !errors.Is(err, sip.ErrMissingHeader):
+	case err != nil && !errors.Is(err, sip.ErrMissingHeader):
 		return err
+	}
+
+	if strings.EqualFold(req.URI.Scheme, "sips") {
+		target.Scheme = "sips"
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
