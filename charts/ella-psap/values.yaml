@@ -35,6 +35,9 @@ sip:
       - name: sip-tls
         port: 5061
         protocol: TCP
+      - name: webrtc
+        port: 5041
+        protocol: UDP
 
 hostNetwork: false
 

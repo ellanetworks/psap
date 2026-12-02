@@ -49,3 +49,76 @@ func TestContact(t *testing.T) {
 		}
 	}
 }
+
+// RFC 3261 section 8.1.2
+// RFC 3263 section 4
+func TestPrepare(t *testing.T) {
+	t.Parallel()
+
+	a := &Agent{cfg: Config{Addresses: []netip.Addr{netip.MustParseAddr("10.0.0.5")}, Port: 5060, TLSPort: 5061}}
+
+	for name, tc := range map[string]struct {
+		uri, extra string
+		want       sip.Flow
+	}{
+		"remote target": {"sip:ue@10.0.0.1:5070", "", sip.Flow{
+			Transport: sip.UDP, Local: netip.MustParseAddrPort("10.0.0.5:5060"), Remote: netip.MustParseAddrPort("10.0.0.1:5070"),
+		}},
+		"route set": {"sip:ue@10.0.0.1:5070", "Route: <sip:10.0.0.2;lr;transport=tcp>\r\n", sip.Flow{
+			Transport: sip.TCP, Local: netip.MustParseAddrPort("10.0.0.5:5060"), Remote: netip.MustParseAddrPort("10.0.0.2:5060"),
+		}},
+		"strict router": {"sip:10.0.0.3:5080", "Route: <sip:ue@10.0.0.1:5070>\r\n", sip.Flow{
+			Transport: sip.UDP, Local: netip.MustParseAddrPort("10.0.0.5:5060"), Remote: netip.MustParseAddrPort("10.0.0.3:5080"),
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			req := parse(t, tc.uri, tc.extra, sip.UDP, "10.0.0.5:5060")
+			if err := a.prepare(t.Context(), req); err != nil {
+				t.Fatal(err)
+			}
+
+			if req.Flow != tc.want {
+				t.Fatalf("flow = %+v, want %+v", req.Flow, tc.want)
+			}
+
+			if via := req.Header.Values("Via"); len(via) != 2 {
+				t.Fatalf("Via = %q", via)
+			}
+		})
+	}
+
+	for name, uri := range map[string]string{
+		"other family": "sip:ue@[2001:db8::1]:5070",
+		"tls off":      "sips:ue@10.0.0.1:5071",
+	} {
+		if err := a.prepare(t.Context(), parse(t, uri, "", sip.UDP, "10.0.0.5:5060")); err == nil {
+			t.Errorf("%s: prepare accepted %s", name, uri)
+		}
+	}
+}
+
+// RFC 3261 section 8.1.2
+func TestPrepareKeepsSIPS(t *testing.T) {
+	t.Parallel()
+
+	a := &Agent{cfg: Config{Addresses: []netip.Addr{netip.MustParseAddr("10.0.0.5")}, Port: 5060, TLSPort: 5061}}
+
+	req := parse(t, "sips:ue@10.0.0.1:5071", "Route: <sip:10.0.0.2;lr>\r\n", sip.UDP, "10.0.0.5:5060")
+	if err := a.prepare(t.Context(), req); err == nil {
+		t.Fatalf("prepare sent a sips request over %s without TLS", req.Flow.Transport)
+	}
+
+	a.cfg.TLS = &tls.Config{MinVersion: tls.VersionTLS12}
+
+	req = parse(t, "sips:ue@10.0.0.1:5071", "Route: <sip:10.0.0.2;lr>\r\n", sip.UDP, "10.0.0.5:5060")
+	if err := a.prepare(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+
+	want := sip.Flow{Transport: sip.TLS, Local: netip.MustParseAddrPort("10.0.0.5:5061"), Remote: netip.MustParseAddrPort("10.0.0.2:5061")}
+	if req.Flow != want {
+		t.Fatalf("flow = %+v, want %+v", req.Flow, want)
+	}
+}

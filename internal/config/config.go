@@ -17,6 +17,9 @@ const (
 	defaultAPIPort    = 5040
 	defaultSIPPort    = 5060
 	defaultSIPTLSPort = 5061
+	defaultRTPMinPort = 20000
+	defaultRTPMaxPort = 20999
+	defaultWebRTCPort = 5041
 )
 
 type Config struct {
@@ -24,6 +27,7 @@ type Config struct {
 	DB        DB        `yaml:"db"`
 	API       API       `yaml:"api"`
 	SIP       *SIP      `yaml:"sip"`
+	Media     Media     `yaml:"media"`
 	Telemetry Telemetry `yaml:"telemetry"`
 }
 
@@ -32,6 +36,21 @@ type SIP struct {
 	Addresses []netip.Addr `yaml:"addresses"`
 	Port      int          `yaml:"port"`
 	TLS       *SIPTLS      `yaml:"tls"`
+}
+
+type Media struct {
+	RTP    RTP    `yaml:"rtp"`
+	WebRTC WebRTC `yaml:"webrtc"`
+}
+
+type RTP struct {
+	MinPort int `yaml:"min_port"`
+	MaxPort int `yaml:"max_port"`
+}
+
+type WebRTC struct {
+	Port      int          `yaml:"port"`
+	Addresses []netip.Addr `yaml:"addresses"`
 }
 
 type SIPTLS struct {
@@ -165,6 +184,8 @@ func Load(path string) (Config, error) {
 		}
 	}
 
+	cfg.Media.defaults()
+
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
 	}
@@ -186,7 +207,46 @@ func (c Config) validate() error {
 		return err
 	}
 
+	if err := c.Media.validate(); err != nil {
+		return err
+	}
+
 	return c.API.TLS.validate("api")
+}
+
+func (m *Media) defaults() {
+	if m.RTP.MinPort == 0 && m.RTP.MaxPort == 0 {
+		m.RTP.MinPort, m.RTP.MaxPort = defaultRTPMinPort, defaultRTPMaxPort
+	}
+
+	if m.WebRTC.Port == 0 {
+		m.WebRTC.Port = defaultWebRTCPort
+	}
+
+	for i, a := range m.WebRTC.Addresses {
+		m.WebRTC.Addresses[i] = a.Unmap()
+	}
+}
+
+func (m Media) validate() error {
+	switch {
+	case m.RTP.MinPort < 1024 || m.RTP.MaxPort > 65535 || m.RTP.MinPort >= m.RTP.MaxPort:
+		return errors.New("media.rtp.min_port and media.rtp.max_port must form a range between 1024 and 65535")
+	case m.RTP.MinPort%2 != 0:
+		return errors.New("media.rtp.min_port must be even")
+	case m.WebRTC.Port < 1 || m.WebRTC.Port > 65535:
+		return errors.New("media.webrtc.port must be between 1 and 65535")
+	case m.WebRTC.Port >= m.RTP.MinPort && m.WebRTC.Port <= m.RTP.MaxPort:
+		return errors.New("media.webrtc.port must be outside the media.rtp range")
+	}
+
+	for i, a := range m.WebRTC.Addresses {
+		if !a.IsValid() || a.IsUnspecified() {
+			return fmt.Errorf("media.webrtc.addresses[%d] must be a unicast address", i)
+		}
+	}
+
+	return nil
 }
 
 func (s *SIP) validate() error {

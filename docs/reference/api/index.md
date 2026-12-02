@@ -64,8 +64,12 @@ HTTP status codes the API answers with.
 - 201 - Created.
 - 204 - No content.
 - 400 - Bad request.
+- 401 - Unauthorized.
+- 403 - Forbidden.
 - 404 - Not found.
 - 405 - Method not allowed.
 - 409 - Conflict.
+- 429 - Too many requests.
 - 500 - Internal server error.
+- 502 - Bad gateway.
 - 503 - Not ready. See [Check readiness](status.md#check-readiness).

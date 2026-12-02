@@ -4,11 +4,11 @@ description: RESTful API reference for the emergency calls Ella PSAP receives.
 
 # Calls
 
-The emergency calls Ella PSAP receives over [SIP](../sip.md).
+The emergency calls Ella PSAP receives over [SIP](../sip.md), and the call taker's answer.
 
 ## List Calls
 
-Returns calls, oldest first by default.
+Returns the emergency calls, with their callback number, locations and state.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -34,9 +34,11 @@ Returns calls, oldest first by default.
 | `items[].callback` | string | The callback number, or SIP URI, from `P-Asserted-Identity`. Empty when there is none. |
 | `items[].state` | string | See [States](#states). |
 | `items[].locations` | array | See [Locations](#locations). Empty when the call carries none. |
+| `items[].answered_by` | string | Email of the call taker who answered. `null` until a call taker answers. |
+| `items[].answered_at` | string | Time a call taker answered. `null` until a call taker answers. |
 | `items[].created_at` | string | Time the call arrived. |
 | `items[].updated_at` | string | Time of the last change. |
-| `items[].ended_at` | string | Time the call ended. `null` while it rings. |
+| `items[].ended_at` | string | Time the call ended. `null` while it rings or is answered. |
 
 ### States
 
@@ -45,8 +47,9 @@ The state of a call.
 | State | Meaning |
 | ----- | ------- |
 | `ringing` | The call waits for a call taker. |
+| `answered` | A call taker answered, and the call is in progress. |
 | `abandoned` | A CANCEL or a BYE ended the call while it rang. |
-| `ended` | The call ended for another reason, such as a restart of Ella PSAP. |
+| `ended` | The call ended after an answer, or for another reason, such as a restart of Ella PSAP. |
 
 ### Locations
 
@@ -103,6 +106,8 @@ A geodetic shape, in WGS 84. Lengths are in metres. `orientation` and `start_ang
                         "confidence": 90
                     }
                 ],
+                "answered_by": null,
+                "answered_at": null,
                 "created_at": "2026-12-01T22:19:45.120Z",
                 "updated_at": "2026-12-01T22:19:45.120Z",
                 "ended_at": null
@@ -114,7 +119,7 @@ A geodetic shape, in WGS 84. Lengths are in metres. `orientation` and `start_ang
 
 ## Count Calls
 
-Returns how many calls arrived since a time, and how many ring now.
+Returns how many calls arrived since a given time, and how many are ringing.
 
 | Method | Path                   |
 | ------ | ---------------------- |
@@ -160,7 +165,7 @@ Returns how long Ella PSAP keeps ended calls.
 
 | Field          | Type    | Description |
 | -------------- | ------- | ----------- |
-| `max_age_days` | integer | Calls that ended more than this many days ago are deleted. A ringing call is kept. |
+| `max_age_days` | integer | Calls that ended more than this many days ago are deleted. A ringing or answered call is kept. |
 
 ### Sample Response
 
@@ -186,12 +191,46 @@ Sets how long Ella PSAP keeps ended calls.
 | -------------- | ------- | -------- | ----------- |
 | `max_age_days` | integer | Yes      | From 1 to 3650. |
 
-The response is the retention.
-
 ## Get a Call
 
-Returns one call, with the fields of [List Calls](#list-calls).
+Returns one emergency call, with its callback number, locations and state.
 
 | Method | Path                 |
 | ------ | -------------------- |
 | GET    | `/api/v1/calls/{id}` |
+
+## List a Call's AML Reports
+
+Returns the AML locations that the caller's phone sent during the call.
+
+| Method | Path                     |
+| ------ | ------------------------ |
+| GET    | `/api/v1/calls/{id}/aml` |
+
+## Answer a Call
+
+Answers a ringing call and connects the caller's audio to the call taker's browser.
+
+| Method | Path                        |
+| ------ | --------------------------- |
+| POST   | `/api/v1/calls/{id}/answer` |
+
+### Request Body
+
+| Field | Type   | Required | Description |
+| ----- | ------ | -------- | ----------- |
+| `sdp` | string | Yes      | A WebRTC SDP offer with an audio stream in PCMU, with all its ICE candidates. |
+
+### Response Fields
+
+| Field | Type   | Description |
+| ----- | ------ | ----------- |
+| `sdp` | string | The WebRTC SDP answer of Ella PSAP, with all its ICE candidates. |
+
+## Hang Up a Call
+
+Ends an answered call for both the caller and the call taker.
+
+| Method | Path                        |
+| ------ | --------------------------- |
+| POST   | `/api/v1/calls/{id}/hangup` |

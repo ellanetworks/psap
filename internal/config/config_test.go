@@ -255,3 +255,39 @@ func writeCert(t *testing.T) (string, string) {
 
 	return cert, key
 }
+
+func TestLoadMedia(t *testing.T) {
+	cfg, err := Load(writeConfig(t, "db:\n  path: psap.db\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if cfg.Media.RTP != (RTP{MinPort: 20000, MaxPort: 20999}) || cfg.Media.WebRTC.Port != 5041 {
+		t.Fatalf("media defaults = %+v", cfg.Media)
+	}
+
+	cfg, err = Load(writeConfig(t, "db:\n  path: psap.db\nmedia:\n  rtp:\n    min_port: 30000\n    max_port: 30099\n"+
+		"  webrtc:\n    port: 3478\n    addresses: [\"::ffff:203.0.113.7\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if cfg.Media.RTP != (RTP{MinPort: 30000, MaxPort: 30099}) || cfg.Media.WebRTC.Port != 3478 ||
+		!slices.Equal(cfg.Media.WebRTC.Addresses, []netip.Addr{netip.MustParseAddr("203.0.113.7")}) {
+		t.Fatalf("media = %+v", cfg.Media)
+	}
+
+	for content, want := range map[string]string{
+		"media:\n  rtp:\n    min_port: 30001\n    max_port: 30099\n": "media.rtp.min_port must be even",
+		"media:\n  rtp:\n    min_port: 30000\n    max_port: 20000\n": "must form a range",
+		"media:\n  rtp:\n    min_port: 80\n    max_port: 100\n":      "must form a range",
+		"media:\n  rtp:\n    min_port: 30000\n    max_port: 30000\n": "must form a range",
+		"media:\n  webrtc:\n    port: 20010\n":                       "outside the media.rtp range",
+		"media:\n  webrtc:\n    port: 70000\n":                       "media.webrtc.port",
+		"media:\n  webrtc:\n    addresses: [0.0.0.0]\n":              "media.webrtc.addresses[0]",
+	} {
+		if _, err := Load(writeConfig(t, "db:\n  path: psap.db\n"+content)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: error = %v, want %q", content, err, want)
+		}
+	}
+}

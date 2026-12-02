@@ -16,6 +16,7 @@ import (
 
 	"github.com/ellanetworks/psap/internal/calls"
 	"github.com/ellanetworks/psap/internal/db"
+	"github.com/ellanetworks/psap/internal/media"
 	"github.com/ellanetworks/psap/internal/sipua"
 )
 
@@ -59,6 +60,25 @@ func (s *store) UpdateCallLocations(ctx context.Context, id int64, locations str
 
 	c := s.calls[id]
 	c.Locations = locations
+	s.calls[id] = c
+
+	return nil
+}
+
+func (s *store) AnswerCall(ctx context.Context, id int64, by string) error {
+	if err := outlives(ctx); err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	c := s.calls[id]
+	if c.State != db.CallRinging {
+		return db.ErrNotFound
+	}
+
+	c.State, c.AnsweredBy = db.CallAnswered, by
 	s.calls[id] = c
 
 	return nil
@@ -125,8 +145,19 @@ type phone struct {
 func start(t *testing.T) (*phone, *store) {
 	t.Helper()
 
+	p, st, _ := startWith(t, nil)
+
+	return p, st
+}
+
+func startWith(t *testing.T, browsers *media.Browsers) (*phone, *store, *calls.Service) {
+	t.Helper()
+
 	st := &store{calls: map[int64]db.Call{}}
-	svc := calls.New(calls.Config{Store: st, Notifier: notifier{}, RingInterval: 200 * time.Millisecond, Logger: slog.New(slog.DiscardHandler)})
+	svc := calls.New(calls.Config{
+		Store: st, Notifier: notifier{}, RingInterval: 200 * time.Millisecond, Browsers: browsers,
+		Ports: media.Ports{Min: 40000, Max: 49998}, Logger: slog.New(slog.DiscardHandler),
+	})
 	port := freePort(t)
 
 	agent, err := sipua.New(sipua.Config{
@@ -156,7 +187,7 @@ func start(t *testing.T) (*phone, *store) {
 
 	t.Cleanup(func() { _ = conn.Close() })
 
-	return &phone{t: t, conn: conn, psap: "127.0.0.1:" + strconv.Itoa(port), callID: t.Name() + "@ims.example.com"}, st
+	return &phone{t: t, conn: conn, psap: "127.0.0.1:" + strconv.Itoa(port), callID: t.Name() + "@ims.example.com"}, st, svc
 }
 
 func (p *phone) send(msg string) {

@@ -4,6 +4,7 @@ import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AuthContext, authFor, type Auth } from "@/contexts/AuthContext";
 import { SnackbarProvider } from "@/contexts/SnackbarContext";
+import { VoiceProvider } from "@/contexts/VoiceContext";
 import { RoleID } from "@/queries/users";
 
 export const adminAuth = authFor("admin@example.com", RoleID.Admin);
@@ -29,7 +30,9 @@ export const renderWithClient = (
     ...render(
       <QueryClientProvider client={client}>
         <SnackbarProvider>
-          <AuthContext.Provider value={auth}>{routed}</AuthContext.Provider>
+          <AuthContext.Provider value={auth}>
+            <VoiceProvider>{routed}</VoiceProvider>
+          </AuthContext.Provider>
         </SnackbarProvider>
       </QueryClientProvider>,
     ),

@@ -8,7 +8,7 @@ The AML reports that phones send through the SMSCs' AML accounts.
 
 ## List AML Reports
 
-Returns AML reports. A concatenated message makes a report once every part has arrived.
+Returns the AML reports that phones sent through the SMSCs.
 
 | Method | Path          |
 | ------ | ------------- |
@@ -91,7 +91,7 @@ The fields of one finding.
 
 ## Get an AML Report
 
-Returns one report, as in [List AML Reports](#list-aml-reports).
+Returns one AML report, with the location it carries and any findings.
 
 | Method | Path               |
 | ------ | ------------------ |

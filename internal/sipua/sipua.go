@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"strings"
@@ -33,12 +34,16 @@ type Invite struct {
 }
 
 type Agent struct {
-	cfg    Config
-	agent  *ua.Agent
-	trunks atomic.Pointer[[]db.SIPTrunk]
+	cfg      Config
+	agent    *ua.Agent
+	trunks   atomic.Pointer[[]db.SIPTrunk]
+	resolver sip.Resolver
 }
 
-const AnswerTimeout = 24 * time.Hour
+const (
+	AnswerTimeout  = 24 * time.Hour
+	resolveTimeout = 5 * time.Second
+)
 
 var errNotAllowed = errors.New("sipua: no enabled SIP trunk has this source")
 
@@ -127,8 +132,53 @@ func (a *Agent) filter(m sip.Message) error {
 	return &sip.StatusError{StatusCode: 403, Err: errNotAllowed}
 }
 
-func (a *Agent) prepare(_ context.Context, _ *sip.Request) error {
-	return errors.New("sipua: Ella PSAP sends no SIP request yet")
+// RFC 3261 section 8.1.2
+// RFC 3263 section 4
+func (a *Agent) prepare(ctx context.Context, req *sip.Request) error {
+	target := req.URI
+
+	switch route, err := req.Header.TopRoute(); {
+	case err == nil && route.URI.IsLooseRouter():
+		target = route.URI
+	case err != nil && !errors.Is(err, sip.ErrMissingHeader):
+		return err
+	}
+
+	if strings.EqualFold(req.URI.Scheme, "sips") {
+		target.Scheme = "sips"
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
+	defer cancel()
+
+	servers, err := a.resolver.Resolve(ctx, target)
+	if err != nil {
+		return err
+	}
+
+	for _, srv := range servers {
+		port := a.cfg.Port
+
+		if srv.Transport == sip.TLS {
+			if a.cfg.TLS == nil {
+				continue
+			}
+
+			port = a.cfg.TLSPort
+		}
+
+		for _, addr := range a.cfg.Addresses {
+			if addr.Is4() == srv.Addr.Addr().Unmap().Is4() {
+				local := netip.AddrPortFrom(addr, uint16(port))
+				req.Flow = sip.Flow{Transport: srv.Transport, Local: local, Remote: srv.Addr}
+				req.Header.Prepend("Via", sip.NewVia(srv.Transport, local).String())
+
+				return nil
+			}
+		}
+	}
+
+	return fmt.Errorf("sipua: no SIP address of the family of the servers of %s", target.Host)
 }
 
 func (a *Agent) onInvite(ctx context.Context, r *ua.Request) ua.Handler {

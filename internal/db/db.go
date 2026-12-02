@@ -217,6 +217,28 @@ var migrations = []string{
 		max_age_days INTEGER NOT NULL CHECK (max_age_days BETWEEN 1 AND 3650)
 	);
 	INSERT INTO call_retention VALUES (1, 31);`,
+	`CREATE TABLE calls_answered (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		call_id TEXT NOT NULL,
+		trunk TEXT NOT NULL,
+		service TEXT NOT NULL,
+		callback TEXT NOT NULL,
+		state TEXT NOT NULL CHECK (state IN ('ringing', 'answered', 'abandoned', 'ended')),
+		locations TEXT NOT NULL CHECK (json_valid(locations) AND json_type(locations) = 'array'),
+		answered_by TEXT,
+		answered_at INTEGER,
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL,
+		ended_at INTEGER,
+		CHECK ((state IN ('ringing', 'answered')) = (ended_at IS NULL)),
+		CHECK ((answered_by IS NULL) = (answered_at IS NULL)),
+		CHECK (state != 'answered' OR answered_at IS NOT NULL)
+	);
+	INSERT INTO calls_answered (id, call_id, trunk, service, callback, state, locations, created_at, updated_at, ended_at)
+		SELECT id, call_id, trunk, service, callback, state, locations, created_at, updated_at, ended_at FROM calls;
+	DROP TABLE calls;
+	ALTER TABLE calls_answered RENAME TO calls;
+	CREATE INDEX calls_created_at ON calls (created_at);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

@@ -8,7 +8,7 @@ The creation of the first user.
 
 ## Initialize Ella PSAP
 
-This path creates the first user, an Admin, and logs it in: it returns an access token and sets the session cookie, as [log in](auth.md#log-in) does.
+Creates the first Admin user of a new Ella PSAP and logs them in.
 
 | Method | Path           |
 | ------ | -------------- |

@@ -7,6 +7,8 @@ import { callTakerAuth, json, renderWithClient, stubApi } from "@/test/render";
 
 vi.mock("@/components/CallMap", () => ({
   default: () => <div aria-label="Map of the location" />,
+  NETWORK_COLOR: "red",
+  HANDSET_COLOR: "blue",
 }));
 
 const call = {
@@ -189,5 +191,89 @@ describe("Calls", () => {
     expect(
       screen.getByRole("heading", { name: "Calls / Unknown caller" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the handset location from AML next to the call's", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubApi({
+        "/api/v1/calls/7": () => json(200, { result: call }),
+        "/api/v1/calls/7/aml": () =>
+          json(200, {
+            result: {
+              items: [
+                {
+                  id: 3,
+                  latitude: 45.4201,
+                  longitude: -75.70012,
+                  radius: 8,
+                  confidence: 68,
+                  method: "G",
+                  time_of_positioning: "2026-12-01T10:00:05Z",
+                },
+              ],
+            },
+          }),
+      }),
+    );
+
+    renderWithClient(
+      <Routes>
+        <Route path="/calls/:id" element={<CallDetail />} />
+      </Routes>,
+      "/calls/7",
+      callTakerAuth,
+    );
+
+    const table = await screen.findByRole("table", {
+      name: "Handset location (AML)",
+    });
+    expect(table).toHaveTextContent("45.42010, -75.70012");
+    expect(table).toHaveTextContent("8 m, 68% confidence");
+    expect(table).toHaveTextContent("GNSS");
+    expect(screen.getByText("Handset (AML)")).toBeInTheDocument();
+    expect(screen.getByText("Sent with the call")).toBeInTheDocument();
+  });
+
+  it("shows AML for a call that carries no location", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubApi({
+        "/api/v1/calls/7": () =>
+          json(200, { result: { ...call, locations: [] } }),
+        "/api/v1/calls/7/aml": () =>
+          json(200, {
+            result: {
+              items: [
+                {
+                  id: 3,
+                  latitude: 45.4201,
+                  longitude: -75.70012,
+                  radius: 8,
+                  confidence: 68,
+                  method: "W",
+                  time_of_positioning: null,
+                },
+              ],
+            },
+          }),
+      }),
+    );
+
+    renderWithClient(
+      <Routes>
+        <Route path="/calls/:id" element={<CallDetail />} />
+      </Routes>,
+      "/calls/7",
+      callTakerAuth,
+    );
+
+    expect(
+      await screen.findByRole("table", { name: "Handset location (AML)" }),
+    ).toHaveTextContent("Wi-Fi");
+    expect(screen.getByLabelText("Map of the location")).toBeInTheDocument();
+    expect(
+      screen.queryByText("The call carries no location."),
+    ).not.toBeInTheDocument();
   });
 });

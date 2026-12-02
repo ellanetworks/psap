@@ -774,6 +774,106 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/calls/{id}/aml:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      tags: [Calls]
+      operationId: listCallAML
+      summary: List a call's AML reports
+      responses:
+        "200":
+          description: The AML reports, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListAMLReportsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/calls/{id}/answer:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [Calls]
+      operationId: answerCall
+      summary: Answer a call
+      description: >-
+        Answers a ringing call and connects its audio to the WebRTC peer that sent the offer. The call taker who
+        answered can send a new offer to reconnect, for example after reloading the page.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionDescription"
+      responses:
+        "200":
+          description: The WebRTC answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/SessionDescription"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/calls/{id}/hangup:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [Calls]
+      operationId: hangUpCall
+      summary: Hang up a call
+      responses:
+        "204":
+          description: The PSAP sent BYE to the caller
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/texts:
     get:
       tags: [Texts]
@@ -1610,7 +1710,7 @@ components:
   schemas:
     Call:
       type: object
-      required: [id, trunk, service, callback, state, locations, created_at, updated_at, ended_at]
+      required: [id, trunk, service, callback, state, locations, answered_by, answered_at, created_at, updated_at, ended_at]
       properties:
         id:
           type: integer
@@ -1625,11 +1725,17 @@ components:
           description: The callback number or SIP URI from P-Asserted-Identity. Empty when none.
         state:
           type: string
-          enum: [ringing, abandoned, ended]
+          enum: [ringing, answered, abandoned, ended]
         locations:
           type: array
           items:
             $ref: "#/components/schemas/CallLocation"
+        answered_by:
+          type: [string, "null"]
+          description: The email of the call taker who answered.
+        answered_at:
+          type: [string, "null"]
+          format: date-time
         created_at:
           type: string
           format: date-time
@@ -1639,6 +1745,13 @@ components:
         ended_at:
           type: [string, "null"]
           format: date-time
+    SessionDescription:
+      type: object
+      required: [sdp]
+      properties:
+        sdp:
+          type: string
+          description: An SDP offer or answer of RFC 8866.
     CallLocation:
       type: object
       properties:

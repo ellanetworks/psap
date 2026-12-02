@@ -8,7 +8,7 @@ The networks Ella PSAP accepts emergency calls from, over [SIP](../sip.md).
 
 ## List SIP Trunks
 
-Returns every SIP trunk.
+Returns the SIP trunks that Ella PSAP accepts emergency calls from.
 
 | Method | Path                |
 | ------ | ------------------- |
@@ -43,7 +43,7 @@ Returns every SIP trunk.
 
 ## Add a SIP Trunk
 
-Adds a SIP trunk, and accepts requests from it at once when it is enabled.
+Adds a SIP trunk that Ella PSAP accepts emergency calls from.
 
 | Method | Path                |
 | ------ | ------------------- |
@@ -57,8 +57,6 @@ Adds a SIP trunk, and accepts requests from it at once when it is enabled.
 | `enabled` | boolean | No | Default: `true`. |
 | `inbound_cidrs` | array | Yes | 1 to 16 distinct networks in CIDR notation. |
 
-The response is the trunk, with status `201 Created`. A name in use, or a 17th trunk, answers `409 Conflict`.
-
 ### Sample Request
 
 ```json
@@ -70,7 +68,7 @@ The response is the trunk, with status `201 Created`. A name in use, or a 17th t
 
 ## Get a SIP Trunk
 
-Returns one SIP trunk, with the fields of [List SIP Trunks](#list-sip-trunks).
+Returns one SIP trunk and the addresses it accepts calls from.
 
 | Method | Path                       |
 | ------ | -------------------------- |
@@ -78,15 +76,17 @@ Returns one SIP trunk, with the fields of [List SIP Trunks](#list-sip-trunks).
 
 ## Update a SIP Trunk
 
-Replaces a SIP trunk's settings, with the body of [Add a SIP Trunk](#add-a-sip-trunk) except `name`.
+Changes the settings of a SIP trunk.
 
 | Method | Path                       |
 | ------ | -------------------------- |
 | PUT    | `/api/v1/sip-trunks/{name}` |
 
+The request body is as in [Add a SIP Trunk](#add-a-sip-trunk).
+
 ## Delete a SIP Trunk
 
-Deletes a SIP trunk. Calls in progress from it continue.
+Deletes a SIP trunk, so Ella PSAP stops accepting new calls from it.
 
 | Method | Path                       |
 | ------ | -------------------------- |

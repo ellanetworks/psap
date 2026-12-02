@@ -23,7 +23,7 @@ const NOW_REFRESH_MS = 15000;
 const MISSING = "—";
 const LABELS = ["Position", "Accuracy", "Method", "Located at"];
 
-function useNow(): number {
+export function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), NOW_REFRESH_MS);
@@ -47,7 +47,7 @@ function ago(iso: string, now: number): string {
   return `${Math.round(hours / 24)} days ago`;
 }
 
-function rows(r: AMLReport, now: number): [string, string][] {
+export function amlRows(r: AMLReport, now: number): [string, string][] {
   const has = located(r);
   return [
     [
@@ -141,7 +141,7 @@ export default function LocationPanel({ msisdn }: { msisdn: string }) {
         </Placeholder>
       )}
       <Details
-        items={report ? rows(report, now) : LABELS.map((l) => [l, MISSING])}
+        items={report ? amlRows(report, now) : LABELS.map((l) => [l, MISSING])}
       />
     </Paper>
   );

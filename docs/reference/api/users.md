@@ -4,9 +4,11 @@ description: RESTful API reference for managing users and API tokens in Ella PSA
 
 # Users
 
-The users of Ella PSAP and their API tokens. Paths under `/api/v1/users/me` act on the user of the token. The others require Admin, and an access token: an API token gets `403`.
+The users of Ella PSAP and their API tokens. Paths under `/api/v1/users/me` act on the user of the token. The others require Admin, and an access token rather than an API token.
 
 ## Get My User
+
+Returns the logged-in user and their role.
 
 | Method | Path               |
 | ------ | ------------------ |
@@ -38,7 +40,7 @@ The other paths that return users return the same fields.
 
 ## Update My Password
 
-This path ends the user's sessions, except the one of the session cookie the request carries. Without that cookie, it ends all of them. It requires an access token.
+Changes the password of the logged-in user, and ends their other sessions.
 
 | Method | Path                        |
 | ------ | --------------------------- |
@@ -72,7 +74,7 @@ This path ends the user's sessions, except the one of the session cookie the req
 
 ## List Users
 
-This path returns the users, oldest first.
+Returns the users of Ella PSAP and their roles.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -113,7 +115,7 @@ This path returns the users, oldest first.
 
 ## Create a User
 
-At most 50 users.
+Creates a user with an email, a password and a role.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -149,7 +151,7 @@ At most 50 users.
 
 ## Get a User
 
-The email matches in any case.
+Returns one user and their role.
 
 | Method | Path                    |
 | ------ | ----------------------- |
@@ -170,7 +172,7 @@ The email matches in any case.
 
 ## Update a User
 
-This path sets the role of a user. A role change ends the user's sessions. An Admin cannot change its own role, and the last Admin with a password stays an Admin. A role from [group roles](oidc.md#group-roles) cannot be changed.
+Changes the role of a user.
 
 | Method | Path                    |
 | ------ | ----------------------- |
@@ -202,7 +204,7 @@ This path sets the role of a user. A role change ends the user's sessions. An Ad
 
 ## Update a User's Password
 
-This path ends the user's sessions. An Admin cannot update its own password here.
+Sets a new password for a user, and ends their sessions.
 
 | Method | Path                             |
 | ------ | -------------------------------- |
@@ -226,7 +228,7 @@ This path ends the user's sessions. An Admin cannot update its own password here
 
 ## Remove a User's Password
 
-This path removes the password of a user, who can then log in only through the [identity provider](oidc.md). It ends the user's sessions. An Admin cannot remove its own password, and the last Admin with a password keeps it.
+Removes a user's password, so they can log in only through the identity provider.
 
 | Method | Path                             |
 | ------ | -------------------------------- |
@@ -244,7 +246,7 @@ This path removes the password of a user, who can then log in only through the [
 
 ## Unlink a User
 
-This path unlinks a user from their account at the identity provider, and ends the sessions started through it. An Admin cannot unlink itself.
+Unlinks a user from their account at the identity provider.
 
 | Method | Path                         |
 | ------ | ---------------------------- |
@@ -262,7 +264,7 @@ This path unlinks a user from their account at the identity provider, and ends t
 
 ## Delete a User
 
-This path deletes the user with its sessions and API tokens. An Admin cannot delete itself, and the last Admin with a password cannot be deleted.
+Deletes a user with their sessions and API tokens.
 
 | Method | Path                    |
 | ------ | ----------------------- |
@@ -280,7 +282,7 @@ This path deletes the user with its sessions and API tokens. An Admin cannot del
 
 ## Create an API Token
 
-This path returns the token, the only time it is shown. At most 12 per user. Requires an access token.
+Creates an API token for the user, and returns it the only time it is shown.
 
 | Method | Path                               |
 | ------ | ---------------------------------- |
@@ -321,7 +323,7 @@ This path returns the token, the only time it is shown. At most 12 per user. Req
 
 ## List API Tokens
 
-This path returns the user's API tokens, oldest first.
+Returns the user's API tokens, without their secret.
 
 | Method | Path                               |
 | ------ | ---------------------------------- |
@@ -367,6 +369,8 @@ This path returns the user's API tokens, oldest first.
 ```
 
 ## Delete an API Token
+
+Deletes one of the user's API tokens, which stops working at once.
 
 | Method | Path                                    |
 | ------ | --------------------------------------- |
