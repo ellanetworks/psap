@@ -8,9 +8,7 @@ Logging in and out, and renewing the access token.
 
 ## Log In
 
-This path returns an access token, and sets the session cookie, `psap_session`, or `__Host-psap_session` over TLS. The session lasts 30 days, and a user has at most 10: a new one ends the oldest.
-
-It answers `429 Too Many Requests` after 20 attempts in a minute from one client address (IPv4 address or IPv6 /64), or after 100 wrong passwords in an hour for one account.
+Logs a user in with their email and password, and starts a session.
 
 | Method | Path                 |
 | ------ | -------------------- |
@@ -52,7 +50,7 @@ It answers `429 Too Many Requests` after 20 attempts in a minute from one client
 
 ## Refresh the Access Token
 
-This path returns a new access token for the session of the cookie.
+Returns a new access token for the current session.
 
 | Method | Path                   |
 | ------ | ---------------------- |
@@ -76,7 +74,7 @@ This path returns a new access token for the session of the cookie.
 
 ## Log Out
 
-This path ends the session of the cookie, and its access tokens, and clears the cookie. For a single sign-on session, it answers `200` with the identity provider's logout URL. Otherwise, it answers `204` with no body.
+Ends the current session, and logs out of the identity provider for a single sign-on session.
 
 | Method | Path                  |
 | ------ | --------------------- |
@@ -100,7 +98,7 @@ This path ends the session of the cookie, and its access tokens, and clears the 
 
 ## Get the Single Sign-On Option
 
-This path returns whether single sign-on is enabled.
+Returns whether users can log in through the identity provider.
 
 | Method | Path                |
 | ------ | ------------------- |
@@ -126,7 +124,7 @@ This path returns whether single sign-on is enabled.
 
 ## Log In Through the Identity Provider
 
-This path redirects the browser to the identity provider.
+Sends the browser to the identity provider to log in.
 
 | Method | Path                      |
 | ------ | ------------------------- |
@@ -140,7 +138,7 @@ This path redirects the browser to the identity provider.
 
 ## Return From the Identity Provider
 
-This path is the redirect URL. On success, it sets the session cookie and redirects to `/`. Otherwise, it redirects to `/login?error=<error>`.
+Completes a login through the identity provider and starts a session.
 
 | Method | Path                         |
 | ------ | ---------------------------- |

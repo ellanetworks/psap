@@ -8,7 +8,7 @@ Prometheus metrics of Ella PSAP, for monitoring.
 
 ## Get Metrics
 
-Returns the [metrics](../observability.md#metrics) in a [Prometheus exposition format](https://prometheus.io/docs/instrumenting/exposition_formats/).
+Returns the [metrics](../observability.md#metrics) of Ella PSAP for Prometheus.
 
 | Method | Path              |
 | ------ | ----------------- |

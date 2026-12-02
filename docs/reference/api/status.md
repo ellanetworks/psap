@@ -36,7 +36,7 @@ Returns the version of Ella PSAP, and whether it is initialized.
 
 ## Check Liveness
 
-Answers `204 No Content` while the process serves HTTP.
+Returns whether the Ella PSAP process is running.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -49,8 +49,6 @@ Returns whether Ella PSAP is ready to receive traffic.
 | Method | Path             |
 | ------ | ---------------- |
 | GET    | `/api/v1/readyz` |
-
-The response carries `Cache-Control: no-store`. Its only check, `database`, passes when the database answers.
 
 ### Response Fields
 

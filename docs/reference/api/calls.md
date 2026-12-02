@@ -8,7 +8,7 @@ The emergency calls Ella PSAP receives over [SIP](../sip.md), and the call taker
 
 ## List Calls
 
-Returns calls, oldest first by default.
+Returns the emergency calls, with their callback number, locations and state.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -119,7 +119,7 @@ A geodetic shape, in WGS 84. Lengths are in metres. `orientation` and `start_ang
 
 ## Count Calls
 
-Returns how many calls arrived since a time, and how many ring now.
+Returns how many calls arrived since a given time, and how many are ringing.
 
 | Method | Path                   |
 | ------ | ---------------------- |
@@ -191,11 +191,9 @@ Sets how long Ella PSAP keeps ended calls.
 | -------------- | ------- | -------- | ----------- |
 | `max_age_days` | integer | Yes      | From 1 to 3650. |
 
-The response is the retention.
-
 ## Get a Call
 
-Returns one call, with the fields of [List Calls](#list-calls).
+Returns one emergency call, with its callback number, locations and state.
 
 | Method | Path                 |
 | ------ | -------------------- |
@@ -203,17 +201,15 @@ Returns one call, with the fields of [List Calls](#list-calls).
 
 ## List a Call's AML Reports
 
-Returns the AML reports from the caller's number, received from one minute before the call until one minute after it ends, oldest first, with the fields of [List AML Reports](aml.md#list-aml-reports).
+Returns the AML locations that the caller's phone sent during the call.
 
 | Method | Path                     |
 | ------ | ------------------------ |
 | GET    | `/api/v1/calls/{id}/aml` |
 
-A call matches a report when its `callback` is a number equal to the report's `msisdn`, ignoring a leading `+` and the separators `-`, `.`, `(` and `)`. A call whose `callback` is a SIP URI, or empty, has no AML reports.
-
 ## Answer a Call
 
-Answers a ringing call and connects its audio to the WebRTC peer that sent the offer, such as the call taker's browser. The call taker who answered can send a new offer to reconnect, for example after reloading the page.
+Answers a ringing call and connects the caller's audio to the call taker's browser.
 
 | Method | Path                        |
 | ------ | --------------------------- |
@@ -231,22 +227,10 @@ Answers a ringing call and connects its audio to the WebRTC peer that sent the o
 | ----- | ------ | ----------- |
 | `sdp` | string | The WebRTC SDP answer of Ella PSAP, with all its ICE candidates. |
 
-### Errors
-
-The errors of this action.
-
-| Status | Error |
-| ------ | ----- |
-| 400 | `sdp is required`, or `sdp must be a WebRTC audio offer with PCMU`. |
-| 404 | `Call not found`. |
-| 409 | `The call is not in progress`, `Another call taker answered the call`, or `The call has no audio stream the PSAP supports`. |
-
 ## Hang Up a Call
 
-Ends an answered call. Ella PSAP sends BYE to the caller.
+Ends an answered call for both the caller and the call taker.
 
 | Method | Path                        |
 | ------ | --------------------------- |
 | POST   | `/api/v1/calls/{id}/hangup` |
-
-The response is `204 No Content`. It is `404` with `Call not found` for an unknown call, `409` with `The call is not answered` while the call rings, and `409` with `The call is not in progress` after it ends.

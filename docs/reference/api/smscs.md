@@ -8,7 +8,7 @@ SMSCs that deliver emergency texts and AML to Ella PSAP over SMPP.
 
 ## List SMSCs
 
-Returns every SMSC, with its accounts and sessions.
+Returns the SMSCs that Ella PSAP receives emergency texts from, with their connection state.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -97,7 +97,7 @@ One SMPP session to the SMSC.
 
 ## Add an SMSC
 
-Adds an SMSC, and binds to it at once when it is enabled.
+Adds an SMSC that Ella PSAP receives emergency texts and AML from.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -115,11 +115,9 @@ Adds an SMSC, and binds to it at once when it is enabled.
 | `aml` | object | No | `system_id` and `password`, as for `texts`. Default: `null`. |
 | `tls` | object | No | As in [TLS](#tls). `certificate` and `key` are set together. Default: off. |
 
-The response is the SMSC, with status `201 Created`. A name in use, or a 17th SMSC, answers `409 Conflict`.
-
 ## Get an SMSC
 
-Returns one SMSC, as in [List SMSCs](#list-smscs).
+Returns one SMSC with its connection state.
 
 | Method | Path                   |
 | ------ | ---------------------- |
@@ -127,17 +125,17 @@ Returns one SMSC, as in [List SMSCs](#list-smscs).
 
 ## Update an SMSC
 
-Replaces the fields of an SMSC. Its sessions close and bind again.
+Changes the settings of an SMSC, and reconnects to it.
 
 | Method | Path                   |
 | ------ | ---------------------- |
 | PUT    | `/api/v1/smscs/{name}` |
 
-The request body is as in [Add an SMSC](#add-an-smsc). `name` is optional and must equal the name in the path.
+The request body is as in [Add an SMSC](#add-an-smsc).
 
 ## Delete an SMSC
 
-Unbinds the SMSC's sessions and deletes it.
+Disconnects from an SMSC and deletes it.
 
 | Method | Path                   |
 | ------ | ---------------------- |

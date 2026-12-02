@@ -8,7 +8,7 @@ Emergency texts received from the SMSCs, and the texts Ella PSAP sends.
 
 ## List Texts
 
-Returns texts, oldest first.
+Returns the emergency texts received and the replies sent.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -106,7 +106,7 @@ The fields of one `deliver_sm` or `submit_sm`.
 
 ## Get a Text
 
-Returns one text, as in [List Texts](#list-texts).
+Returns one text with its delivery state.
 
 | Method | Path                 |
 | ------ | -------------------- |
@@ -114,7 +114,7 @@ Returns one text, as in [List Texts](#list-texts).
 
 ## Send a Text
 
-Sends a text to a phone, and returns it once the SMSC has answered each part.
+Sends a reply to a phone through an SMSC.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -129,11 +129,9 @@ Sends a text to a phone, and returns it once the SMSC has answered each part.
 | `from` | string | No | 1 to 20 digits. Default: the `number` of the latest text from `to`. Required when there is none. |
 | `smsc` | string | No | Default: the SMSC of the latest text from `to`, else the only enabled SMSC. |
 
-The response is the text, with status `201 Created`: `sent` when the SMSC accepted every part, else `failed`.
-
 ## Delete Every Text
 
-Deletes every text.
+Deletes every text and AML report.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -141,7 +139,7 @@ Deletes every text.
 
 ## List Conversations
 
-Returns one conversation per phone, the latest first, without AML.
+Returns one conversation per phone, the most recent first.
 
 | Method | Path                          |
 | ------ | ----------------------------- |

@@ -8,7 +8,7 @@ The single sign-on settings. These paths require Admin. [Update the OIDC setting
 
 ## Get the OIDC Settings
 
-This path returns the OIDC settings.
+Returns how Ella PSAP connects to the identity provider for single sign-on.
 
 | Method | Path           |
 | ------ | -------------- |
@@ -63,7 +63,7 @@ This path returns the OIDC settings.
 
 ## Update the OIDC Settings
 
-This path replaces the OIDC settings.
+Sets how Ella PSAP connects to the identity provider for single sign-on.
 
 | Method | Path           |
 | ------ | -------------- |

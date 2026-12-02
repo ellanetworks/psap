@@ -785,7 +785,6 @@ paths:
       tags: [Calls]
       operationId: listCallAML
       summary: List a call's AML reports
-      description: AML reports from the caller's number, received from one minute before the call until one minute after it ends.
       responses:
         "200":
           description: The AML reports, oldest first
