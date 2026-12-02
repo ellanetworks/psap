@@ -27,3 +27,4 @@ An SMSC can send Ella PSAP two kinds of message.
 | Carries | Words. | The phone's location. |
 | Account | The texts account, the ESME of the emergency text service. | The AML account, the ESME of the AML service. |
 | Answered | Yes, by a call taker. | Never. |
+| Shown | On the conversation. | On the conversation, and on the call from the same number. |

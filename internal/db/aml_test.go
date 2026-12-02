@@ -48,6 +48,22 @@ func TestAMLReports(t *testing.T) {
 		t.Fatalf("ListAMLReports after = %+v, %v", list, err)
 	}
 
+	if list, err := d.ListAMLReports(ctx, AMLFilter{
+		MSISDN: "15550002", Since: none.CreatedAt, Until: none.CreatedAt,
+	}); err != nil || len(list) != 1 {
+		t.Fatalf("ListAMLReports in its time = %+v, %v", list, err)
+	}
+
+	if list, err := d.ListAMLReports(ctx, AMLFilter{MSISDN: "15550002", Since: none.CreatedAt.Add(time.Millisecond)}); err != nil ||
+		len(list) != 0 {
+		t.Fatalf("ListAMLReports since after it = %+v, %v", list, err)
+	}
+
+	if list, err := d.ListAMLReports(ctx, AMLFilter{MSISDN: "15550002", Until: none.CreatedAt.Add(-time.Millisecond)}); err != nil ||
+		len(list) != 0 {
+		t.Fatalf("ListAMLReports until before it = %+v, %v", list, err)
+	}
+
 	if _, err := d.DeleteTexts(ctx, time.Time{}); err != nil {
 		t.Fatal(err)
 	}

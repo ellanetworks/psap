@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ellanetworks/psap/internal/calls"
@@ -348,5 +349,63 @@ func hangUpCall(a *auth) http.Handler {
 
 		a.audit(r, "hang_up_call", by, fmt.Sprintf("Call %d hung up", c.ID))
 		w.WriteHeader(http.StatusNoContent)
+	})
+}
+
+const amlMargin = time.Minute
+
+// RFC 3966 section 5.1.1
+func callerMSISDN(callback string) string {
+	n := strings.TrimPrefix(callback, "+")
+
+	n = strings.Map(func(r rune) rune {
+		if strings.ContainsRune("-.()", r) {
+			return -1
+		}
+
+		return r
+	}, n)
+
+	if n == "" || strings.Trim(n, "0123456789") != "" {
+		return ""
+	}
+
+	return n
+}
+
+// ETSI TS 103 625 clause 5.3
+func listCallAML(cfg Config) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, ok := callOf(w, r, cfg)
+		if !ok {
+			return
+		}
+
+		items := []AMLReport{}
+
+		msisdn := callerMSISDN(c.Callback)
+		if msisdn == "" {
+			writeResponse(r.Context(), w, ListAMLReportsResponse{Items: items}, http.StatusOK, cfg.Logger)
+			return
+		}
+
+		until := time.Now()
+		if c.EndedAt != nil {
+			until = *c.EndedAt
+		}
+
+		reports, err := cfg.AML.ListAMLReports(r.Context(), db.AMLFilter{
+			MSISDN: msisdn, Since: c.CreatedAt.Add(-amlMargin), Until: until.Add(amlMargin), Limit: maxTextLimit,
+		})
+		if err != nil {
+			writeError(r.Context(), w, http.StatusInternalServerError, "Failed to list the call's AML reports", err, cfg.Logger)
+			return
+		}
+
+		for _, rep := range reports {
+			items = append(items, amlResponse(rep))
+		}
+
+		writeResponse(r.Context(), w, ListAMLReportsResponse{Items: items}, http.StatusOK, cfg.Logger)
 	})
 }

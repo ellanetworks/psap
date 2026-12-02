@@ -148,6 +148,7 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/calls/retention", permConfigure, getCallRetention(cfg)},
 		{"PUT /api/v1/calls/retention", permConfigure, updateCallRetention(a)},
 		{"GET /api/v1/calls/{id}", permHandleCalls, getCall(cfg)},
+		{"GET /api/v1/calls/{id}/aml", permHandleCalls, listCallAML(cfg)},
 		{"POST /api/v1/calls/{id}/answer", permHandleCalls, answerCall(a)},
 		{"POST /api/v1/calls/{id}/hangup", permHandleCalls, hangUpCall(a)},
 

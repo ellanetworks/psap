@@ -29,6 +29,7 @@ func TestRoles(t *testing.T) {
 		"DELETE /api/v1/users/me/api-tokens/{id}":      all,
 		"GET /api/v1/calls":                            all,
 		"GET /api/v1/calls/{id}":                       all,
+		"GET /api/v1/calls/{id}/aml":                   all,
 		"POST /api/v1/calls/{id}/answer":               all,
 		"POST /api/v1/calls/{id}/hangup":               all,
 		"GET /api/v1/calls/counts":                     all,

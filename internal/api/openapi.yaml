@@ -774,6 +774,38 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/calls/{id}/aml:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      tags: [Calls]
+      operationId: listCallAML
+      summary: List a call's AML reports
+      description: AML reports from the caller's number, received from one minute before the call until one minute after it ends.
+      responses:
+        "200":
+          description: The AML reports, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListAMLReportsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/calls/{id}/answer:
     parameters:
       - name: id

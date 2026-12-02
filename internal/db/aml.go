@@ -32,6 +32,8 @@ type AMLReport struct {
 
 type AMLFilter struct {
 	MSISDN string
+	Since  time.Time
+	Until  time.Time
 	After  int64
 	Limit  int
 	Newest bool
@@ -134,6 +136,16 @@ func (d *DB) ListAMLReports(ctx context.Context, f AMLFilter) (_ []AMLReport, er
 	if f.MSISDN != "" {
 		where = append(where, "msisdn = ?")
 		args = append(args, f.MSISDN)
+	}
+
+	if !f.Since.IsZero() {
+		where = append(where, "created_at >= ?")
+		args = append(args, f.Since.UnixMilli())
+	}
+
+	if !f.Until.IsZero() {
+		where = append(where, "created_at <= ?")
+		args = append(args, f.Until.UnixMilli())
 	}
 
 	limit := f.Limit

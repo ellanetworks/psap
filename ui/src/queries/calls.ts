@@ -1,3 +1,4 @@
+import type { AMLReport } from "@/queries/aml";
 import type { Retention } from "@/queries/texts";
 import { apiFetch } from "@/queries/utils";
 
@@ -100,3 +101,8 @@ export const STATE_LABELS: Record<CallState, string> = {
   abandoned: "Abandoned",
   ended: "Ended",
 };
+
+export const listCallAML = (id: string) =>
+  apiFetch<{ items: AMLReport[] }>(
+    `/api/v1/calls/${encodeURIComponent(id)}/aml`,
+  ).then((r) => r.items);

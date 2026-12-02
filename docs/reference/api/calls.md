@@ -201,6 +201,16 @@ Returns one call, with the fields of [List Calls](#list-calls).
 | ------ | -------------------- |
 | GET    | `/api/v1/calls/{id}` |
 
+## List a Call's AML Reports
+
+Returns the AML reports from the caller's number, received from one minute before the call until one minute after it ends, oldest first, with the fields of [List AML Reports](aml.md#list-aml-reports).
+
+| Method | Path                     |
+| ------ | ------------------------ |
+| GET    | `/api/v1/calls/{id}/aml` |
+
+A call matches a report when its `callback` is a number equal to the report's `msisdn`, ignoring a leading `+` and the separators `-`, `.`, `(` and `)`. A call whose `callback` is a SIP URI, or empty, has no AML reports.
+
 ## Answer a Call
 
 Answers a ringing call and connects its audio to the WebRTC peer that sent the offer, such as the call taker's browser. The call taker who answered can send a new offer to reconnect, for example after reloading the page.

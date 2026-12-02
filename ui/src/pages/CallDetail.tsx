@@ -10,14 +10,26 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import CallControls from "@/components/CallControls";
-import CallMap from "@/components/CallMap";
+import CallMap, {
+  HANDSET_COLOR,
+  NETWORK_COLOR,
+  type Handset,
+} from "@/components/CallMap";
+import {
+  amlRows,
+  LOCATION_REFRESH_MS,
+  useNow,
+} from "@/components/LocationPanel";
 import PageHeader from "@/components/PageHeader";
 import { CALLS_REFRESH_MS, STATE_COLORS } from "@/pages/Calls";
+import { located } from "@/queries/aml";
 import {
   getCall,
+  listCallAML,
   STATE_LABELS,
   type CallLocation,
   type Shape,
@@ -72,6 +84,42 @@ function altitude(s: Shape): string | undefined {
   }
 }
 
+function Details({
+  label,
+  items,
+}: {
+  label: string;
+  items: [string, string][];
+}) {
+  return (
+    <Table size="small" aria-label={label}>
+      <TableBody>
+        {items.map(([name, value]) => (
+          <TableRow key={name}>
+            <TableCell component="th" sx={{ fontWeight: 600, width: "30%" }}>
+              {name}
+            </TableCell>
+            <TableCell sx={{ overflowWrap: "anywhere" }}>{value}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function Key({ color, label }: { color: string; label: string }) {
+  return (
+    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+      <Box
+        sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: color }}
+      />
+      <Typography variant="body2" color="textSecondary">
+        {label}
+      </Typography>
+    </Stack>
+  );
+}
+
 function rows(l: CallLocation): [string, string][] {
   const out: [string, string][] = [];
   if (l.reference) {
@@ -107,6 +155,27 @@ export default function CallDetail() {
   const shapes = (c?.locations ?? []).flatMap((l) =>
     l.shape ? [l.shape] : [],
   );
+  const aml = useQuery({
+    queryKey: ["calls", id, "aml"],
+    queryFn: () => listCallAML(id),
+    refetchInterval: c?.ended_at ? false : LOCATION_REFRESH_MS,
+    enabled: !!c,
+  });
+  const now = useNow();
+  const reports = aml.data ?? [];
+  const report = reports.findLast(located) ?? reports[reports.length - 1];
+  const handset = useMemo<Handset | null>(
+    () =>
+      report && located(report)
+        ? {
+            latitude: report.latitude ?? 0,
+            longitude: report.longitude ?? 0,
+            radius: report.radius,
+          }
+        : null,
+    [report],
+  );
+  const mapped = shapes.length > 0 || handset !== null;
 
   return (
     <Box>
@@ -134,33 +203,45 @@ export default function CallDetail() {
             <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
               Location
             </Typography>
-            {c.locations.length === 0 ? (
+            {c.locations.length === 0 && !report ? (
               <Typography variant="body2" color="textSecondary">
                 The call carries no location.
               </Typography>
             ) : (
               <Stack spacing={2}>
-                {shapes.length > 0 && (
-                  <CallMap shapes={shapes} fitKey={String(c.id)} />
+                {mapped && (
+                  <CallMap
+                    shapes={shapes}
+                    handset={handset}
+                    fitKey={`${c.id}-${handset ? report?.id : ""}`}
+                  />
+                )}
+                {shapes.length > 0 && handset && (
+                  <Stack
+                    direction="row"
+                    spacing={3}
+                    useFlexGap
+                    sx={{ flexWrap: "wrap" }}
+                  >
+                    <Key color={NETWORK_COLOR} label="Sent with the call" />
+                    <Key color={HANDSET_COLOR} label="Handset (AML)" />
+                  </Stack>
+                )}
+                {report && (
+                  <Details
+                    label="Handset location (AML)"
+                    items={[
+                      ["Provided by", "The handset (AML)"],
+                      ...amlRows(report, now),
+                    ]}
+                  />
                 )}
                 {c.locations.map((l, i) => (
-                  <Table key={i} size="small" aria-label={`Location ${i + 1}`}>
-                    <TableBody>
-                      {rows(l).map(([label, value]) => (
-                        <TableRow key={label}>
-                          <TableCell
-                            component="th"
-                            sx={{ fontWeight: 600, width: "30%" }}
-                          >
-                            {label}
-                          </TableCell>
-                          <TableCell sx={{ overflowWrap: "anywhere" }}>
-                            {value}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                  <Details
+                    key={i}
+                    label={`Location ${i + 1}`}
+                    items={rows(l)}
+                  />
                 ))}
               </Stack>
             )}

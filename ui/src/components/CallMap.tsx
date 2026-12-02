@@ -8,13 +8,22 @@ import { outline } from "@/utils/shapes";
 const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-const COLOR = "#C62828";
+export const NETWORK_COLOR = "#C62828";
+export const HANDSET_COLOR = "#1565C0";
+
+export interface Handset {
+  latitude: number;
+  longitude: number;
+  radius: number | null;
+}
 
 export default function CallMap({
   shapes,
+  handset,
   fitKey,
 }: {
   shapes: Shape[];
+  handset?: Handset | null;
   fitKey: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -48,7 +57,7 @@ export default function CallMap({
     for (const s of shapes) {
       const o = outline(s);
       if (!o) continue;
-      const style = { color: COLOR, weight: 2, fillOpacity: 0.15 };
+      const style = { color: NETWORK_COLOR, weight: 2, fillOpacity: 0.15 };
       if (o.kind === "circle") {
         L.circle(o.at, { ...style, radius: Math.max(o.radius, 1) }).addTo(
           group,
@@ -59,17 +68,31 @@ export default function CallMap({
       if (o.kind !== "polygon") {
         L.circleMarker(o.at, {
           radius: 5,
-          color: COLOR,
+          color: NETWORK_COLOR,
           fillOpacity: 1,
         }).addTo(group);
       }
+    }
+    if (handset) {
+      const at: L.LatLngExpression = [handset.latitude, handset.longitude];
+      L.circle(at, {
+        color: HANDSET_COLOR,
+        weight: 2,
+        fillOpacity: 0.15,
+        radius: Math.max(handset.radius ?? 0, 1),
+      }).addTo(group);
+      L.circleMarker(at, {
+        radius: 5,
+        color: HANDSET_COLOR,
+        fillOpacity: 1,
+      }).addTo(group);
     }
     const bounds = group.getBounds();
     if (fitted.current !== fitKey && bounds.isValid()) {
       fitted.current = fitKey;
       m.fitBounds(bounds.pad(0.5), { maxZoom: 17 });
     }
-  }, [shapes, fitKey]);
+  }, [shapes, handset, fitKey]);
 
   return (
     <Box

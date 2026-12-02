@@ -197,3 +197,52 @@ func TestCallRetention(t *testing.T) {
 		t.Fatalf("PUT 0 days = %d", rec.Code)
 	}
 }
+
+func TestCallAML(t *testing.T) {
+	t.Parallel()
+
+	store := openStore(t)
+	h := newHandler(t, testConfig(t, store))
+
+	if _, err := store.InsertCall(t.Context(), db.Call{
+		CallID: "c1", Trunk: "ims", Service: "urn:service:sos",
+		Callback: "+1-555-555-0100",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := store.InsertCall(t.Context(), db.Call{
+		CallID: "c2", Trunk: "ims", Service: "urn:service:sos",
+		Callback: "sip:caller@ims.example.com",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, msisdn := range []string{"15555550100", "15555550199"} {
+		if _, err := store.InsertAMLReport(t.Context(), db.AMLReport{
+			MSISDN: msisdn, Latitude: new(45.4), Longitude: new(-75.7),
+			Radius: new(12), Method: "G",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var got struct {
+		Result api.ListAMLReportsResponse `json:"result"`
+	}
+
+	rec := serve(h, request(http.MethodGet, "/api/v1/calls/1/aml", ""))
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || len(got.Result.Items) != 1 ||
+		got.Result.Items[0].MSISDN != "15555550100" || *got.Result.Items[0].Radius != 12 {
+		t.Fatalf("call 1 AML = %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = serve(h, request(http.MethodGet, "/api/v1/calls/2/aml", ""))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"items":[]`) {
+		t.Fatalf("call 2 AML = %d %s", rec.Code, rec.Body.String())
+	}
+
+	if rec := serve(h, request(http.MethodGet, "/api/v1/calls/99/aml", "")); rec.Code != http.StatusNotFound {
+		t.Fatalf("missing call AML = %d", rec.Code)
+	}
+}
