@@ -17,9 +17,9 @@ The steps from the phone to the call taker and back.
 5. A call taker reads it on the **Texts** page and replies.
 6. The reply goes back through the SMSC, from the number the phone texted.
 
-## Texts and AML
+## What a text brings
 
-An SMSC can send Ella PSAP two kinds of message.
+An SMSC brings Ella PSAP two kinds of message.
 
 | | Texts | AML (Location) |
 | --- | --- | --- |
