@@ -308,7 +308,7 @@ describe("Incident", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/is also open for/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Merge into…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Merge with…" }));
     const list = await screen.findByRole("list", { name: "Open incidents" });
     await within(list).findByText(/AAAAAAAA/);
     const rows = within(list).getAllByRole("button");
@@ -318,40 +318,51 @@ describe("Incident", () => {
     ]);
   });
 
-  it("merges the incident into any open incident", async () => {
-    const other = {
-      ...incident,
-      id: incidentURN("01KBN7DDDDDDDDDDDDDDDDDDDD"),
-      numbers: ["+15550777"],
-    };
-    const merge = vi.fn((_: URL, init?: RequestInit) => {
-      expect(JSON.parse(String(init?.body))).toEqual({ into: other.id });
-      return json(200, { result: other });
-    });
-    serve({
-      "/api/v1/incidents": () =>
-        json(200, { result: { items: [incident, other] } }),
-      [incidentAPI(incident.id, "/merge")]: merge,
-    });
+  it.each([
+    ["an older", "2026-12-01T09:00:00Z", "DDDDDDDD"],
+    ["a newer", "2026-12-01T23:00:00Z", "JKMNPQRS"],
+  ])(
+    "merges the incident with %s open incident under the older ID",
+    async (_, created, kept) => {
+      const other = {
+        ...incident,
+        id: incidentURN("01KBN7DDDDDDDDDDDDDDDDDDDD"),
+        numbers: ["+15550777"],
+        created_at: created,
+      };
+      const merge = vi.fn((_url: URL, init?: RequestInit) => {
+        expect(JSON.parse(String(init?.body))).toEqual({ with: other.id });
+        return json(200, {
+          result: kept === "DDDDDDDD" ? other : incident,
+        });
+      });
+      serve({
+        "/api/v1/incidents": () =>
+          json(200, { result: { items: [incident, other] } }),
+        [incidentAPI(incident.id, "/merge")]: merge,
+      });
 
-    renderWithClient(
-      <Routes>
-        <Route path="/incidents/:id" element={<Incident />} />
-      </Routes>,
-      incidentPath(incident.id),
-      callTakerAuth,
-    );
+      renderWithClient(
+        <Routes>
+          <Route path="/incidents/:id" element={<Incident />} />
+        </Routes>,
+        incidentPath(incident.id),
+        callTakerAuth,
+      );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Merge into…" }));
-    const list = await screen.findByRole("list", { name: "Open incidents" });
-    expect(within(list).queryByText(/JKMNPQRS/)).not.toBeInTheDocument();
-    fireEvent.click(await within(list).findByText(/DDDDDDDD · \+15550777/));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Merge into DDDDDDDD" }),
-    );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Merge with…" }),
+      );
+      const list = await screen.findByRole("list", { name: "Open incidents" });
+      expect(within(list).queryByText(/JKMNPQRS/)).not.toBeInTheDocument();
+      fireEvent.click(await within(list).findByText(/DDDDDDDD · \+15550777/));
+      fireEvent.click(
+        screen.getByRole("button", { name: `Merge into ${kept}` }),
+      );
 
-    await waitFor(() => expect(merge).toHaveBeenCalled());
-  });
+      await waitFor(() => expect(merge).toHaveBeenCalled());
+    },
+  );
 
   it("replies by text to a caller who only called", async () => {
     const sent = vi.fn((_: URL, init?: RequestInit) => {

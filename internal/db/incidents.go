@@ -435,21 +435,30 @@ func hasLiveCall(ctx context.Context, tx querier, id int64) (bool, error) {
 }
 
 // NENA-STA-010.3e section 4.6.20
-func (d *DB) MergeIncident(ctx context.Context, id, into int64, by string) (err error) {
+// NENA-STA-010.3e section 4.12.3.7
+func (d *DB) MergeIncident(ctx context.Context, id, with int64, by string) (_ int64, err error) {
 	ctx, done := d.observe(ctx, "MergeIncident", poolWrite)
 	defer done(&err)
 
-	if id == into {
-		return ErrSameIncident
+	if id == with {
+		return 0, ErrSameIncident
 	}
 
 	now := time.Now().UnixMilli()
 
-	return d.exec(ctx, "merge incident", func(tx querier) error {
-		for _, i := range []int64{id, into} {
+	return write(ctx, d, "merge incident", func(tx querier) (int64, error) {
+		for _, i := range []int64{id, with} {
 			if err := useIncident(ctx, tx, i, now); err != nil {
-				return err
+				return 0, err
 			}
+		}
+
+		var into, from int64
+
+		if err := tx.QueryRowContext(ctx, `SELECT min(id) FILTER (WHERE rank = 1), min(id) FILTER (WHERE rank = 2)
+			FROM (SELECT id, row_number() OVER (ORDER BY created_at, id) AS rank FROM incidents WHERE id IN (?, ?))`,
+			id, with).Scan(&into, &from); err != nil {
+			return 0, err
 		}
 
 		for _, stmt := range []string{
@@ -457,15 +466,15 @@ func (d *DB) MergeIncident(ctx context.Context, id, into int64, by string) (err 
 			`UPDATE texts SET incident_id = ? WHERE incident_id = ?`,
 			`UPDATE incidents SET merged_into = ? WHERE merged_into = ?`,
 		} {
-			if _, err := tx.ExecContext(ctx, stmt, into, id); err != nil {
-				return err
+			if _, err := tx.ExecContext(ctx, stmt, into, from); err != nil {
+				return 0, err
 			}
 		}
 
 		_, err := tx.ExecContext(ctx, `UPDATE incidents SET state = ?, merged_into = ?, closed_by = ?, closed_at = ?,
-			updated_at = ? WHERE id = ?`, IncidentMerged, into, by, now, now, id)
+			updated_at = ? WHERE id = ?`, IncidentMerged, into, by, now, now, from)
 
-		return err
+		return into, err
 	})
 }
 

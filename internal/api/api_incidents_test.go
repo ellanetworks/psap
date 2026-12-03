@@ -81,8 +81,8 @@ func TestIncidents(t *testing.T) {
 
 	callError(t, h, http.MethodPost, path(firstURN, "/close"), "", http.StatusConflict)
 
-	merged := call[api.Incident](t, h, http.MethodPost, path(secondURN, "/merge"),
-		`{"into": "`+firstURN+`"}`, http.StatusOK)
+	merged := call[api.Incident](t, h, http.MethodPost, path(firstURN, "/merge"),
+		`{"with": "`+secondURN+`"}`, http.StatusOK)
 	if merged.ID != firstURN || merged.Calls != 2 {
 		t.Fatalf("merge = %+v", merged)
 	}
@@ -133,9 +133,9 @@ func TestIncidents(t *testing.T) {
 		want               int
 	}{
 		{http.MethodPost, path(firstURN, "/close"), "", http.StatusConflict},
-		{http.MethodPost, path(firstURN, "/merge"), `{"into": "` + secondURN + `"}`, http.StatusConflict},
-		{http.MethodPost, path(firstURN, "/merge"), `{"into": "urn:emergency:uid:incidentid:0000000000:x"}`, http.StatusBadRequest},
-		{http.MethodPost, path(firstURN, "/merge"), `{"into": 2}`, http.StatusBadRequest},
+		{http.MethodPost, path(firstURN, "/merge"), `{"with": "` + secondURN + `"}`, http.StatusConflict},
+		{http.MethodPost, path(firstURN, "/merge"), `{"with": "urn:emergency:uid:incidentid:0000000000:x"}`, http.StatusBadRequest},
+		{http.MethodPost, path(firstURN, "/merge"), `{"with": 2}`, http.StatusBadRequest},
 		{http.MethodPost, path(firstURN, "/merge"), `{}`, http.StatusBadRequest},
 		{http.MethodPost, path("urn:emergency:uid:incidentid:0000000000:x", "/close"), "", http.StatusNotFound},
 		{http.MethodGet, path("urn:emergency:uid:incidentid:0000000000:x", ""), "", http.StatusNotFound},
@@ -164,7 +164,7 @@ func TestSameIncidentMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	callError(t, h, http.MethodPost, "/api/v1/incidents/"+id+"/merge", `{"into": "`+id+`"}`, http.StatusBadRequest)
+	callError(t, h, http.MethodPost, "/api/v1/incidents/"+id+"/merge", `{"with": "`+id+`"}`, http.StatusBadRequest)
 }
 
 func TestIncidentAML(t *testing.T) {

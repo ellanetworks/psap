@@ -65,7 +65,7 @@ Where the callback number of a call comes from.
 | Source | Callback |
 | ------ | -------- |
 | A `tel` URI in `P-Asserted-Identity` | The number. |
-| A SIP URI with `user=phone` in `P-Asserted-Identity` | The user part. |
+| A SIP URI with `user=phone` in `P-Asserted-Identity` | The number in the user part. |
 | Another SIP URI in `P-Asserted-Identity` | The URI. |
 | No `P-Asserted-Identity` | Empty. |
 

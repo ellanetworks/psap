@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/VoiceBlender/goamr-nb v1.1.0
 	github.com/coreos/go-oidc/v3 v3.21.0
-	github.com/ellanetworks/ims/sip v0.0.0-20261127181719-3b730020fd3b
+	github.com/ellanetworks/ims/sip v0.0.0-20261203221700-f19074bc81d7
 	github.com/ellanetworks/smsc/smpp v0.0.0-20261130230055-92ca5550c8f1
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/golang-jwt/jwt/v5 v5.3.1

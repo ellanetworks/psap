@@ -34,11 +34,11 @@ The call taker decides when two incidents are one emergency, and when an emergen
 
 | | Effect |
 | --- | --- |
-| Merge | The calls and texts move to the other incident. The merged incident points to it, and is deleted with it. |
+| Merge | Two incidents become one, under the ID of the older one, as NENA i3 asks. The calls and texts of the newer one move to the older one. The newer one points to it, and is deleted with it. |
 | Close | The incident stops taking calls and texts. The next contact from the caller opens a new incident. |
 | Reopen | A closed incident that was not merged takes calls and texts again. |
 
-A call taker can merge an open incident into any other open incident. The incidents of the same caller come first in the list to merge into.
+A call taker can merge an open incident with any other open incident. The incidents of the same caller come first in the list.
 
 ## Incident ID
 

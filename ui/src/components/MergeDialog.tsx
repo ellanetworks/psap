@@ -17,6 +17,7 @@ import { useDebouncedState } from "@/hooks/useDebouncedState";
 import {
   listIncidents,
   mergeIncident,
+  olderIncident,
   shortId,
   type Incident,
 } from "@/queries/incidents";
@@ -42,7 +43,7 @@ export default function MergeDialog({
     placeholderData: keepPreviousData,
   });
   const merge = useMutation({
-    mutationFn: (into: Incident) => mergeIncident(incident.id, into.id),
+    mutationFn: (other: Incident) => mergeIncident(incident.id, other.id),
     onSuccess: onMerged,
   });
   const numbers = new Set(incident.numbers.map(digits).filter(Boolean));
@@ -55,8 +56,12 @@ export default function MergeDialog({
   return (
     <ConfirmDialog
       title={`Merge incident ${shortId(incident.id)}`}
-      description="Its calls and texts move to the incident you pick, and it points to that incident from then on."
-      confirmLabel={target ? `Merge into ${shortId(target.id)}` : "Merge"}
+      description="The two become one incident, under the ID of the older one."
+      confirmLabel={
+        target
+          ? `Merge into ${shortId(olderIncident(incident, target).id)}`
+          : "Merge"
+      }
       pendingLabel="Merging…"
       pending={merge.isPending}
       confirmDisabled={target === null}

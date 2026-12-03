@@ -166,17 +166,16 @@ func Callback(h sip.Header) string {
 		}
 
 		for _, id := range ids {
-			switch u := id.URI; {
-			case strings.EqualFold(u.Scheme, "tel"):
-				number, _, _ := strings.Cut(u.String()[len(u.Scheme)+1:], ";")
+			t, ok := id.URI.TelephoneNumber()
 
-				return number
-			case u.IsSIP() && sipURI == "":
-				if p, _ := u.Params.Get("user"); strings.EqualFold(p, "phone") {
-					sipURI = u.User
-				} else {
-					sipURI = u.String()
-				}
+			switch {
+			case ok && id.URI.IsTel():
+				return sip.WithoutVisualSeparators(t.Number)
+			case sipURI != "" || !id.URI.IsSIP():
+			case ok:
+				sipURI = sip.WithoutVisualSeparators(t.Number)
+			default:
+				sipURI = id.URI.String()
 			}
 		}
 	}
