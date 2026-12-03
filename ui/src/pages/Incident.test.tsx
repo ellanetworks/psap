@@ -1,0 +1,487 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Route, Routes } from "react-router-dom";
+import Incident from "@/pages/Incident";
+import type { AMLReport } from "@/queries/aml";
+import type { Call } from "@/queries/calls";
+import type { Text } from "@/queries/texts";
+import { incidentPath } from "@/queries/incidents";
+import { incident, incidentAPI, incidentURN } from "@/test/fixtures";
+import { FakePeer, stubMedia } from "@/test/media";
+import { callTakerAuth, json, renderWithClient, stubApi } from "@/test/render";
+
+vi.mock("@/components/CallMap", () => ({
+  default: () => <section aria-label="Map of the location" />,
+  NETWORK_COLOR: "red",
+  HANDSET_COLOR: "blue",
+}));
+
+const abandoned: Call = {
+  id: 7,
+  incident_id: incident.id,
+  direction: "in",
+  placed_by: null,
+  end_code: null,
+  trunk: "ims",
+  service: "urn:service:sos",
+  callback_of: null,
+  number: "+15555550100",
+  state: "abandoned",
+  locations: [
+    {
+      shape: {
+        type: "Circle",
+        positions: [{ latitude: 45.4, longitude: -75.7 }],
+        radius: 50,
+      },
+      method: "Cell",
+    },
+  ],
+  answered_by: null,
+  answered_at: null,
+  created_at: "2026-12-01T10:00:00Z",
+  updated_at: "2026-12-01T10:00:10Z",
+  ended_at: "2026-12-01T10:00:10Z",
+};
+
+const callback: Call = {
+  ...abandoned,
+  id: 8,
+  direction: "out",
+  callback_of: 7,
+  service: "",
+  placed_by: "taker@example.com",
+  state: "unanswered",
+  end_code: 486,
+  locations: [],
+  created_at: "2026-12-01T10:02:00Z",
+};
+
+const text: Text = {
+  id: 3,
+  incident_id: incident.id,
+  direction: "in",
+  number: "15555550100",
+  emergency_number: "911",
+  smsc: "ella-smsc",
+  encoding: "gsm7",
+  text: "I cannot talk",
+  status: "received",
+  error: "",
+  parts: [],
+  created_at: "2026-12-01T10:01:00Z",
+  updated_at: "2026-12-01T10:01:00Z",
+};
+
+const report: AMLReport = {
+  id: 1,
+  latitude: 55.74317,
+  longitude: -4.26881,
+  radius: 12,
+  time_of_positioning: "2026-12-01T12:00:00Z",
+  confidence: 68,
+  method: "G",
+};
+
+function serve(
+  overrides: Record<string, (url: URL, init?: RequestInit) => Response> = {},
+  calls: Call[] = [abandoned, callback],
+  aml: AMLReport[] = [report],
+) {
+  vi.stubGlobal(
+    "fetch",
+    stubApi({
+      [incidentAPI(incident.id)]: () => json(200, { result: incident }),
+      "/api/v1/calls": () => json(200, { result: { items: calls } }),
+      "/api/v1/texts": () => json(200, { result: { items: [text] } }),
+      [incidentAPI(incident.id, "/aml")]: () =>
+        json(200, { result: { items: aml } }),
+      "/api/v1/incidents": () => json(200, { result: { items: [incident] } }),
+      ...overrides,
+    }),
+  );
+}
+
+const renderIncident = () =>
+  renderWithClient(
+    <Routes>
+      <Route path="/incidents/:id" element={<Incident />} />
+    </Routes>,
+    incidentPath(incident.id),
+    callTakerAuth,
+  );
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  FakePeer.last = null;
+});
+
+describe("Incident", () => {
+  it("shows the calls, texts and locations of the incident", async () => {
+    serve();
+
+    renderIncident();
+
+    expect(
+      await screen.findByText("Emergency call from +15555550100"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(incident.id)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Incidents / JKMNPQRS" }),
+    ).toBeInTheDocument();
+    const out = screen.getByRole("article", { name: "Call 8" });
+    expect(
+      within(out).getByText("Callback to +15555550100"),
+    ).toBeInTheDocument();
+    expect(within(out).getByText("Not answered")).toBeInTheDocument();
+    expect(within(out).getByText(/SIP 486/)).toBeInTheDocument();
+    expect(await screen.findByText("I cannot talk")).toBeInTheDocument();
+    expect(
+      screen.getByText("15555550100 texted 911 through ella-smsc"),
+    ).toBeInTheDocument();
+
+    const aml = await screen.findByRole("table", {
+      name: "Handset location (AML)",
+    });
+    expect(within(aml).getByText("55.74317, -4.26881")).toBeInTheDocument();
+    expect(within(aml).getByText("12 m, 68% confidence")).toBeInTheDocument();
+    expect(
+      screen.getByRole("table", {
+        name: "Location 1 of the call from +15555550100",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Sent with a call")).toBeInTheDocument();
+  });
+
+  it("puts the controls of a call in progress next to Call back", async () => {
+    serve({}, [
+      abandoned,
+      {
+        ...callback,
+        state: "answered",
+        end_code: null,
+        placed_by: "taker@example.com",
+        answered_by: "taker@example.com",
+        answered_at: "2026-12-01T10:02:00Z",
+      },
+    ]);
+
+    renderIncident();
+
+    const controls = await screen.findByLabelText("Call controls");
+    await waitFor(() =>
+      expect(
+        within(controls).getByRole("button", { name: "Hang up" }),
+      ).toBeEnabled(),
+    );
+    expect(
+      within(controls).getByRole("button", { name: "Call back" }),
+    ).toBeDisabled();
+    expect(
+      within(screen.getByRole("article", { name: "Call 8" })).queryByRole(
+        "button",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows calls and texts in one history, in order", async () => {
+    serve();
+
+    renderIncident();
+
+    const history = await screen.findByRole("log", {
+      name: "Calls and texts",
+    });
+    await within(history).findByText("I cannot talk");
+    const order = [
+      ...history.querySelectorAll(
+        "article, p, [class*=MuiTypography-subtitle2]",
+      ),
+    ]
+      .map((e) => e.textContent ?? "")
+      .filter((t) => /Emergency call from|I cannot talk|Callback to/.test(t));
+    expect(order[0]).toMatch(/Emergency call from/);
+    expect(order.findIndex((t) => t.includes("I cannot talk"))).toBeLessThan(
+      order.findIndex((t) => t.includes("Callback to")),
+    );
+  });
+
+  it("calls the caller back without leaving the incident", async () => {
+    stubMedia();
+    const placed = vi.fn(() =>
+      json(201, { result: { id: 9, sdp: "v=0 psap answer" } }),
+    );
+    serve({ "/api/v1/calls/7/callback": placed });
+
+    renderIncident();
+
+    const button = await screen.findByRole("button", { name: "Call back" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+
+    await waitFor(() => expect(placed).toHaveBeenCalled());
+    expect(FakePeer.last?.remote).toEqual({
+      type: "answer",
+      sdp: "v=0 psap answer",
+    });
+    expect(
+      screen.getByText("Emergency call from +15555550100"),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no callback while a call is in progress", async () => {
+    serve({}, [abandoned, { ...callback, state: "calling", end_code: null }]);
+
+    renderIncident();
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Close incident" }),
+      ).toBeDisabled(),
+    );
+    expect(screen.getByRole("button", { name: "Call back" })).toBeDisabled();
+  });
+
+  it("offers no callback without a number", async () => {
+    serve(
+      {
+        [incidentAPI(incident.id)]: () =>
+          json(200, {
+            result: { ...incident, numbers: ["sip:ue@ims.example.com"] },
+          }),
+      },
+      [{ ...abandoned, number: "sip:ue@ims.example.com" }],
+    );
+
+    renderIncident();
+
+    expect(
+      await screen.findByText("Emergency call from sip:ue@ims.example.com"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Call back" })).toBeDisabled();
+  });
+
+  it("calls the number of an incident without a call", async () => {
+    stubMedia();
+    const placed = vi.fn((_: URL, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({
+        number: "+15555550100",
+        sdp: "v=0 browser offer",
+      });
+      return json(201, { result: { id: 9, sdp: "v=0 psap answer" } });
+    });
+    serve({ [incidentAPI(incident.id, "/call")]: placed }, []);
+
+    renderIncident();
+
+    const button = await screen.findByRole("button", { name: "Call" });
+    expect(screen.getByText("Calls +15555550100")).toBeInTheDocument();
+    fireEvent.click(button);
+
+    await waitFor(() => expect(placed).toHaveBeenCalled());
+    expect(FakePeer.last?.remote).toEqual({
+      type: "answer",
+      sdp: "v=0 psap answer",
+    });
+  });
+
+  it("lists the open incidents of the same caller first when merging", async () => {
+    const same = {
+      ...incident,
+      id: incidentURN("01KBN4AAAAAAAAAAAAAAAAAAAA"),
+      created_at: "2026-12-01T11:00:00Z",
+    };
+    const other = {
+      ...incident,
+      id: incidentURN("01KBN5CCCCCCCCCCCCCCCCCCCC"),
+      numbers: ["+15550009"],
+    };
+    serve({
+      "/api/v1/incidents": () =>
+        json(200, { result: { items: [other, incident, same] } }),
+    });
+
+    renderIncident();
+
+    expect(
+      await screen.findByText("Emergency call from +15555550100"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/is also open for/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Merge into…" }));
+    const list = await screen.findByRole("list", { name: "Open incidents" });
+    await within(list).findByText(/AAAAAAAA/);
+    const rows = within(list).getAllByRole("button");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringMatching(/AAAAAAAA.*Same caller/),
+      expect.not.stringMatching(/Same caller/),
+    ]);
+  });
+
+  it("merges the incident into any open incident", async () => {
+    const other = {
+      ...incident,
+      id: incidentURN("01KBN7DDDDDDDDDDDDDDDDDDDD"),
+      numbers: ["+15550777"],
+    };
+    const merge = vi.fn((_: URL, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({ into: other.id });
+      return json(200, { result: other });
+    });
+    serve({
+      "/api/v1/incidents": () =>
+        json(200, { result: { items: [incident, other] } }),
+      [incidentAPI(incident.id, "/merge")]: merge,
+    });
+
+    renderWithClient(
+      <Routes>
+        <Route path="/incidents/:id" element={<Incident />} />
+      </Routes>,
+      incidentPath(incident.id),
+      callTakerAuth,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Merge into…" }));
+    const list = await screen.findByRole("list", { name: "Open incidents" });
+    expect(within(list).queryByText(/JKMNPQRS/)).not.toBeInTheDocument();
+    fireEvent.click(await within(list).findByText(/DDDDDDDD · \+15550777/));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Merge into DDDDDDDD" }),
+    );
+
+    await waitFor(() => expect(merge).toHaveBeenCalled());
+  });
+
+  it("replies by text to a caller who only called", async () => {
+    const sent = vi.fn((_: URL, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({
+        to: "15555550100",
+        text: "Are you safe?",
+        incident_id: incident.id,
+      });
+      return json(201, { result: {} });
+    });
+    serve({
+      [incidentAPI(incident.id)]: () =>
+        json(200, { result: { ...incident, texts: 0 } }),
+      "/api/v1/texts": (_url, init) =>
+        init?.method === "POST"
+          ? sent(_url, init)
+          : json(200, { result: { items: [] } }),
+    });
+
+    renderIncident();
+
+    const reply = await screen.findByRole("textbox", { name: "Reply" });
+    fireEvent.change(reply, { target: { value: "Are you safe?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(sent).toHaveBeenCalled());
+    expect(
+      screen.queryByRole("button", { name: "Send a text" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("closes the incident", async () => {
+    const close = vi.fn(() =>
+      json(200, { result: { ...incident, state: "closed" } }),
+    );
+    serve({ [incidentAPI(incident.id, "/close")]: close });
+
+    renderIncident();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Close incident" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+
+    await waitFor(() => expect(close).toHaveBeenCalled());
+  });
+
+  it("reopens a closed incident", async () => {
+    const reopen = vi.fn(() => json(200, { result: incident }));
+    serve({
+      [incidentAPI(incident.id)]: () =>
+        json(200, {
+          result: {
+            ...incident,
+            state: "closed",
+            closed_by: "taker@example.com",
+            closed_at: "2026-12-01T11:00:00Z",
+          },
+        }),
+      [incidentAPI(incident.id, "/reopen")]: reopen,
+    });
+
+    renderIncident();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Reopen incident" }),
+    );
+
+    await waitFor(() => expect(reopen).toHaveBeenCalled());
+    expect(
+      screen.queryByRole("button", { name: "Close incident" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps a closed incident read only", async () => {
+    serve({
+      [incidentAPI(incident.id)]: () =>
+        json(200, {
+          result: {
+            ...incident,
+            state: "merged",
+            merged_into: incidentURN("01KBN2BBBBBBBBBBBBBBBBBBBB"),
+            closed_by: "taker@example.com",
+            closed_at: "2026-12-01T11:00:00Z",
+          },
+        }),
+    });
+
+    renderIncident();
+
+    expect(
+      await screen.findByRole("link", { name: "incident BBBBBBBB" }),
+    ).toHaveAttribute(
+      "href",
+      incidentPath(incidentURN("01KBN2BBBBBBBBBBBBBBBBBBBB")),
+    );
+    expect(await screen.findByText("I cannot talk")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Incident actions")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reopen incident" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Reply" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says when the phone could not locate itself", async () => {
+    serve(
+      {},
+      [{ ...abandoned, locations: [] }],
+      [{ ...report, method: "N", latitude: 0, longitude: 0, radius: null }],
+    );
+
+    renderIncident();
+
+    expect(
+      await screen.findByText("Unknown: the phone could not locate itself"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Map of the location" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says when no location was received", async () => {
+    serve({}, [{ ...abandoned, locations: [] }], []);
+
+    renderIncident();
+
+    expect(
+      await screen.findByText("No location received."),
+    ).toBeInTheDocument();
+  });
+});

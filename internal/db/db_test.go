@@ -102,7 +102,7 @@ func TestDatabaseIsPrivate(t *testing.T) {
 
 	t.Cleanup(func() { _ = d.Close() })
 
-	if err := d.UpdateTextRetention(t.Context(), TextRetention{MaxAgeDays: 1}); err != nil {
+	if err := d.UpdateRetention(t.Context(), Retention{MaxAgeDays: 1}); err != nil {
 		t.Fatal(err)
 	}
 

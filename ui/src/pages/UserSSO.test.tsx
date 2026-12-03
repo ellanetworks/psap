@@ -135,12 +135,12 @@ describe("Users and single sign-on", () => {
     const calls = serve(user(), undefined, oidcSettings({ mapped: false }));
     renderAt("/users");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Create" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Email", { exact: false }), {
       target: { value: "sso@example.com" },
     });
-    const create = within(dialog).getByRole("button", { name: "Create" });
+    const create = within(dialog).getByRole("button", { name: "Add" });
     const passwordSwitch = await within(dialog).findByRole("switch", {
       name: "Password",
     });
@@ -175,7 +175,7 @@ describe("Users and single sign-on", () => {
     const { client } = renderAt("/users");
 
     await waitFor(() => expect(client.getQueryData(["oidc"])).toBeDefined());
-    fireEvent.click(await screen.findByRole("button", { name: "Create" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     const dialog = await screen.findByRole("dialog");
     expect(
       within(dialog).queryByRole("switch", { name: "Password" }),
@@ -183,7 +183,7 @@ describe("Users and single sign-on", () => {
     fireEvent.change(within(dialog).getByLabelText("Email", { exact: false }), {
       target: { value: "pw@example.com" },
     });
-    const create = within(dialog).getByRole("button", { name: "Create" });
+    const create = within(dialog).getByRole("button", { name: "Add" });
     expect(create).toBeDisabled();
     fireEvent.change(
       within(dialog).getByLabelText("Password", {

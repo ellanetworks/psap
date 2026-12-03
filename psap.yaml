@@ -1,3 +1,4 @@
+element_id: psap.example.org
 logging:
   level: info
 db:

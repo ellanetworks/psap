@@ -134,13 +134,14 @@ export default function SIPTrunks() {
   return (
     <Box>
       <PageHeader
+        variant="section"
         id="sip-trunks"
         title="SIP Trunks"
         count={trunks.data?.length}
         description="Networks that send emergency calls to this PSAP."
         action={
           <Button variant="contained" onClick={() => setEditing("new")}>
-            Add SIP Trunk
+            Add
           </Button>
         }
       />

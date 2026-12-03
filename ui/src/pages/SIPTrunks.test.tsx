@@ -8,6 +8,9 @@ const trunk: SIPTrunk = {
   name: "ella-ims",
   enabled: true,
   inbound_cidrs: ["10.90.3.0/24"],
+  callback_uri: "",
+  callback_number: "",
+  smsc: "",
 };
 
 describe("SIP Trunks", () => {
@@ -41,14 +44,14 @@ describe("SIP Trunks", () => {
           }
           return json(200, { result: { items: [] } });
         },
+        "/api/v1/smscs": () =>
+          json(200, { result: { items: [{ name: "ella-smsc" }] } }),
       }),
     );
 
     renderWithClient(<SIPTrunks />, "/");
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Add SIP Trunk" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     fireEvent.change(screen.getByRole("textbox", { name: /^Name/ }), {
       target: { value: "ella-ims" },
     });
@@ -58,6 +61,16 @@ describe("SIP Trunks", () => {
         target: { value: "10.90.3.0/24, 2001:db8::/32" },
       },
     );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Callback address/ }),
+      { target: { value: "sip:10.90.3.2:5060" } },
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Callback number/ }),
+      { target: { value: "+16135550100" } },
+    );
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "SMSC" }));
+    fireEvent.click(await screen.findByRole("option", { name: "ella-smsc" }));
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     await waitFor(() =>
@@ -65,6 +78,9 @@ describe("SIP Trunks", () => {
         name: "ella-ims",
         enabled: true,
         inbound_cidrs: ["10.90.3.0/24", "2001:db8::/32"],
+        callback_uri: "sip:10.90.3.2:5060",
+        callback_number: "+16135550100",
+        smsc: "ella-smsc",
       }),
     );
   });
@@ -79,9 +95,7 @@ describe("SIP Trunks", () => {
 
     renderWithClient(<SIPTrunks />, "/");
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Add SIP Trunk" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     fireEvent.change(screen.getByRole("textbox", { name: /^Name/ }), {
       target: { value: "ella-ims" },
     });

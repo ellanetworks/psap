@@ -148,12 +148,25 @@ func (a *Agent) prepare(ctx context.Context, req *sip.Request) error {
 		target.Scheme = "sips"
 	}
 
+	flow, err := a.flow(ctx, target)
+	if err != nil {
+		return err
+	}
+
+	req.Flow = flow
+	req.Header.Prepend("Via", sip.NewVia(flow.Transport, flow.Local).String())
+
+	return nil
+}
+
+// RFC 3263 section 4
+func (a *Agent) flow(ctx context.Context, target sip.URI) (sip.Flow, error) {
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
 
 	servers, err := a.resolver.Resolve(ctx, target)
 	if err != nil {
-		return err
+		return sip.Flow{}, err
 	}
 
 	for _, srv := range servers {
@@ -169,16 +182,12 @@ func (a *Agent) prepare(ctx context.Context, req *sip.Request) error {
 
 		for _, addr := range a.cfg.Addresses {
 			if addr.Is4() == srv.Addr.Addr().Unmap().Is4() {
-				local := netip.AddrPortFrom(addr, uint16(port))
-				req.Flow = sip.Flow{Transport: srv.Transport, Local: local, Remote: srv.Addr}
-				req.Header.Prepend("Via", sip.NewVia(srv.Transport, local).String())
-
-				return nil
+				return sip.Flow{Transport: srv.Transport, Local: netip.AddrPortFrom(addr, uint16(port)), Remote: srv.Addr}, nil
 			}
 		}
 	}
 
-	return fmt.Errorf("sipua: no SIP address of the family of the servers of %s", target.Host)
+	return sip.Flow{}, fmt.Errorf("sipua: no SIP address of the family of the servers of %s", target.Host)
 }
 
 func (a *Agent) onInvite(ctx context.Context, r *ua.Request) ua.Handler {

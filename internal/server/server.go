@@ -17,6 +17,7 @@ import (
 	"github.com/ellanetworks/psap/internal/calls"
 	"github.com/ellanetworks/psap/internal/config"
 	"github.com/ellanetworks/psap/internal/db"
+	"github.com/ellanetworks/psap/internal/emergency"
 	"github.com/ellanetworks/psap/internal/esme"
 	"github.com/ellanetworks/psap/internal/media"
 	"github.com/ellanetworks/psap/internal/oidc"
@@ -45,6 +46,7 @@ const (
 )
 
 type Config struct {
+	ElementID      string
 	Listener       net.Listener
 	TLS            *tls.Config
 	DBPath         string
@@ -66,6 +68,10 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			_ = cfg.Listener.Close()
 		}
 	}()
+
+	if err := emergency.ValidElementID(cfg.ElementID); err != nil {
+		return fmt.Errorf("element ID %q: %w", cfg.ElementID, err)
+	}
 
 	if c := cfg.BcryptCost; c != 0 && (c < bcrypt.MinCost || c > bcrypt.MaxCost) {
 		return fmt.Errorf("bcrypt cost %d is out of range [%d, %d]", c, bcrypt.MinCost, bcrypt.MaxCost)
@@ -111,7 +117,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	notifier := texts.NewNotifier()
 	handler := &deliverer{}
 	esmes := esme.New(esme.Config{Handler: handler, Logger: cfg.Logger})
-	messaging := texts.New(texts.Config{Store: database, Sender: esmes, Notifier: notifier, Logger: cfg.Logger})
+	messaging := texts.New(texts.Config{ElementID: cfg.ElementID, Store: database, Sender: esmes, Notifier: notifier, Logger: cfg.Logger})
 	handler.texts = messaging
 
 	maintenanceCtx, stopMaintenance := context.WithCancel(context.WithoutCancel(ctx))
@@ -148,7 +154,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	}
 
 	callService := calls.New(calls.Config{
-		Store: database, Notifier: notifier, Browsers: browsers, Logger: cfg.Logger,
+		ElementID: cfg.ElementID, Store: database, Notifier: notifier, Browsers: browsers, Logger: cfg.Logger,
 		Ports: media.Ports{Min: cfg.Media.RTP.MinPort, Max: cfg.Media.RTP.MaxPort},
 	})
 	trunks := trunkSyncing{DB: database, logger: cfg.Logger}
@@ -168,6 +174,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 		trunks.agent = agent
 		trunks.sync(ctx)
+		callService.SetDialer(agent)
 
 		if err := agent.Start(ctx); err != nil {
 			return fmt.Errorf("start SIP: %w", err)
@@ -190,6 +197,8 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			Metrics: newRegistry(database, requests,
 				slices.Concat(esmes.Collectors(), messaging.Collectors(), callService.Collectors())...),
 			Requests:        requests,
+			ElementID:       cfg.ElementID,
+			Incidents:       database,
 			Texts:           database,
 			Messaging:       messaging,
 			AML:             database,
@@ -432,20 +441,12 @@ func maintain(ctx context.Context, database *db.DB, messaging *texts.Service, lo
 	for {
 		messaging.Expire(ctx)
 
-		if r, err := database.GetTextRetention(ctx); err != nil {
-			logger.WarnContext(ctx, "failed to read the text retention", slog.Any("error", err))
-		} else if n, err := database.DeleteTexts(ctx, time.Now().Add(-time.Duration(r.MaxAgeDays)*24*time.Hour)); err != nil {
-			logger.WarnContext(ctx, "failed to delete old texts", slog.Any("error", err))
+		if r, err := database.GetRetention(ctx); err != nil {
+			logger.WarnContext(ctx, "failed to read the retention", slog.Any("error", err))
+		} else if n, err := database.DeleteIncidents(ctx, time.Now().Add(-time.Duration(r.MaxAgeDays)*24*time.Hour)); err != nil {
+			logger.WarnContext(ctx, "failed to delete old incidents", slog.Any("error", err))
 		} else if n > 0 {
-			logger.InfoContext(ctx, "old texts deleted", slog.Int64("texts", n))
-		}
-
-		if r, err := database.GetCallRetention(ctx); err != nil {
-			logger.WarnContext(ctx, "failed to read the call retention", slog.Any("error", err))
-		} else if n, err := database.DeleteCalls(ctx, time.Now().Add(-time.Duration(r.MaxAgeDays)*24*time.Hour)); err != nil {
-			logger.WarnContext(ctx, "failed to delete old calls", slog.Any("error", err))
-		} else if n > 0 {
-			logger.InfoContext(ctx, "old calls deleted", slog.Int64("calls", n))
+			logger.InfoContext(ctx, "old incidents deleted", slog.Int64("incidents", n))
 		}
 
 		select {

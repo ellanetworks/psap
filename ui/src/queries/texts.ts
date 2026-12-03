@@ -19,9 +19,10 @@ export interface TextPart {
 
 export interface Text {
   id: number;
+  incident_id: string;
   direction: Direction;
-  msisdn: string;
   number: string;
+  emergency_number: string;
   smsc: string;
   encoding: string;
   text: string;
@@ -32,53 +33,25 @@ export interface Text {
   updated_at: string;
 }
 
-export interface Conversation {
-  msisdn: string;
-  number: string;
-  smsc: string;
-  texts: number;
-  last: {
-    id: number;
-    direction: Direction;
-    text: string;
-    status: TextStatus;
-    created_at: string;
-  };
-}
-
 export interface TextCounts {
   since: string;
   received: number;
   sent: number;
 }
 
-export interface Retention {
-  max_age_days: number;
+export const listIncidentTexts = (incident: string) =>
+  apiFetch<{ items: Text[] }>(
+    `/api/v1/texts?incident=${encodeURIComponent(incident)}&limit=500`,
+  ).then((r) => r.items);
+
+export interface SendText {
+  to: string;
+  text: string;
+  from?: string;
+  incident_id?: string;
 }
 
-export const listConversations = () =>
-  apiFetch<{ items: Conversation[] }>("/api/v1/texts/conversations").then(
-    (r) => r.items,
-  );
-
-export const listConversationTexts = (msisdn: string) =>
-  apiFetch<{ items: Text[] }>(
-    `/api/v1/texts?order=desc&limit=500&msisdn=${encodeURIComponent(msisdn)}`,
-  ).then((r) => r.items.reverse());
-
-export const sendText = (to: string, text: string, from?: string) =>
-  apiFetch<Text>("/api/v1/texts", {
-    method: "POST",
-    body: from ? { to, from, text } : { to, text },
-  });
+export const sendText = (t: SendText) =>
+  apiFetch<Text>("/api/v1/texts", { method: "POST", body: t });
 
 export const countTexts = () => apiFetch<TextCounts>("/api/v1/texts/counts");
-
-export const getTextRetention = () =>
-  apiFetch<Retention>("/api/v1/texts/retention");
-
-export const updateTextRetention = (days: number) =>
-  apiFetch<Retention>("/api/v1/texts/retention", {
-    method: "PUT",
-    body: { max_age_days: days },
-  });

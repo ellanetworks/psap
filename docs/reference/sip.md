@@ -69,6 +69,17 @@ Where the callback number of a call comes from.
 | Another SIP URI in `P-Asserted-Identity` | The URI. |
 | No `P-Asserted-Identity` | Empty. |
 
+## Incident
+
+Which [incident](api/incidents.md) a call joins, from the `Call-Info` with `purpose=emergency-IncidentId`.
+
+| `Call-Info` | Incident |
+| ----------- | -------- |
+| The URN of an open incident, or of an incident merged into it | That open incident. |
+| The URN of a closed incident, or of an incident merged into it | That incident, reopened. |
+| A URN that Ella PSAP does not know | A new incident with that URN. |
+| A URN that is not `urn:emergency:uid:incidentid:<10 to 32 letters and digits>:<domain>`, or none | A new incident with a URN of Ella PSAP. |
+
 ## Location
 
 Where the locations of a call come from.
@@ -115,6 +126,30 @@ What Ella PSAP does with the caller's RTP.
 Ella PSAP takes the RTP and RTCP ports from `media.rtp` in the [configuration file](config_file.md). It does not support SRTP, AMR-WB or EVS.
 
 A call that offers no supported codec still rings and is recorded, but cannot be answered.
+
+## Callbacks
+
+Ella PSAP calls a caller back through the [SIP trunk](api/sip_trunks.md) the call came through, when the trunk has a `callback_uri` and the callback number is in international format.
+
+| Element | Value |
+| ------- | ----- |
+| Request-URI and To | `sip:` followed by the callback number, `@` and the host and port of `callback_uri`, with `user=phone` and the other parameters of `callback_uri`. |
+| Destination | The host of `callback_uri`, resolved by RFC 3263. |
+| From | `sip:` followed by the trunk's `callback_number`, `@` and the SIP address, with `user=phone`, or `sip:psap@` and the SIP address when the trunk has no `callback_number`. |
+| `P-Asserted-Identity` | `tel:` followed by the trunk's `callback_number`, when the trunk has one. |
+| `Priority` | `psap-callback` |
+| `Resource-Priority` | `esnet.0` |
+| Body | An SDP offer (see [Media](#media)). |
+
+How a callback ends.
+
+| Case | State |
+| ---- | ----- |
+| `200 OK`, then BYE from either side | `ended` |
+| `408`, `480`, `486`, `487`, `600` or `603` | `unanswered` |
+| No answer within 60 seconds | Ella PSAP sends CANCEL. `unanswered` |
+| The call taker hangs up before an answer | Ella PSAP sends CANCEL. `unanswered` |
+| Another final response, or no response | `failed` |
 
 ## OPTIONS
 

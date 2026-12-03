@@ -1,0 +1,126 @@
+import type { AMLReport } from "@/queries/aml";
+import type { CallState } from "@/queries/calls";
+import { apiFetch } from "@/queries/utils";
+
+export type IncidentState = "open" | "closed" | "merged";
+
+export interface Incident {
+  id: string;
+  state: IncidentState;
+  merged_into: string | null;
+  closed_by: string | null;
+  numbers: string[];
+  calls: number;
+  texts: number;
+  ringing: boolean;
+  live: boolean;
+  last_call: CallState | null;
+  created_at: string;
+  updated_at: string;
+  last_activity_at: string;
+  closed_at: string | null;
+}
+
+export interface IncidentCounts {
+  open: number;
+  active: number;
+}
+
+export interface Retention {
+  max_age_days: number;
+}
+
+export interface IncidentQuery {
+  state?: IncidentState;
+  number?: string;
+  q?: string;
+  start?: string;
+  end?: string;
+}
+
+export const listIncidents = (query: IncidentQuery = {}) => {
+  const params = new URLSearchParams({ order: "desc", limit: "500" });
+  for (const [k, v] of Object.entries(query)) if (v) params.set(k, v);
+  return apiFetch<{ items: Incident[] }>(
+    `/api/v1/incidents?${params.toString()}`,
+  ).then((r) => r.items);
+};
+
+export const getIncident = (id: string) =>
+  apiFetch<Incident>(`/api/v1/incidents/${encodeURIComponent(id)}`);
+
+export const incidentPath = (id: string) =>
+  `/incidents/${encodeURIComponent(id)}`;
+
+export const shortId = (id: string) => {
+  const parts = id.split(":");
+  const unique = parts.length >= 6 ? parts[4] : id;
+  return unique.slice(-8).toUpperCase();
+};
+
+export const closeIncident = (id: string) =>
+  apiFetch<Incident>(`/api/v1/incidents/${encodeURIComponent(id)}/close`, {
+    method: "POST",
+  });
+
+export const createIncident = (number: string) =>
+  apiFetch<Incident>("/api/v1/incidents", {
+    method: "POST",
+    body: number ? { number } : {},
+  });
+
+export const callFromIncident = (id: string, number: string, sdp: string) =>
+  apiFetch<{ id: number; sdp: string }>(
+    `/api/v1/incidents/${encodeURIComponent(id)}/call`,
+    { method: "POST", body: { number, sdp } },
+  );
+
+export const reopenIncident = (id: string) =>
+  apiFetch<Incident>(`/api/v1/incidents/${encodeURIComponent(id)}/reopen`, {
+    method: "POST",
+  });
+
+export const mergeIncident = (id: string, into: string) =>
+  apiFetch<Incident>(`/api/v1/incidents/${encodeURIComponent(id)}/merge`, {
+    method: "POST",
+    body: { into },
+  });
+
+export const countIncidents = () =>
+  apiFetch<IncidentCounts>("/api/v1/incidents/counts");
+
+export const listIncidentAML = (id: string) =>
+  apiFetch<{ items: AMLReport[] }>(
+    `/api/v1/incidents/${encodeURIComponent(id)}/aml`,
+  ).then((r) => r.items);
+
+export const getRetention = () =>
+  apiFetch<Retention>("/api/v1/incidents/retention");
+
+export const updateRetention = (days: number) =>
+  apiFetch<Retention>("/api/v1/incidents/retention", {
+    method: "PUT",
+    body: { max_age_days: days },
+  });
+
+export function incidentStatus(i: Incident): "Open" | "Closed" | "Merged" {
+  if (i.state === "open") return "Open";
+  return i.state === "merged" ? "Merged" : "Closed";
+}
+
+export const STATUS_COLORS = {
+  Open: "info",
+  Merged: "default",
+  Closed: "default",
+} as const;
+
+export function incidentCall(i: Incident): "Ringing" | "In progress" | null {
+  if (i.ringing) return "Ringing";
+  if (i.live) return "In progress";
+  return null;
+}
+
+export const CALL_COLORS = {
+  Ringing: "error",
+  "In progress": "success",
+} as const;

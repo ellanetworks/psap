@@ -3,13 +3,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import CallControls from "@/components/CallControls";
 import type { Call } from "@/queries/calls";
+import { FakePeer, stubMedia, track } from "@/test/media";
 import { callTakerAuth, json, renderWithClient, stubApi } from "@/test/render";
 
 const ringing: Call = {
   id: 7,
+  incident_id:
+    "urn:emergency:uid:incidentid:01KBN3W2D0ABCDEFGHJKMNPQRS:psap.example.org",
+  direction: "in",
+  placed_by: null,
+  end_code: null,
   trunk: "ims",
   service: "urn:service:sos",
-  callback: "+15555550100",
+  callback_of: null,
+  number: "+15555550100",
   state: "ringing",
   locations: [],
   answered_by: null,
@@ -25,63 +32,6 @@ const answered: Call = {
   answered_by: "taker@example.com",
   answered_at: new Date().toISOString(),
 };
-
-class FakePeer {
-  static last: FakePeer | null = null;
-  iceGatheringState = "complete";
-  connectionState = "new";
-  localDescription: { sdp: string } | null = null;
-  remote: { type: string; sdp: string } | null = null;
-  closed = false;
-  tracks = 0;
-  onconnectionstatechange: (() => void) | null = null;
-  ontrack: (() => void) | null = null;
-
-  constructor() {
-    FakePeer.last = this;
-  }
-
-  addTrack() {
-    this.tracks++;
-  }
-
-  createOffer() {
-    return Promise.resolve({ type: "offer", sdp: "v=0 browser offer" });
-  }
-
-  setLocalDescription(d: { sdp: string }) {
-    this.localDescription = d;
-    return Promise.resolve();
-  }
-
-  setRemoteDescription(d: { type: string; sdp: string }) {
-    this.remote = d;
-    this.connectionState = "connected";
-    this.onconnectionstatechange?.();
-    return Promise.resolve();
-  }
-
-  addEventListener() {}
-
-  removeEventListener() {}
-
-  close() {
-    this.closed = true;
-  }
-}
-
-const track = { enabled: true, stop: vi.fn() };
-
-function stubMedia(
-  getUserMedia = vi.fn().mockResolvedValue({
-    getTracks: () => [track],
-    getAudioTracks: () => [track],
-  }),
-) {
-  vi.stubGlobal("RTCPeerConnection", FakePeer);
-  vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getUserMedia } });
-  return getUserMedia;
-}
 
 function Harness() {
   const [call, setCall] = useState(ringing);
@@ -119,7 +69,7 @@ describe("CallControls", () => {
       }),
     );
 
-    renderWithClient(<Harness />, undefined, callTakerAuth);
+    renderWithClient(<Harness />, "/", callTakerAuth);
 
     fireEvent.click(screen.getByRole("button", { name: "Answer" }));
 
@@ -146,7 +96,7 @@ describe("CallControls", () => {
     const answer = vi.fn(() => json(200, { result: { sdp: "v=0" } }));
     vi.stubGlobal("fetch", stubApi({ "/api/v1/calls/7/answer": answer }));
 
-    renderWithClient(<CallControls call={ringing} />, undefined, callTakerAuth);
+    renderWithClient(<CallControls call={ringing} />, "/", callTakerAuth);
 
     fireEvent.click(screen.getByRole("button", { name: "Answer" }));
 
@@ -166,7 +116,7 @@ describe("CallControls", () => {
       }),
     );
 
-    renderWithClient(<CallControls call={ringing} />, undefined, callTakerAuth);
+    renderWithClient(<CallControls call={ringing} />, "/", callTakerAuth);
 
     fireEvent.click(screen.getByRole("button", { name: "Answer" }));
 
@@ -181,11 +131,7 @@ describe("CallControls", () => {
     const hangup = vi.fn(() => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", stubApi({ "/api/v1/calls/7/hangup": hangup }));
 
-    renderWithClient(
-      <CallControls call={answered} />,
-      undefined,
-      callTakerAuth,
-    );
+    renderWithClient(<CallControls call={answered} />, "/", callTakerAuth);
 
     expect(
       screen.getByText(/with no audio in this browser/),
@@ -202,23 +148,81 @@ describe("CallControls", () => {
   it("names the call taker who answered", () => {
     renderWithClient(
       <CallControls call={{ ...answered, answered_by: "other@example.com" }} />,
-      undefined,
+      "/",
       callTakerAuth,
     );
 
     expect(
       screen.getByText(/Answered by other@example.com/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    for (const b of screen.getAllByRole("button")) expect(b).toBeDisabled();
   });
 
-  it("shows nothing for an abandoned call", () => {
+  it("keeps its buttons in place, disabled, without a call", () => {
+    renderWithClient(<CallControls />, "/", callTakerAuth);
+
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "Call back",
+      "Mute",
+      "Hang up",
+    ]);
+    for (const b of buttons) expect(b).toBeDisabled();
+  });
+
+  it("keeps the same slots while a call rings", () => {
+    renderWithClient(<CallControls call={ringing} />, "/", callTakerAuth);
+
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Answer",
+      "Mute",
+      "Hang up",
+    ]);
+    expect(screen.getByText("Ringing")).toBeInTheDocument();
+  });
+
+  it("lets the call taker hang up a callback that rings", async () => {
+    stubMedia();
+    const hangup = vi.fn(() => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", stubApi({ "/api/v1/calls/9/hangup": hangup }));
+
     renderWithClient(
-      <CallControls call={{ ...ringing, state: "abandoned" }} />,
-      undefined,
+      <CallControls
+        call={{
+          ...ringing,
+          id: 9,
+          direction: "out",
+          state: "calling",
+          placed_by: "taker@example.com",
+        }}
+      />,
+      "/",
       callTakerAuth,
     );
 
-    expect(screen.queryByLabelText("Call controls")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hang up" }));
+
+    await waitFor(() => expect(hangup).toHaveBeenCalled());
+  });
+
+  it("names the call taker who placed a callback", () => {
+    renderWithClient(
+      <CallControls
+        call={{
+          ...ringing,
+          id: 9,
+          direction: "out",
+          state: "calling",
+          placed_by: "other@example.com",
+        }}
+      />,
+      "/",
+      callTakerAuth,
+    );
+
+    expect(
+      screen.getByText(/Called back by other@example.com/),
+    ).toBeInTheDocument();
+    for (const b of screen.getAllByRole("button")) expect(b).toBeDisabled();
   });
 });

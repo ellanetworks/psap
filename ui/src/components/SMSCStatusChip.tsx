@@ -29,7 +29,7 @@ export default function SMSCStatusChip({ smsc }: { smsc: SMSC }) {
       label={LABELS[status]}
       color={COLORS[status]}
       size="small"
-      variant={status === "disabled" ? "outlined" : "filled"}
+      variant="outlined"
     />
   );
 

@@ -60,6 +60,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- define "ella-psap.config" -}}
 {{- $user := deepCopy .Values.config }}
 {{- $base := dict
+  "element_id" (printf "%s.%s.svc.cluster.local" (include "ella-psap.fullname" .) .Release.Namespace)
   "db" (dict "path" "/data/psap.db")
   "api" (dict "address" "0.0.0.0" "port" 5040)
 }}

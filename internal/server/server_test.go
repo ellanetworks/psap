@@ -55,6 +55,7 @@ func startWith(t *testing.T, frontend fstest.MapFS, dbPath string, sip *config.S
 
 	go func() {
 		done <- server.Run(ctx, server.Config{
+			ElementID:  "psap.test",
 			Listener:   ln,
 			DBPath:     dbPath,
 			Frontend:   frontend,
@@ -178,12 +179,12 @@ func TestAPIOverHTTP(t *testing.T) {
 		t.Fatalf("readyz = %d, want 200", code)
 	}
 
-	code, raw := r.call(t, http.DefaultClient, http.MethodPut, "/api/v1/texts/retention", api.Retention{MaxAgeDays: 2})
+	code, raw := r.call(t, http.DefaultClient, http.MethodPut, "/api/v1/incidents/retention", api.Retention{MaxAgeDays: 2})
 	if code != http.StatusOK {
 		t.Fatalf("PUT retention = %d %s", code, raw)
 	}
 
-	code, raw = r.call(t, http.DefaultClient, http.MethodGet, "/api/v1/texts/retention", nil)
+	code, raw = r.call(t, http.DefaultClient, http.MethodGet, "/api/v1/incidents/retention", nil)
 	if got := decode[api.Retention](t, raw); code != http.StatusOK || got != (api.Retention{MaxAgeDays: 2}) {
 		t.Fatalf("GET retention = %d %+v", code, got)
 	}
@@ -248,7 +249,8 @@ func TestRunFailsWhenListenerCloses(t *testing.T) {
 	}
 
 	if err := server.Run(t.Context(), server.Config{
-		Listener: ln, DBPath: filepath.Join(t.TempDir(), "psap.db"), Frontend: fstest.MapFS{}, Logger: rec.Logger(),
+		ElementID: "psap.test",
+		Listener:  ln, DBPath: filepath.Join(t.TempDir(), "psap.db"), Frontend: fstest.MapFS{}, Logger: rec.Logger(),
 	}); err == nil {
 		t.Fatal("Run returned nil, want a serve error")
 	}
@@ -265,7 +267,8 @@ func TestRunFailsWithoutDatabase(t *testing.T) {
 	}
 
 	if err := server.Run(t.Context(), server.Config{
-		Listener: ln, DBPath: filepath.Join(t.TempDir(), "missing", "psap.db"), Frontend: fstest.MapFS{},
+		ElementID: "psap.test",
+		Listener:  ln, DBPath: filepath.Join(t.TempDir(), "missing", "psap.db"), Frontend: fstest.MapFS{},
 		Logger: rec.Logger(),
 	}); err == nil {
 		t.Fatal("Run returned nil, want a database error")

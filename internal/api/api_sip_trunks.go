@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/netip"
 
+	"github.com/ellanetworks/ims/sip"
 	"github.com/ellanetworks/psap/internal/db"
+	"github.com/ellanetworks/psap/internal/sipua"
 )
 
 const maxInboundCIDRs = 16
@@ -21,15 +23,21 @@ type sipTrunkStore interface {
 }
 
 type SIPTrunk struct {
-	Name         string   `json:"name"`
-	Enabled      bool     `json:"enabled"`
-	InboundCIDRs []string `json:"inbound_cidrs"`
+	Name           string   `json:"name"`
+	Enabled        bool     `json:"enabled"`
+	InboundCIDRs   []string `json:"inbound_cidrs"`
+	CallbackURI    string   `json:"callback_uri"`
+	CallbackNumber string   `json:"callback_number"`
+	SMSC           string   `json:"smsc"`
 }
 
 type SIPTrunkParams struct {
-	Name         string   `json:"name"`
-	Enabled      *bool    `json:"enabled"`
-	InboundCIDRs []string `json:"inbound_cidrs"`
+	Name           string   `json:"name"`
+	Enabled        *bool    `json:"enabled"`
+	InboundCIDRs   []string `json:"inbound_cidrs"`
+	CallbackURI    string   `json:"callback_uri"`
+	CallbackNumber string   `json:"callback_number"`
+	SMSC           string   `json:"smsc"`
 }
 
 type ListSIPTrunksResponse struct {
@@ -45,7 +53,26 @@ func (p SIPTrunkParams) trunk() (db.SIPTrunk, string) {
 		return db.SIPTrunk{}, fmt.Sprintf("inbound_cidrs must have 1 to %d networks", maxInboundCIDRs)
 	}
 
-	t := db.SIPTrunk{Name: p.Name, Enabled: p.Enabled == nil || *p.Enabled}
+	t := db.SIPTrunk{Name: p.Name, Enabled: p.Enabled == nil || *p.Enabled, SMSC: p.SMSC}
+
+	if p.CallbackURI != "" {
+		u, err := sip.ParseURI(p.CallbackURI)
+		if err != nil || !u.IsSIP() || u.Host == "" || u.User != "" || u.Headers != "" {
+			return db.SIPTrunk{}, "callback_uri must be a SIP URI of the network, such as sip:ibcf.example.com:5060"
+		}
+
+		t.CallbackURI = p.CallbackURI
+	}
+
+	if p.CallbackNumber != "" {
+		n, ok := sipua.GlobalNumber(p.CallbackNumber)
+		if !ok {
+			return db.SIPTrunk{}, "callback_number must be a number in international format, such as +16135550100"
+		}
+
+		t.CallbackNumber = n
+	}
+
 	seen := map[netip.Prefix]bool{}
 
 	for _, c := range p.InboundCIDRs {
@@ -75,7 +102,10 @@ func (p SIPTrunkParams) trunk() (db.SIPTrunk, string) {
 }
 
 func sipTrunkResponse(t db.SIPTrunk) SIPTrunk {
-	out := SIPTrunk{Name: t.Name, Enabled: t.Enabled, InboundCIDRs: make([]string, 0, len(t.InboundCIDRs))}
+	out := SIPTrunk{
+		Name: t.Name, Enabled: t.Enabled, InboundCIDRs: make([]string, 0, len(t.InboundCIDRs)), CallbackURI: t.CallbackURI,
+		CallbackNumber: t.CallbackNumber, SMSC: t.SMSC,
+	}
 	for _, c := range t.InboundCIDRs {
 		out.InboundCIDRs = append(out.InboundCIDRs, c.String())
 	}
@@ -121,6 +151,10 @@ func createSIPTrunk(a *auth) http.Handler {
 		}
 
 		t, msg := params.trunk()
+		if msg == "" {
+			msg = knownSMSC(r, cfg, t.SMSC)
+		}
+
 		if msg != "" {
 			writeError(r.Context(), w, http.StatusBadRequest, msg, nil, cfg.Logger)
 			return
@@ -154,6 +188,10 @@ func updateSIPTrunk(a *auth) http.Handler {
 		params.Name = name
 
 		t, msg := params.trunk()
+		if msg == "" {
+			msg = knownSMSC(r, cfg, t.SMSC)
+		}
+
 		if msg != "" {
 			writeError(r.Context(), w, http.StatusBadRequest, msg, nil, cfg.Logger)
 			return
@@ -197,4 +235,16 @@ func writeSIPTrunkError(cfg Config, w http.ResponseWriter, r *http.Request, err 
 	}
 
 	return true
+}
+
+func knownSMSC(r *http.Request, cfg Config, name string) string {
+	if name == "" {
+		return ""
+	}
+
+	if _, err := cfg.SMSCs.GetSMSC(r.Context(), name); err != nil {
+		return fmt.Sprintf("smsc: no SMSC is named %q", name)
+	}
+
+	return ""
 }

@@ -15,14 +15,17 @@ import (
 const MaxSIPTrunks = 16
 
 type SIPTrunk struct {
-	ID           int64
-	Name         string
-	Enabled      bool
-	InboundCIDRs []netip.Prefix
-	CreatedAt    time.Time
+	ID             int64
+	Name           string
+	Enabled        bool
+	InboundCIDRs   []netip.Prefix
+	CallbackURI    string
+	CallbackNumber string
+	SMSC           string
+	CreatedAt      time.Time
 }
 
-const sipTrunkColumns = `id, name, enabled, inbound_cidrs, created_at`
+const sipTrunkColumns = `id, name, enabled, inbound_cidrs, callback_uri, callback_number, smsc, created_at`
 
 func scanSIPTrunk(row scanner) (SIPTrunk, error) {
 	var (
@@ -31,7 +34,8 @@ func scanSIPTrunk(row scanner) (SIPTrunk, error) {
 		created int64
 	)
 
-	if err := row.Scan(&t.ID, &t.Name, &t.Enabled, &cidrs, &created); err != nil {
+	if err := row.Scan(&t.ID, &t.Name, &t.Enabled, &cidrs, &t.CallbackURI, &t.CallbackNumber, &t.SMSC,
+		&created); err != nil {
 		return SIPTrunk{}, err
 	}
 
@@ -103,8 +107,9 @@ func (d *DB) CreateSIPTrunk(ctx context.Context, t SIPTrunk) (_ SIPTrunk, err er
 			return SIPTrunk{}, ErrTooMany
 		}
 
-		res, err := tx.ExecContext(ctx, `INSERT INTO sip_trunks (name, enabled, inbound_cidrs, created_at) VALUES (?, ?, ?, ?)`,
-			t.Name, t.Enabled, cidrs, t.CreatedAt.UnixMilli())
+		res, err := tx.ExecContext(ctx, `INSERT INTO sip_trunks (name, enabled, inbound_cidrs, callback_uri, callback_number,
+			smsc, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, t.Name, t.Enabled, cidrs, t.CallbackURI, t.CallbackNumber, t.SMSC,
+			t.CreatedAt.UnixMilli())
 		if isConstraint(err, sqlite3.ErrConstraintUnique) {
 			return SIPTrunk{}, ErrDuplicate
 		}
@@ -129,8 +134,8 @@ func (d *DB) UpdateSIPTrunk(ctx context.Context, t SIPTrunk) (err error) {
 	}
 
 	return d.exec(ctx, "update SIP trunk", func(tx querier) error {
-		res, err := tx.ExecContext(ctx, `UPDATE sip_trunks SET enabled = ?, inbound_cidrs = ? WHERE name = ?`,
-			t.Enabled, cidrs, t.Name)
+		res, err := tx.ExecContext(ctx, `UPDATE sip_trunks SET enabled = ?, inbound_cidrs = ?, callback_uri = ?,
+			callback_number = ?, smsc = ? WHERE name = ?`, t.Enabled, cidrs, t.CallbackURI, t.CallbackNumber, t.SMSC, t.Name)
 		if err != nil {
 			return err
 		}

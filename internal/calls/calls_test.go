@@ -16,6 +16,7 @@ import (
 
 	"github.com/ellanetworks/psap/internal/calls"
 	"github.com/ellanetworks/psap/internal/db"
+	"github.com/ellanetworks/psap/internal/emergency"
 	"github.com/ellanetworks/psap/internal/media"
 	"github.com/ellanetworks/psap/internal/sipua"
 )
@@ -33,9 +34,10 @@ func outlives(ctx context.Context) error {
 type store struct {
 	mu    sync.Mutex
 	calls map[int64]db.Call
+	urns  [][]string
 }
 
-func (s *store) InsertCall(ctx context.Context, c db.Call) (db.Call, error) {
+func (s *store) InsertCall(ctx context.Context, c db.Call, urns ...string) (db.Call, error) {
 	if err := outlives(ctx); err != nil {
 		return db.Call{}, err
 	}
@@ -44,7 +46,18 @@ func (s *store) InsertCall(ctx context.Context, c db.Call) (db.Call, error) {
 	defer s.mu.Unlock()
 
 	c.ID = int64(len(s.calls) + 1)
+
+	if c.IncidentID == 0 {
+		c.IncidentID = c.ID
+
+		s.urns = append(s.urns, urns)
+	}
+
 	c.State = db.CallRinging
+	if c.Direction == db.DirectionOut {
+		c.State = db.CallCalling
+	}
+
 	s.calls[c.ID] = c
 
 	return c, nil
@@ -84,7 +97,7 @@ func (s *store) AnswerCall(ctx context.Context, id int64, by string) error {
 	return nil
 }
 
-func (s *store) EndCall(ctx context.Context, id int64, state string) error {
+func (s *store) ConnectCall(ctx context.Context, id int64) error {
 	if err := outlives(ctx); err != nil {
 		return err
 	}
@@ -93,17 +106,51 @@ func (s *store) EndCall(ctx context.Context, id int64, state string) error {
 	defer s.mu.Unlock()
 
 	c := s.calls[id]
-	c.State = state
+	if c.State != db.CallCalling {
+		return db.ErrNotFound
+	}
+
+	c.State, c.AnsweredBy = db.CallAnswered, c.PlacedBy
 	s.calls[id] = c
 
 	return nil
 }
 
-func (s *store) first() db.Call {
+func (s *store) EndCall(ctx context.Context, id int64, state string, code int) error {
+	if err := outlives(ctx); err != nil {
+		return err
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return s.calls[1]
+	c := s.calls[id]
+	c.State, c.EndCode = state, code
+	s.calls[id] = c
+
+	return nil
+}
+
+func (s *store) GetCall(_ context.Context, id int64) (db.Call, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	c, ok := s.calls[id]
+	if !ok {
+		return db.Call{}, db.ErrNotFound
+	}
+
+	return c, nil
+}
+
+func (s *store) get(id int64) db.Call {
+	c, _ := s.GetCall(context.Background(), id)
+
+	return c
+}
+
+func (s *store) first() db.Call {
+	return s.get(1)
 }
 
 type notifier struct{}
@@ -153,9 +200,17 @@ func start(t *testing.T) (*phone, *store) {
 func startWith(t *testing.T, browsers *media.Browsers) (*phone, *store, *calls.Service) {
 	t.Helper()
 
+	p, st, svc, _ := startAgent(t, browsers)
+
+	return p, st, svc
+}
+
+func startAgent(t *testing.T, browsers *media.Browsers) (*phone, *store, *calls.Service, *sipua.Agent) {
+	t.Helper()
+
 	st := &store{calls: map[int64]db.Call{}}
 	svc := calls.New(calls.Config{
-		Store: st, Notifier: notifier{}, RingInterval: 200 * time.Millisecond, Browsers: browsers,
+		ElementID: "psap.test", Store: st, Notifier: notifier{}, RingInterval: 200 * time.Millisecond, CallbackTimeout: 2 * time.Second, Browsers: browsers,
 		Ports: media.Ports{Min: 40000, Max: 49998}, Logger: slog.New(slog.DiscardHandler),
 	})
 	port := freePort(t)
@@ -168,6 +223,7 @@ func startWith(t *testing.T, browsers *media.Browsers) (*phone, *store, *calls.S
 	}
 
 	agent.SetTrunks([]db.SIPTrunk{{Name: "ims", Enabled: true, InboundCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}})
+	svc.SetDialer(agent)
 
 	if err := agent.Start(t.Context()); err != nil {
 		t.Fatal(err)
@@ -187,7 +243,8 @@ func startWith(t *testing.T, browsers *media.Browsers) (*phone, *store, *calls.S
 
 	t.Cleanup(func() { _ = conn.Close() })
 
-	return &phone{t: t, conn: conn, psap: "127.0.0.1:" + strconv.Itoa(port), callID: t.Name() + "@ims.example.com"}, st, svc
+	return &phone{t: t, conn: conn, psap: "127.0.0.1:" + strconv.Itoa(port), callID: t.Name() + "@ims.example.com"}, st, svc,
+		agent
 }
 
 func (p *phone) send(msg string) {
@@ -257,6 +314,42 @@ func TestRingingRepeats(t *testing.T) {
 	p.expect(180)
 	p.expect(180)
 	p.expect(180)
+}
+
+func TestCallsOpenIncidents(t *testing.T) {
+	t.Parallel()
+
+	p, st := start(t)
+	network := "urn:emergency:uid:incidentid:56f3a91bc2:bcf.example.org"
+
+	p.send(p.request("INVITE", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-i", "1",
+		"Call-Info: <"+network+">;purpose=emergency-IncidentId\r\nContent-Type: application/sdp\r\n", sdp))
+	p.expect(180)
+
+	p.callID = "second@ims.example.com"
+	p.send(p.request("INVITE", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-j", "1", "Content-Type: application/sdp\r\n", sdp))
+
+	deadline := time.Now().Add(5 * time.Second)
+
+	for {
+		st.mu.Lock()
+		stored := len(st.urns)
+		st.mu.Unlock()
+
+		if stored == 2 || time.Now().After(deadline) {
+			break
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	st.mu.Lock()
+	defer st.mu.Unlock()
+
+	if len(st.urns) != 2 || len(st.urns[0]) != 2 || st.urns[0][0] != network || st.urns[1][0] != "" ||
+		!emergency.ValidIncidentURN(st.urns[0][1]) || !strings.HasSuffix(st.urns[1][1], ":psap.test") {
+		t.Fatalf("incident URNs = %v", st.urns)
+	}
 }
 
 func TestOptionsFromATrunk(t *testing.T) {

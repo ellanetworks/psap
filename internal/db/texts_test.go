@@ -8,14 +8,14 @@ import (
 
 func inbound(msisdn, number, body string) Text {
 	return Text{
-		Direction: DirectionIn, MSISDN: msisdn, Number: number, SMSC: "smsc", Encoding: "gsm7",
+		Direction: DirectionIn, Number: msisdn, EmergencyNumber: number, SMSC: "smsc", Encoding: "gsm7",
 		Body: body, Status: TextReceived,
 	}
 }
 
 func outbound(body string, parts int) Text {
 	t := Text{
-		Direction: DirectionOut, MSISDN: "15550001", Number: "911", SMSC: "smsc", Encoding: "gsm7",
+		Direction: DirectionOut, Number: "15550001", EmergencyNumber: "911", SMSC: "smsc", Encoding: "gsm7",
 		Body: body, Status: TextSending,
 	}
 
@@ -29,7 +29,7 @@ func outbound(body string, parts int) Text {
 func insert(t *testing.T, d *DB, text Text) Text {
 	t.Helper()
 
-	out, err := d.InsertText(t.Context(), text)
+	out, err := d.InsertText(t.Context(), text, urn())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func insert(t *testing.T, d *DB, text Text) Text {
 	return out
 }
 
-func TestTextsAndConversations(t *testing.T) {
+func TestTexts(t *testing.T) {
 	t.Parallel()
 
 	d := openTestDB(t)
@@ -53,23 +53,21 @@ func TestTextsAndConversations(t *testing.T) {
 		t.Fatalf("GetText = %+v, %v", got, err)
 	}
 
-	convs, err := d.ListConversations(ctx)
-	if err != nil {
-		t.Fatal(err)
+	if reply.IncidentID != first.IncidentID {
+		t.Fatalf("the reply is in incident %d, the text in %d", reply.IncidentID, first.IncidentID)
 	}
 
-	if len(convs) != 3 || convs[1].MSISDN != "15550001" || convs[1].Number != "911" || convs[1].Texts != 2 ||
-		convs[1].LastDirection != DirectionOut || convs[1].LastBody != "on our way" || convs[2].Number != "999" {
-		t.Fatalf("conversations = %+v", convs)
+	if list, err := d.ListTexts(ctx, TextFilter{IncidentID: first.IncidentID}); err != nil || len(list) != 2 {
+		t.Fatalf("texts of the incident = %+v, %v", list, err)
 	}
 
-	list, err := d.ListTexts(ctx, TextFilter{MSISDN: "15550001"})
+	list, err := d.ListTexts(ctx, TextFilter{Number: "15550001"})
 	if err != nil || len(list) != 2 || list[0].ID != first.ID || len(list[1].Parts) != 1 {
 		t.Fatalf("ListTexts = %+v, %v", list, err)
 	}
 
 	list, err = d.ListTexts(ctx, TextFilter{After: first.ID, Direction: DirectionIn})
-	if err != nil || len(list) != 2 || list[1].MSISDN != "15550003" {
+	if err != nil || len(list) != 2 || list[1].Number != "15550003" {
 		t.Fatalf("ListTexts after = %+v, %v", list, err)
 	}
 
@@ -159,28 +157,5 @@ func TestReplyStatus(t *testing.T) {
 
 	if err := d.UpdateTextPart(ctx, failed.ID, TextPart{Part: 9}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("UpdateTextPart of a missing part = %v", err)
-	}
-}
-
-func TestDeleteTexts(t *testing.T) {
-	t.Parallel()
-
-	d := openTestDB(t)
-	ctx := t.Context()
-
-	insert(t, d, inbound("15550001", "911", "old"))
-
-	if n, err := d.DeleteTexts(ctx, time.Now().Add(-time.Hour)); err != nil || n != 0 {
-		t.Fatalf("DeleteTexts before an hour ago = %d, %v", n, err)
-	}
-
-	insert(t, d, outbound("x", 1))
-
-	if n, err := d.DeleteTexts(ctx, time.Time{}); err != nil || n != 2 {
-		t.Fatalf("DeleteTexts = %d, %v", n, err)
-	}
-
-	if list, err := d.ListTexts(ctx, TextFilter{}); err != nil || len(list) != 0 {
-		t.Fatalf("texts after delete = %+v, %v", list, err)
 	}
 }

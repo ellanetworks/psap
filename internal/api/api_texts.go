@@ -14,78 +14,15 @@ import (
 	"github.com/ellanetworks/psap/internal/texts"
 )
 
-const (
-	MaxRetentionDays = 3650
-	maxSettingsBody  = 4 << 10
-)
-
 type textStore interface {
-	GetTextRetention(ctx context.Context) (db.TextRetention, error)
-	UpdateTextRetention(ctx context.Context, r db.TextRetention) error
 	ListTexts(ctx context.Context, f db.TextFilter) ([]db.Text, error)
 	GetText(ctx context.Context, id int64) (db.Text, error)
-	ListConversations(ctx context.Context) ([]db.Conversation, error)
 	CountTexts(ctx context.Context, since time.Time) (int, int, error)
-	DeleteTexts(ctx context.Context, before time.Time) (int64, error)
 }
 
 type Messaging interface {
 	Send(ctx context.Context, s texts.Send) (db.Text, error)
 	Notifier() *texts.Notifier
-}
-
-type Retention struct {
-	MaxAgeDays int `json:"max_age_days"`
-}
-
-func getTextRetention(cfg Config) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ret, err := cfg.Texts.GetTextRetention(r.Context())
-		if err != nil {
-			writeError(r.Context(), w, http.StatusInternalServerError, "Failed to get the text retention", err, cfg.Logger)
-			return
-		}
-
-		writeResponse(r.Context(), w, Retention(ret), http.StatusOK, cfg.Logger)
-	})
-}
-
-func updateTextRetention(a *auth) http.Handler {
-	cfg := a.cfg
-
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var p Retention
-		if !decodeBody(w, r, &p, cfg, maxSettingsBody) {
-			return
-		}
-
-		if msg := p.invalid(); msg != "" {
-			writeError(r.Context(), w, http.StatusBadRequest, msg, nil, cfg.Logger)
-			return
-		}
-
-		if err := cfg.Texts.UpdateTextRetention(r.Context(), db.TextRetention(p)); err != nil {
-			status := http.StatusInternalServerError
-			if errors.Is(err, db.ErrConstraintCheck) {
-				status = http.StatusBadRequest
-			}
-
-			writeError(r.Context(), w, status, "Failed to update the text retention", err, cfg.Logger)
-
-			return
-		}
-
-		a.audit(r, "update_text_retention", principalEmail(r), fmt.Sprintf("Text retention set to %d days", p.MaxAgeDays))
-		writeResponse(r.Context(), w, p, http.StatusOK, cfg.Logger)
-	})
-}
-
-func (p Retention) invalid() string {
-	if p.MaxAgeDays < 1 || p.MaxAgeDays > MaxRetentionDays {
-		return fmt.Sprintf("max_age_days must be between 1 and %d", MaxRetentionDays)
-	}
-
-	return ""
 }
 
 const (
@@ -103,43 +40,24 @@ type TextPart struct {
 }
 
 type Text struct {
-	ID        int64       `json:"id"`
-	Direction string      `json:"direction"`
-	MSISDN    string      `json:"msisdn"`
-	Number    string      `json:"number"`
-	SMSC      string      `json:"smsc"`
-	Encoding  string      `json:"encoding"`
-	Text      string      `json:"text"`
-	Status    string      `json:"status"`
-	Error     string      `json:"error"`
-	Parts     []TextPart  `json:"parts"`
-	PDUs      []texts.PDU `json:"pdus"`
-	CreatedAt time.Time   `json:"created_at"`
-	UpdatedAt time.Time   `json:"updated_at"`
+	ID              int64       `json:"id"`
+	IncidentID      string      `json:"incident_id"`
+	Direction       string      `json:"direction"`
+	Number          string      `json:"number"`
+	EmergencyNumber string      `json:"emergency_number"`
+	SMSC            string      `json:"smsc"`
+	Encoding        string      `json:"encoding"`
+	Text            string      `json:"text"`
+	Status          string      `json:"status"`
+	Error           string      `json:"error"`
+	Parts           []TextPart  `json:"parts"`
+	PDUs            []texts.PDU `json:"pdus"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
 }
 
 type ListTextsResponse struct {
 	Items []Text `json:"items"`
-}
-
-type LastText struct {
-	ID        int64     `json:"id"`
-	Direction string    `json:"direction"`
-	Text      string    `json:"text"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
-type Conversation struct {
-	MSISDN string   `json:"msisdn"`
-	Number string   `json:"number"`
-	SMSC   string   `json:"smsc"`
-	Texts  int      `json:"texts"`
-	Last   LastText `json:"last"`
-}
-
-type ListConversationsResponse struct {
-	Items []Conversation `json:"items"`
 }
 
 type TextCounts struct {
@@ -149,10 +67,11 @@ type TextCounts struct {
 }
 
 type SendTextParams struct {
-	To   string `json:"to"`
-	From string `json:"from"`
-	SMSC string `json:"smsc"`
-	Text string `json:"text"`
+	IncidentID string `json:"incident_id"`
+	To         string `json:"to"`
+	From       string `json:"from"`
+	SMSC       string `json:"smsc"`
+	Text       string `json:"text"`
 }
 
 func textResponse(t db.Text) Text {
@@ -162,7 +81,7 @@ func textResponse(t db.Text) Text {
 	}
 
 	return Text{
-		ID: t.ID, Direction: t.Direction, MSISDN: t.MSISDN, Number: t.Number, SMSC: t.SMSC,
+		ID: t.ID, IncidentID: t.IncidentURN, Direction: t.Direction, Number: t.Number, EmergencyNumber: t.EmergencyNumber, SMSC: t.SMSC,
 		Encoding: t.Encoding, Text: t.Body, Status: t.Status, Error: t.Error, Parts: parts, PDUs: texts.DecodePDUs(t.PDUs),
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
@@ -171,7 +90,7 @@ func textResponse(t db.Text) Text {
 func textFilter(r *http.Request) (db.TextFilter, time.Duration, string) {
 	q := r.URL.Query()
 	f := db.TextFilter{
-		MSISDN: strings.TrimPrefix(q.Get("msisdn"), "+"), Direction: q.Get("direction"), Limit: 100,
+		Number: strings.TrimPrefix(q.Get("number"), "+"), Direction: q.Get("direction"), Limit: 100,
 	}
 
 	switch q.Get("order") {
@@ -225,6 +144,11 @@ func listTexts(cfg Config) http.Handler {
 		f, wait, msg := textFilter(r)
 		if msg != "" {
 			writeError(r.Context(), w, http.StatusBadRequest, msg, nil, cfg.Logger)
+			return
+		}
+
+		var ok bool
+		if f.IncidentID, ok = incidentParam(w, r, cfg); !ok {
 			return
 		}
 
@@ -307,59 +231,41 @@ func sendText(a *auth) http.Handler {
 			return
 		}
 
-		t, err := cfg.Messaging.Send(r.Context(), texts.Send(p))
+		send := texts.Send{To: p.To, From: p.From, SMSC: p.SMSC, Text: p.Text}
+
+		if p.IncidentID != "" {
+			i, err := cfg.Incidents.GetIncidentByURN(r.Context(), p.IncidentID)
+			if err != nil {
+				incidentError(w, r, cfg, "get", err)
+				return
+			}
+
+			send.IncidentID = i.ID
+		}
+
+		t, err := cfg.Messaging.Send(r.Context(), send)
 
 		switch {
+		case errors.Is(err, db.ErrNotFound):
+			writeError(r.Context(), w, http.StatusNotFound, "Incident not found", err, cfg.Logger)
+		case errors.Is(err, db.ErrIncidentClosed):
+			writeError(r.Context(), w, http.StatusConflict, "The incident is closed", err, cfg.Logger)
 		case errors.Is(err, texts.ErrNoSource):
 			writeError(r.Context(), w, http.StatusBadRequest, "from is required: no text from this number to reply to", err,
 				cfg.Logger)
 		case errors.Is(err, texts.ErrNoSMSC):
 			writeError(r.Context(), w, http.StatusBadRequest,
-				"smsc is required: no text from this number, and not exactly one enabled SMSC", err, cfg.Logger)
+				"smsc is required: no text or AML report from this number, and not exactly one connected SMSC", err,
+				cfg.Logger)
 		case errors.Is(err, sms.ErrTooLong):
 			writeError(r.Context(), w, http.StatusBadRequest, "text is too long", err, cfg.Logger)
 		case err != nil:
 			writeError(r.Context(), w, http.StatusInternalServerError, "Failed to send the text", err, cfg.Logger)
 		default:
-			a.audit(r, "send_text", principalEmail(r), fmt.Sprintf("Text %d sent to %s", t.ID, t.MSISDN))
+			a.audit(r, "send_text", principalEmail(r), fmt.Sprintf("Text %d sent to %s in incident %s", t.ID, t.Number,
+				t.IncidentURN))
 			writeResponse(r.Context(), w, textResponse(t), http.StatusCreated, cfg.Logger)
 		}
-	})
-}
-
-func deleteTexts(a *auth) http.Handler {
-	cfg := a.cfg
-
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n, err := cfg.Texts.DeleteTexts(r.Context(), time.Time{})
-		if err != nil {
-			writeError(r.Context(), w, http.StatusInternalServerError, "Failed to delete the texts", err, cfg.Logger)
-			return
-		}
-
-		a.audit(r, "delete_texts", principalEmail(r), fmt.Sprintf("All texts and AML reports deleted (%d texts)", n))
-
-		writeResponse(r.Context(), w, MessageResponse{Message: "Texts deleted"}, http.StatusOK, cfg.Logger)
-	})
-}
-
-func listConversations(cfg Config) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		list, err := cfg.Texts.ListConversations(r.Context())
-		if err != nil {
-			writeError(r.Context(), w, http.StatusInternalServerError, "Failed to list the conversations", err, cfg.Logger)
-			return
-		}
-
-		resp := ListConversationsResponse{Items: make([]Conversation, 0, len(list))}
-		for _, c := range list {
-			resp.Items = append(resp.Items, Conversation{
-				MSISDN: c.MSISDN, Number: c.Number, SMSC: c.SMSC, Texts: c.Texts,
-				Last: LastText{ID: c.LastID, Direction: c.LastDirection, Text: c.LastBody, Status: c.LastStatus, CreatedAt: c.LastAt},
-			})
-		}
-
-		writeResponse(r.Context(), w, resp, http.StatusOK, cfg.Logger)
 	})
 }
 

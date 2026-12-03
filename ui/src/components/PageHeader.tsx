@@ -8,7 +8,9 @@ interface PageHeaderProps {
   count?: number;
   description?: ReactNode;
   action?: ReactNode;
+  filters?: ReactNode;
   parent?: { label: string; to: string };
+  variant?: "page" | "section";
 }
 
 export default function PageHeader({
@@ -17,13 +19,16 @@ export default function PageHeader({
   count,
   description,
   action,
+  filters,
   parent,
+  variant = "page",
 }: PageHeaderProps) {
   const name = parent ? `${parent.label} / ${title}` : title;
+  const section = variant === "section";
 
   useEffect(() => {
-    document.title = `${name} · Ella PSAP`;
-  }, [name]);
+    if (!section) document.title = `${name} · Ella PSAP`;
+  }, [name, section]);
 
   return (
     <Box sx={{ mb: 3 }}>
@@ -70,16 +75,49 @@ export default function PageHeader({
             </Typography>
           </Typography>
         ) : (
-          <Typography id={id} variant="h4" component="h1">
+          <Typography
+            id={id}
+            variant={section ? "h5" : "h4"}
+            component={section ? "h2" : "h1"}
+          >
             {count === undefined ? title : `${title} (${count})`}
           </Typography>
         )}
-        {action}
+        {!filters && action}
       </Box>
       {description && (
-        <Typography variant="body1" color="textSecondary" sx={{ mt: 1 }}>
+        <Typography
+          variant={section ? "body2" : "body1"}
+          color="textSecondary"
+          sx={{ mt: section ? 0.5 : 1 }}
+        >
           {description}
         </Typography>
+      )}
+      {filters && (
+        <Box
+          data-testid="list-page-toolbar"
+          sx={{
+            mt: 2,
+            display: "flex",
+            flexDirection: { xs: "column", sm: "row" },
+            alignItems: { xs: "stretch", sm: "center" },
+            justifyContent: "space-between",
+            gap: 2,
+          }}
+        >
+          <Box
+            sx={{
+              display: "flex",
+              flexDirection: { xs: "column", sm: "row" },
+              alignItems: { xs: "stretch", sm: "center" },
+              gap: 2,
+            }}
+          >
+            {filters}
+          </Box>
+          {action}
+        </Box>
       )}
     </Box>
   );

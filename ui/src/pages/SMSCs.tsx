@@ -102,7 +102,7 @@ export default function SMSCs() {
     {
       field: "status",
       headerName: "Status",
-      width: 140,
+      width: 160,
       sortable: false,
       renderCell: ({ row }) => <SMSCStatusChip smsc={row} />,
     },
@@ -158,13 +158,14 @@ export default function SMSCs() {
   return (
     <Box>
       <PageHeader
+        variant="section"
         id="smscs"
         title="SMSCs"
         count={smscs.data?.length}
         description="SMSCs that deliver emergency texts and AML to this PSAP."
         action={
           <Button variant="contained" onClick={() => setEditing("new")}>
-            Add SMSC
+            Add
           </Button>
         }
       />

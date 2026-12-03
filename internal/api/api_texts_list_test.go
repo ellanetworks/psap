@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,11 +19,15 @@ type okSender struct{}
 
 func (okSender) Submit(context.Context, esme.Origin, *smpp.SubmitSM) (string, error) { return "7", nil }
 
+func (okSender) Sessions(string) ([]esme.Session, bool) {
+	return []esme.Session{{Account: esme.AccountTexts, Status: esme.StatusBound}}, true
+}
+
 func textsHandler(t *testing.T) (http.Handler, *texts.Service) {
 	t.Helper()
 
 	store := openStore(t)
-	svc := texts.New(texts.Config{Store: store, Sender: okSender{}})
+	svc := texts.New(texts.Config{ElementID: "psap.test", Store: store, Sender: okSender{}})
 	cfg := testConfig(t, store)
 	cfg.Messaging = svc
 
@@ -50,8 +55,9 @@ func TestTexts(t *testing.T) {
 	receive(svc, "15550001", "911", "help")
 	receive(svc, "15550002", "999", "fire")
 
-	list := call[api.ListTextsResponse](t, h, http.MethodGet, "/api/v1/texts?msisdn=15550001", "", http.StatusOK)
-	if len(list.Items) != 1 || list.Items[0].Text != "help" || list.Items[0].Number != "911" || list.Items[0].Parts == nil ||
+	list := call[api.ListTextsResponse](t, h, http.MethodGet, "/api/v1/texts?number=15550001", "", http.StatusOK)
+	if len(list.Items) != 1 || list.Items[0].Text != "help" || list.Items[0].EmergencyNumber != "911" ||
+		list.Items[0].Number != "15550001" || list.Items[0].Parts == nil ||
 		len(list.Items[0].PDUs) != 1 || list.Items[0].PDUs[0].Command != "deliver_sm" {
 		t.Fatalf("texts = %+v", list)
 	}
@@ -66,7 +72,7 @@ func TestTexts(t *testing.T) {
 	callError(t, h, http.MethodGet, "/api/v1/texts/abc", "", http.StatusNotFound)
 
 	sent := call[api.Text](t, h, http.MethodPost, "/api/v1/texts", `{"to": "15550001", "text": "on our way"}`, http.StatusCreated)
-	if sent.Direction != "out" || sent.Number != "911" || sent.SMSC != "ella-smsc" || sent.Status != "sent" ||
+	if sent.Direction != "out" || sent.EmergencyNumber != "911" || sent.SMSC != "ella-smsc" || sent.Status != "sent" ||
 		len(sent.Parts) != 1 || sent.Parts[0].MessageID != "7" {
 		t.Fatalf("sent = %+v", sent)
 	}
@@ -76,18 +82,24 @@ func TestTexts(t *testing.T) {
 		t.Fatalf("after = %+v", after)
 	}
 
-	convs := call[api.ListConversationsResponse](t, h, http.MethodGet, "/api/v1/texts/conversations", "", http.StatusOK)
-	if len(convs.Items) != 2 || convs.Items[0].MSISDN != "15550001" || convs.Items[0].Texts != 2 ||
-		convs.Items[0].Last.Text != "on our way" || convs.Items[0].Number != "911" {
-		t.Fatalf("conversations = %+v", convs)
+	thread := call[api.ListTextsResponse](t, h, http.MethodGet, "/api/v1/texts?incident="+url.QueryEscape(sent.IncidentID),
+		"", http.StatusOK)
+	if !strings.HasPrefix(sent.IncidentID, "urn:emergency:uid:incidentid:") || len(thread.Items) != 2 || thread.Items[0].ID != first || thread.Items[1].ID != sent.ID {
+		t.Fatalf("texts of incident %s = %+v", sent.IncidentID, thread)
 	}
+
+	if none := call[api.ListTextsResponse](t, h, http.MethodGet, "/api/v1/texts?incident=x", "", http.StatusOK); len(none.Items) != 0 {
+		t.Fatalf("texts of an unknown incident = %+v", none)
+	}
+
+	callError(t, h, http.MethodPost, "/api/v1/texts", `{"incident_id": "x", "to": "15550001", "text": "x"}`, http.StatusNotFound)
 
 	counts := call[api.TextCounts](t, h, http.MethodGet, "/api/v1/texts/counts", "", http.StatusOK)
 	if counts.Received != 2 || counts.Sent != 1 {
 		t.Fatalf("counts = %+v", counts)
 	}
 
-	call[api.MessageResponse](t, h, http.MethodDelete, "/api/v1/texts", "", http.StatusOK)
+	call[api.MessageResponse](t, h, http.MethodDelete, "/api/v1/incidents", "", http.StatusOK)
 
 	if got := call[api.ListTextsResponse](t, h, http.MethodGet, "/api/v1/texts", "", http.StatusOK); len(got.Items) != 0 {
 		t.Fatalf("texts after delete = %+v", got)

@@ -21,6 +21,7 @@ tags:
   - name: Auth
   - name: Users
   - name: Single sign-on
+  - name: Incidents
   - name: Calls
   - name: Texts
   - name: AML
@@ -621,12 +622,369 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/incidents:
+    get:
+      tags: [Incidents]
+      operationId: listIncidents
+      summary: List incidents
+      parameters:
+        - name: state
+          in: query
+          description: closed leaves out the merged incidents.
+          schema:
+            type: string
+            enum: [open, closed, merged]
+        - name: number
+          in: query
+          description: Only the incidents with a call or text from or to this number.
+          schema:
+            type: string
+        - name: start
+          in: query
+          description: Only the incidents that started at or after this RFC 3339 time.
+          schema:
+            type: string
+            format: date-time
+        - name: end
+          in: query
+          description: Only the incidents that started at or before this RFC 3339 time.
+          schema:
+            type: string
+            format: date-time
+        - name: q
+          in: query
+          description: >-
+            Only the incidents whose ID, URN, number or SIP Call-ID matches. A URN or number matches on part of it.
+          schema:
+            type: string
+            maxLength: 200
+        - name: order
+          in: query
+          description: asc, oldest first, or desc, newest first.
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+        - name: wait
+          in: query
+          description: Seconds to wait for a matching incident when there is none yet.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 30
+            default: 0
+      responses:
+        "200":
+          description: The incidents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListIncidentsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Incidents]
+      operationId: createIncident
+      summary: Create an incident
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateIncidentParams"
+      responses:
+        "201":
+          $ref: "#/components/responses/Incident"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [Incidents]
+      operationId: deleteIncidents
+      summary: Delete every incident without a call in progress, and every AML report
+      responses:
+        "200":
+          $ref: "#/components/responses/Message"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/incidents/counts:
+    get:
+      tags: [Incidents]
+      operationId: countIncidents
+      summary: Count the open incidents
+      responses:
+        "200":
+          description: The counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/IncidentCounts"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/incidents/retention:
+    get:
+      tags: [Incidents]
+      operationId: getRetention
+      summary: Get the retention
+      responses:
+        "200":
+          $ref: "#/components/responses/Retention"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [Incidents]
+      operationId: updateRetention
+      summary: Update the retention
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Retention"
+      responses:
+        "200":
+          $ref: "#/components/responses/Retention"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/incidents/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Incidents]
+      operationId: getIncident
+      summary: Get an incident
+      responses:
+        "200":
+          $ref: "#/components/responses/Incident"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/incidents/{id}/aml:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Incidents]
+      operationId: listIncidentAML
+      summary: List an incident's AML reports
+      responses:
+        "200":
+          description: The AML reports, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListAMLReportsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/incidents/{id}/close:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Incidents]
+      operationId: closeIncident
+      summary: Close an incident
+      responses:
+        "200":
+          $ref: "#/components/responses/Incident"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/incidents/{id}/reopen:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Incidents]
+      operationId: reopenIncident
+      summary: Reopen a closed incident
+      responses:
+        "200":
+          $ref: "#/components/responses/Incident"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/incidents/{id}/call:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Incidents]
+      operationId: callFromIncident
+      summary: Call a number from an incident
+      description: >-
+        Calls the number through the SIP trunk of the incident's latest emergency call, else the only enabled SIP trunk,
+        and connects it to the WebRTC peer that sent the offer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CallParams"
+      responses:
+        "201":
+          description: The call and the WebRTC answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/Callback"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/incidents/{id}/merge:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Incidents]
+      operationId: mergeIncident
+      summary: Merge an incident into another
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MergeIncidentParams"
+      responses:
+        "200":
+          $ref: "#/components/responses/Incident"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/calls:
     get:
       tags: [Calls]
       operationId: listCalls
       summary: List calls
       parameters:
+        - name: incident
+          in: query
+          description: Only the calls of this incident.
+          schema:
+            type: string
         - name: order
           in: query
           description: asc, oldest first, or desc, newest first.
@@ -679,11 +1037,17 @@ paths:
     get:
       tags: [Calls]
       operationId: countCalls
-      summary: Count the calls
+      summary: Count the emergency calls
       parameters:
-        - name: since
+        - name: start
           in: query
-          description: RFC 3339 time. Default 24 hours ago.
+          description: RFC 3339 time. Default 24 hours before end.
+          schema:
+            type: string
+            format: date-time
+        - name: end
+          in: query
+          description: RFC 3339 time, not before start. Default now.
           schema:
             type: string
             format: date-time
@@ -698,42 +1062,6 @@ paths:
                 properties:
                   result:
                     $ref: "#/components/schemas/CallCounts"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-  /api/v1/calls/retention:
-    get:
-      tags: [Calls]
-      operationId: getCallRetention
-      summary: Get the call retention
-      responses:
-        "200":
-          $ref: "#/components/responses/Retention"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "500":
-          $ref: "#/components/responses/InternalError"
-    put:
-      tags: [Calls]
-      operationId: updateCallRetention
-      summary: Update the call retention
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/Retention"
-      responses:
-        "200":
-          $ref: "#/components/responses/Retention"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -765,37 +1093,6 @@ paths:
                 properties:
                   result:
                     $ref: "#/components/schemas/Call"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-  /api/v1/calls/{id}/aml:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: integer
-    get:
-      tags: [Calls]
-      operationId: listCallAML
-      summary: List a call's AML reports
-      responses:
-        "200":
-          description: The AML reports, oldest first
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [result]
-                properties:
-                  result:
-                    $ref: "#/components/schemas/ListAMLReportsResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -874,12 +1171,58 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/calls/{id}/callback:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [Calls]
+      operationId: callBack
+      summary: Call the caller back
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionDescription"
+      responses:
+        "201":
+          description: The callback call and the WebRTC answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/Callback"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/texts:
     get:
       tags: [Texts]
       operationId: listTexts
       summary: List texts
       parameters:
+        - name: incident
+          in: query
+          description: Only the texts of this incident.
+          schema:
+            type: string
         - name: order
           in: query
           description: asc, oldest first, or desc, newest first.
@@ -887,7 +1230,7 @@ paths:
             type: string
             enum: [asc, desc]
             default: asc
-        - name: msisdn
+        - name: number
           in: query
           schema:
             type: string
@@ -949,16 +1292,6 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "500":
           $ref: "#/components/responses/InternalError"
-    delete:
-      tags: [Texts]
-      operationId: deleteTexts
-      summary: Delete every text
-      responses:
-        "200":
-          $ref: "#/components/responses/Message"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
   /api/v1/texts/{id}:
     parameters:
       - name: id
@@ -975,25 +1308,6 @@ paths:
           $ref: "#/components/responses/Text"
         "404":
           $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-  /api/v1/texts/conversations:
-    get:
-      tags: [Texts]
-      operationId: listConversations
-      summary: List the conversations
-      responses:
-        "200":
-          description: One conversation per MSISDN, the latest first
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [result]
-                properties:
-                  result:
-                    $ref: "#/components/schemas/ListConversationsResponse"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -1020,34 +1334,6 @@ paths:
                 properties:
                   result:
                     $ref: "#/components/schemas/TextCounts"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-  /api/v1/texts/retention:
-    get:
-      tags: [Texts]
-      operationId: getTextRetention
-      summary: Get the text retention
-      responses:
-        "200":
-          $ref: "#/components/responses/Retention"
-        "500":
-          $ref: "#/components/responses/InternalError"
-    put:
-      tags: [Texts]
-      operationId: updateTextRetention
-      summary: Update the text retention
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/Retention"
-      responses:
-        "200":
-          $ref: "#/components/responses/Retention"
         "400":
           $ref: "#/components/responses/BadRequest"
         "500":
@@ -1708,24 +1994,133 @@ components:
         type: integer
         default: 0
   schemas:
+    Incident:
+      type: object
+      required: [id, state, merged_into, closed_by, numbers, calls, texts, ringing, live, last_call, created_at,
+        updated_at, last_activity_at, closed_at]
+      properties:
+        id:
+          type: string
+          description: The incident tracking identifier, urn:emergency:uid:incidentid:<unique>:<element ID>.
+        state:
+          type: string
+          enum: [open, closed]
+        merged_into:
+          type: [string, "null"]
+          description: The incident this one was merged into.
+        closed_by:
+          type: [string, "null"]
+          description: The email of the call taker who closed or merged the incident.
+        numbers:
+          type: array
+          description: The numbers of the callers and the phones that texted, the first first.
+          items:
+            type: string
+        calls:
+          type: integer
+        texts:
+          type: integer
+        ringing:
+          type: boolean
+          description: A call of the incident rings.
+        live:
+          type: boolean
+          description: A call of the incident is in progress.
+        last_call:
+          type: [string, "null"]
+          enum: [ringing, calling, answered, abandoned, unanswered, failed, ended, null]
+          description: The state of the incident's latest call. null when it has none.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: [string, "null"]
+          format: date-time
+    ListIncidentsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Incident"
+    IncidentCounts:
+      type: object
+      required: [open, active]
+      properties:
+        open:
+          type: integer
+        active:
+          type: integer
+          description: Open incidents with a call in progress.
+    CreateIncidentParams:
+      type: object
+      additionalProperties: false
+      properties:
+        number:
+          type: string
+          description: The number of the person to contact, in international format. Default none.
+    CallParams:
+      type: object
+      required: [number, sdp]
+      additionalProperties: false
+      properties:
+        number:
+          type: string
+          description: The number to call, in international format.
+        sdp:
+          type: string
+          description: A WebRTC SDP offer with an audio stream in PCMU, with all its ICE candidates.
+    MergeIncidentParams:
+      type: object
+      required: [into]
+      additionalProperties: false
+      properties:
+        into:
+          type: string
+          description: The ID of the open incident that receives the calls and texts.
     Call:
       type: object
-      required: [id, trunk, service, callback, state, locations, answered_by, answered_at, created_at, updated_at, ended_at]
+      required: [id, incident_id, direction, callback_of, placed_by, end_code, trunk, service, number, state, locations,
+        answered_by, answered_at, created_at, updated_at, ended_at]
       properties:
         id:
           type: integer
+        incident_id:
+          type: string
+        direction:
+          type: string
+          enum: [in, out]
+          description: in for an emergency call, out for a call a call taker placed.
+        callback_of:
+          type: [integer, "null"]
+          description: The emergency call that an out call returns. null for another out call, and for an in call.
+        placed_by:
+          type: [string, "null"]
+          description: The email of the call taker who placed an out call.
+        end_code:
+          type: [integer, "null"]
+          description: The SIP status code that ended an out call that was not answered or failed.
         trunk:
           type: string
-          description: The SIP trunk the call came through.
+          description: The SIP trunk the call came or went through.
         service:
           type: string
-          description: The Request-URI, such as urn:service:sos.
-        callback:
+          description: The Request-URI of an in call, such as urn:service:sos. Empty for an out call.
+        number:
           type: string
-          description: The callback number or SIP URI from P-Asserted-Identity. Empty when none.
+          description: >-
+            The other party: the callback number or SIP URI from P-Asserted-Identity of an in call, empty when none, or
+            the number an out call dials.
         state:
           type: string
-          enum: [ringing, answered, abandoned, ended]
+          enum: [ringing, calling, answered, abandoned, unanswered, failed, ended]
         locations:
           type: array
           items:
@@ -1745,6 +2140,16 @@ components:
         ended_at:
           type: [string, "null"]
           format: date-time
+    Callback:
+      type: object
+      required: [id, sdp]
+      properties:
+        id:
+          type: integer
+          description: The ID of the callback call.
+        sdp:
+          type: string
+          description: The WebRTC SDP answer of Ella PSAP.
     SessionDescription:
       type: object
       required: [sdp]
@@ -1830,20 +2235,36 @@ components:
           type: number
     CallCounts:
       type: object
-      required: [since, received, ringing, abandoned]
+      required: [start, end, received, ringing, in_progress, answered, answered_within_15s, answered_within_20s,
+        abandoned]
       properties:
-        since:
+        start:
+          type: string
+          format: date-time
+        end:
           type: string
           format: date-time
         received:
           type: integer
-          description: Calls received since `since`.
+          description: Emergency calls that arrived between start and end.
         ringing:
           type: integer
-          description: Calls ringing now.
+          description: Emergency calls ringing now.
+        in_progress:
+          type: integer
+          description: Calls answered now, and callbacks ringing at the caller now.
+        answered:
+          type: integer
+          description: Calls received between start and end that a call taker answered.
+        answered_within_15s:
+          type: integer
+          description: Answered calls whose answer came 15 seconds or less after they arrived.
+        answered_within_20s:
+          type: integer
+          description: Answered calls whose answer came 20 seconds or less after they arrived.
         abandoned:
           type: integer
-          description: Calls received since `since` that the caller hung up while they rang.
+          description: Calls received between start and end that the caller hung up while they rang.
     ListCallsResponse:
       type: object
       required: [items]
@@ -1854,7 +2275,7 @@ components:
             $ref: "#/components/schemas/Call"
     SIPTrunk:
       type: object
-      required: [name, enabled, inbound_cidrs]
+      required: [name, enabled, inbound_cidrs, callback_uri, callback_number, smsc]
       properties:
         name:
           type: string
@@ -1866,6 +2287,17 @@ components:
           items:
             type: string
             examples: [10.0.0.0/24]
+        callback_uri:
+          type: string
+          description: The SIP URI that callbacks are sent to. Empty when the trunk places no callbacks.
+          examples: ["sip:ibcf.example.com:5060"]
+        callback_number:
+          type: string
+          description: The number that callbacks come from. Empty when none.
+          examples: ["+16135550100"]
+        smsc:
+          type: string
+          description: The SMSC that texts to the trunk's callers go through. Empty when none.
     SIPTrunkParams:
       type: object
       required: [name, inbound_cidrs]
@@ -1883,6 +2315,15 @@ components:
           maxItems: 16
           items:
             type: string
+        callback_uri:
+          type: string
+          description: A sip or sips URI with no user part. Default empty.
+        callback_number:
+          type: string
+          description: A number in international format. Default empty.
+        smsc:
+          type: string
+          description: The name of an SMSC. Default empty.
     ListSIPTrunksResponse:
       type: object
       required: [items]
@@ -2493,20 +2934,22 @@ components:
           type: string
     Text:
       type: object
-      required: [id, direction, msisdn, number, smsc, encoding, text, status, error, parts, pdus, created_at,
-        updated_at]
+      required: [id, incident_id, direction, number, emergency_number, smsc, encoding, text, status, error, parts, pdus,
+        created_at, updated_at]
       properties:
         id:
           type: integer
+        incident_id:
+          type: string
         direction:
           type: string
           enum: [in, out]
-        msisdn:
-          type: string
-          description: The phone.
         number:
           type: string
-          description: The number the phone texted, or the number a text to it is sent from.
+          description: The phone.
+        emergency_number:
+          type: string
+          description: The emergency number the phone texted, or the number a text to it is sent from.
         smsc:
           type: string
         encoding:
@@ -2542,45 +2985,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Text"
-    LastText:
-      type: object
-      required: [id, direction, text, status, created_at]
-      properties:
-        id:
-          type: integer
-        direction:
-          type: string
-          enum: [in, out]
-        text:
-          type: string
-        status:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-    Conversation:
-      type: object
-      required: [msisdn, number, smsc, texts, last]
-      properties:
-        msisdn:
-          type: string
-        number:
-          type: string
-          description: The number of the latest text from the phone.
-        smsc:
-          type: string
-        texts:
-          type: integer
-        last:
-          $ref: "#/components/schemas/LastText"
-    ListConversationsResponse:
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/Conversation"
     TextCounts:
       type: object
       required: [since, received, sent]
@@ -2597,16 +3001,25 @@ components:
       required: [to, text]
       additionalProperties: false
       properties:
+        incident_id:
+          type: string
+          description: >-
+            The open incident the text belongs to. Default the open incident with texts to or from to, else a new
+            incident.
         to:
           type: string
           pattern: "^[0-9]{1,20}$"
         from:
           type: string
           pattern: "^[0-9]{1,20}$"
-          description: Default the number of the latest text from to.
+          description: >-
+            Default the number of the latest text from to, else the callback number of the SIP trunk of the
+            incident's latest emergency call.
         smsc:
           type: string
-          description: Default the SMSC of the latest text from to, else the only enabled SMSC.
+          description: >-
+            Default the SMSC of the latest text from to, else of the latest AML report from to, else the SMSC of the SIP
+            trunk of the incident's latest emergency call, else the only enabled SMSC with a bound texts session.
         text:
           type: string
           minLength: 1
@@ -2822,6 +3235,16 @@ components:
             properties:
               result:
                 $ref: "#/components/schemas/User"
+    Incident:
+      description: The incident
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [result]
+            properties:
+              result:
+                $ref: "#/components/schemas/Incident"
     Text:
       description: The text
       content:

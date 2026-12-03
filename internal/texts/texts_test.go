@@ -3,6 +3,7 @@ package texts_test
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ellanetworks/psap/internal/db"
+	"github.com/ellanetworks/psap/internal/emergency"
 	"github.com/ellanetworks/psap/internal/esme"
 	"github.com/ellanetworks/psap/internal/sms"
 	"github.com/ellanetworks/psap/internal/texts"
@@ -21,6 +23,19 @@ type sender struct {
 	mu        sync.Mutex
 	submitted []*smpp.SubmitSM
 	fail      error
+	bound     map[string]bool
+}
+
+func (s *sender) Sessions(smsc string) ([]esme.Session, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	status := esme.StatusDisconnected
+	if s.bound[smsc] {
+		status = esme.StatusBound
+	}
+
+	return []esme.Session{{Account: esme.AccountAML, Status: esme.StatusBound}, {Account: esme.AccountTexts, Status: status}}, true
 }
 
 func (s *sender) Submit(_ context.Context, _ esme.Origin, sm *smpp.SubmitSM) (string, error) {
@@ -53,7 +68,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Cleanup(func() { _ = d.Close() })
 
 	f := &fixture{db: d, sender: &sender{}, now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
-	f.svc = texts.New(texts.Config{Store: d, Sender: f.sender, Now: func() time.Time { return f.now }})
+	f.svc = texts.New(texts.Config{ElementID: "psap.test", Store: d, Sender: f.sender, Now: func() time.Time { return f.now }})
 
 	return f
 }
@@ -112,7 +127,7 @@ func TestReceive(t *testing.T) {
 	}
 
 	got := list[0]
-	if got.Direction != db.DirectionIn || got.MSISDN != "15550001" || got.Number != "911" || got.SMSC != "ella-smsc" ||
+	if got.Direction != db.DirectionIn || got.Number != "15550001" || got.EmergencyNumber != "911" || got.SMSC != "ella-smsc" ||
 		got.Encoding != "gsm7" || got.Body != "Help, I'm at 5th & Main" || got.Status != db.TextReceived {
 		t.Fatalf("text = %+v", got)
 	}
@@ -220,9 +235,29 @@ func TestSend(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if sent.Direction != db.DirectionOut || sent.Number != "911" || sent.SMSC != "ella-smsc" || sent.Status != db.TextSent ||
+	if sent.Direction != db.DirectionOut || sent.EmergencyNumber != "911" || sent.SMSC != "ella-smsc" || sent.Status != db.TextSent ||
 		len(sent.Parts) != 2 || sent.Parts[0].MessageID != "1" || sent.Parts[1].MessageID != "2" {
 		t.Fatalf("sent = %+v", sent)
+	}
+
+	incident, err := f.db.GetIncident(t.Context(), sent.IncidentID)
+	if err != nil || incident.Texts != 2 || !strings.HasSuffix(incident.URN, ":psap.test") {
+		t.Fatalf("the reply's incident = %+v, %v", incident, err)
+	}
+
+	other, err := f.svc.Send(t.Context(), texts.Send{To: "15550002", From: "911", SMSC: "ella-smsc", Text: "are you safe?"})
+	if err != nil || other.IncidentID == sent.IncidentID {
+		t.Fatalf("a text to another number = %+v, %v, want a new incident", other, err)
+	}
+
+	if err := f.db.CloseIncident(t.Context(), other.IncidentID, "taker@example.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := f.svc.Send(t.Context(), texts.Send{
+		IncidentID: other.IncidentID, To: "15550002", From: "911", SMSC: "ella-smsc", Text: "x",
+	}); !errors.Is(err, db.ErrIncidentClosed) {
+		t.Fatalf("a text from a closed incident = %v, want %v", err, db.ErrIncidentClosed)
 	}
 
 	sm := f.sender.submitted[0]
@@ -267,6 +302,11 @@ func TestSendFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := f.svc.Send(t.Context(), texts.Send{To: "15550001", From: "911", Text: "hello"}); !errors.Is(err, texts.ErrNoSMSC) {
+		t.Fatalf("Send through an SMSC that is not connected = %v, want %v", err, texts.ErrNoSMSC)
+	}
+
+	f.sender.bound = map[string]bool{"only": true}
 	f.sender.fail = esme.ErrNotBound
 
 	sent, err := f.svc.Send(t.Context(), texts.Send{To: "15550001", From: "911", Text: "hello"})
@@ -286,5 +326,77 @@ func TestReceiptForUnknownMessage(t *testing.T) {
 	resp := f.svc.Deliver(t.Context(), origin, nil, deliver("15550001", 0x04, []byte("id:7 stat:UNDELIV")))
 	if resp.Status != smpp.StatusOK || len(f.texts(t)) != 0 {
 		t.Fatalf("status = %s, texts = %+v", resp.Status, f.texts(t))
+	}
+}
+
+func TestSendPicksTheSMSC(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+
+	for _, name := range []string{"down", "up", "aml"} {
+		if _, err := f.db.CreateSMSC(t.Context(), db.SMSC{
+			Name: name, Enabled: true, Addresses: []string{"a:1"}, Texts: db.Account{SystemID: "tcc"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	f.sender.bound = map[string]bool{"up": true}
+
+	sent, err := f.svc.Send(t.Context(), texts.Send{To: "15550001", From: "911", Text: "are you safe?"})
+	if err != nil || sent.SMSC != "up" {
+		t.Fatalf("a text to a phone that never texted = %+v, %v, want the only connected SMSC", sent, err)
+	}
+
+	if _, err := f.db.InsertAMLReport(t.Context(), db.AMLReport{MSISDN: "15550002", SMSC: "aml", Method: "N"}); err != nil {
+		t.Fatal(err)
+	}
+
+	sent, err = f.svc.Send(t.Context(), texts.Send{To: "15550002", From: "911", Text: "are you safe?"})
+	if err != nil || sent.SMSC != "aml" {
+		t.Fatalf("a text to a phone that sent AML = %+v, %v, want the SMSC of the AML report", sent, err)
+	}
+
+	f.sender.bound["down"] = true
+
+	if _, err := f.svc.Send(t.Context(), texts.Send{To: "15550003", From: "911", Text: "x"}); !errors.Is(err, texts.ErrNoSMSC) {
+		t.Fatalf("a text with two connected SMSCs = %v, want %v", err, texts.ErrNoSMSC)
+	}
+}
+
+func TestSendThroughTheSMSCOfTheCallsTrunk(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+
+	for _, name := range []string{"ims-smsc", "other"} {
+		if _, err := f.db.CreateSMSC(t.Context(), db.SMSC{
+			Name: name, Enabled: true, Addresses: []string{"a:1"}, Texts: db.Account{SystemID: "tcc"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	f.sender.bound = map[string]bool{"ims-smsc": true, "other": true}
+
+	if _, err := f.db.CreateSIPTrunk(t.Context(), db.SIPTrunk{
+		Name: "ims", Enabled: true, InboundCIDRs: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}, SMSC: "ims-smsc",
+		CallbackNumber: "+16135550911",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	c, err := f.db.InsertCall(t.Context(), db.Call{
+		CallID: "c1", Trunk: "ims", Service: "urn:service:sos",
+		Number: "+15550004",
+	}, emergency.NewIncidentURN("psap.test", f.now))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sent, err := f.svc.Send(t.Context(), texts.Send{IncidentID: c.IncidentID, To: "15550004", Text: "are you safe?"})
+	if err != nil || sent.SMSC != "ims-smsc" || sent.EmergencyNumber != "16135550911" || sent.IncidentID != c.IncidentID {
+		t.Fatalf("a text to a caller = %+v, %v, want the SMSC of the call's trunk", sent, err)
 	}
 }

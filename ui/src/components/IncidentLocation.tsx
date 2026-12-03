@@ -1,7 +1,6 @@
+import { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Box,
-  Chip,
   Paper,
   Stack,
   Table,
@@ -10,33 +9,71 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
-import CallControls from "@/components/CallControls";
 import CallMap, {
   HANDSET_COLOR,
   NETWORK_COLOR,
   type Handset,
 } from "@/components/CallMap";
-import {
-  amlRows,
-  LOCATION_REFRESH_MS,
-  useNow,
-} from "@/components/LocationPanel";
-import PageHeader from "@/components/PageHeader";
-import { CALLS_REFRESH_MS, STATE_COLORS } from "@/pages/Calls";
-import { located } from "@/queries/aml";
-import {
-  getCall,
-  listCallAML,
-  STATE_LABELS,
-  type CallLocation,
-  type Shape,
-} from "@/queries/calls";
+import { located, METHOD_LABELS, type AMLReport } from "@/queries/aml";
+import type { Call, CallLocation, Shape } from "@/queries/calls";
+import { listIncidentAML, type Incident } from "@/queries/incidents";
 import { civicDetails, formatCivic } from "@/utils/civic";
 import { formatTimestamp } from "@/utils/dates";
 import { centroid, corners } from "@/utils/shapes";
+
+export const LOCATION_REFRESH_MS = 2000;
+const NOW_REFRESH_MS = 15000;
+const MISSING = "—";
+
+export function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), NOW_REFRESH_MS);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+const zone = () =>
+  new Intl.DateTimeFormat("en-US", { timeZoneName: "short" })
+    .formatToParts(new Date())
+    .find((p) => p.type === "timeZoneName")?.value ?? "";
+
+function ago(iso: string, now: number): string {
+  const minutes = Math.round((now - new Date(iso).getTime()) / 60000);
+  if (minutes < -1) return "in the future";
+  if (minutes < 1) return "just now";
+  if (minutes < 120) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
+
+export function amlRows(r: AMLReport, now: number): [string, string][] {
+  const has = located(r);
+  return [
+    [
+      "Position",
+      has
+        ? `${r.latitude?.toFixed(5)}, ${r.longitude?.toFixed(5)}`
+        : "Unknown: the phone could not locate itself",
+    ],
+    [
+      "Accuracy",
+      has && r.radius !== null
+        ? `${r.radius} m${r.confidence !== null ? `, ${r.confidence}% confidence` : ""}`
+        : MISSING,
+    ],
+    ["Method", METHOD_LABELS[r.method] ?? MISSING],
+    [
+      "Located at",
+      r.time_of_positioning
+        ? `${formatTimestamp(r.time_of_positioning)} ${zone()} (${ago(r.time_of_positioning, now)})`
+        : MISSING,
+    ],
+  ];
+}
 
 const round = (n: number | undefined) => Math.round(n ?? 0);
 
@@ -144,22 +181,25 @@ function rows(l: CallLocation): [string, string][] {
   return out;
 }
 
-export default function CallDetail() {
-  const id = useParams<{ id: string }>().id ?? "";
-  const call = useQuery({
-    queryKey: ["calls", id],
-    queryFn: () => getCall(id),
-    refetchInterval: CALLS_REFRESH_MS,
-  });
-  const c = call.data;
-  const shapes = (c?.locations ?? []).flatMap((l) =>
-    l.shape ? [l.shape] : [],
+export default function IncidentLocation({
+  incident,
+  calls,
+}: {
+  incident: Incident;
+  calls: Call[];
+}) {
+  const sent = calls.flatMap((c) =>
+    c.direction === "in"
+      ? c.locations.map((l, i) => ({ call: c, location: l, index: i }))
+      : [],
+  );
+  const shapes = sent.flatMap(({ location }) =>
+    location.shape ? [location.shape] : [],
   );
   const aml = useQuery({
-    queryKey: ["calls", id, "aml"],
-    queryFn: () => listCallAML(id),
-    refetchInterval: c?.ended_at ? false : LOCATION_REFRESH_MS,
-    enabled: !!c,
+    queryKey: ["incidents", incident.id, "aml"],
+    queryFn: () => listIncidentAML(incident.id),
+    refetchInterval: incident.state === "open" ? LOCATION_REFRESH_MS : false,
   });
   const now = useNow();
   const reports = aml.data ?? [];
@@ -178,76 +218,58 @@ export default function CallDetail() {
   const mapped = shapes.length > 0 || handset !== null;
 
   return (
-    <Box>
-      <PageHeader
-        id="call"
-        title={c ? c.callback || "Unknown caller" : "Call"}
-        parent={{ label: "Calls", to: "/calls" }}
-      />
-      {call.isError && <Alert severity="error">{call.error.message}</Alert>}
-      {c && (
-        <Stack spacing={3}>
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-            <Chip
-              size="small"
-              variant="outlined"
-              label={STATE_LABELS[c.state]}
-              color={STATE_COLORS[c.state]}
+    <Paper variant="outlined" sx={{ p: 2 }} aria-label="Location">
+      <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
+        Location
+      </Typography>
+      {sent.length === 0 && !report ? (
+        <Typography variant="body2" color="textSecondary">
+          No location received.
+        </Typography>
+      ) : (
+        <Stack spacing={2}>
+          {mapped && (
+            <CallMap
+              shapes={shapes}
+              handset={handset}
+              fitKey={`${incident.id}-${shapes.length}-${handset ? report?.id : ""}`}
             />
-            <Typography variant="body2" color="textSecondary">
-              {c.service} · received {formatTimestamp(c.created_at)}
-            </Typography>
-          </Stack>
-          <CallControls call={c} />
-          <Paper variant="outlined" sx={{ p: 2 }} aria-label="Location">
-            <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
-              Location
-            </Typography>
-            {c.locations.length === 0 && !report ? (
-              <Typography variant="body2" color="textSecondary">
-                The call carries no location.
-              </Typography>
-            ) : (
-              <Stack spacing={2}>
-                {mapped && (
-                  <CallMap
-                    shapes={shapes}
-                    handset={handset}
-                    fitKey={`${c.id}-${handset ? report?.id : ""}`}
-                  />
-                )}
-                {shapes.length > 0 && handset && (
-                  <Stack
-                    direction="row"
-                    spacing={3}
-                    useFlexGap
-                    sx={{ flexWrap: "wrap" }}
-                  >
-                    <Key color={NETWORK_COLOR} label="Sent with the call" />
-                    <Key color={HANDSET_COLOR} label="Handset (AML)" />
-                  </Stack>
-                )}
-                {report && (
-                  <Details
-                    label="Handset location (AML)"
-                    items={[
-                      ["Provided by", "The handset (AML)"],
-                      ...amlRows(report, now),
-                    ]}
-                  />
-                )}
-                {c.locations.map((l, i) => (
-                  <Details
-                    key={i}
-                    label={`Location ${i + 1}`}
-                    items={rows(l)}
-                  />
-                ))}
-              </Stack>
-            )}
-          </Paper>
+          )}
+          {shapes.length > 0 && handset && (
+            <Stack
+              direction="row"
+              spacing={3}
+              useFlexGap
+              sx={{ flexWrap: "wrap" }}
+            >
+              <Key color={NETWORK_COLOR} label="Sent with a call" />
+              <Key color={HANDSET_COLOR} label="Handset (AML)" />
+            </Stack>
+          )}
+          {report && (
+            <Details
+              label="Handset location (AML)"
+              items={[
+                ["Provided by", "The handset (AML)"],
+                ...amlRows(report, now),
+              ]}
+            />
+          )}
+          {sent.map(({ call, location, index }) => (
+            <Details
+              key={`${call.id}-${index}`}
+              label={`Location ${index + 1} of the call from ${call.number || "an unknown caller"}`}
+              items={[
+                [
+                  "Sent with",
+                  `The call from ${call.number || "an unknown caller"}`,
+                ],
+                ...rows(location),
+              ]}
+            />
+          ))}
         </Stack>
       )}
-    </Box>
+    </Paper>
   );
 }

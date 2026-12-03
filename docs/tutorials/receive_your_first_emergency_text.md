@@ -50,6 +50,7 @@ cd ella-psap
 Create `psap.yaml`:
 
 ```yaml title="psap.yaml"
+element_id: psap.example.org
 db:
   path: /data/psap.db
 api:
@@ -78,7 +79,7 @@ Click **Create**. The **Dashboard** opens.
 
 ## 5. Connect Ella PSAP to Ella SMSC
 
-In the Ella PSAP UI, go to **SMSCs** and click **Add SMSC**. Set:
+In the Ella PSAP UI, go to **Connections**, open the **SMSCs** tab, and click **Add**. Set:
 
 - **Name**: `ella-smsc`
 - **Addresses**: `127.0.0.1:2775`
@@ -97,11 +98,11 @@ On the phone, send a text to `911`:
 Help, I need an ambulance.
 ```
 
-In the Ella PSAP UI, go to **Texts**. The phone's number shows, with the text you sent.
+In the Ella PSAP UI, go to **Incidents**. A new incident shows, with the phone's number and **1 text**.
 
 ## 7. Reply
 
-Click the phone's number. Type a reply:
+Click the incident's number. The incident shows your text. Type a reply:
 
 ```
 This is 911. Where are you?

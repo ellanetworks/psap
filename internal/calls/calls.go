@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,7 +22,10 @@ import (
 
 const RingInterval = 3 * time.Second
 
+const CallbackTimeout = time.Minute
+
 var (
+	ErrNotOver     = errors.New("calls: the call is still in progress")
 	ErrNotActive   = errors.New("calls: the call is not in progress")
 	ErrAnswered    = errors.New("calls: another call taker answered the call")
 	ErrNotAnswered = errors.New("calls: the call is not answered")
@@ -29,10 +33,17 @@ var (
 )
 
 type Store interface {
-	InsertCall(ctx context.Context, c db.Call) (db.Call, error)
+	InsertCall(ctx context.Context, c db.Call, urns ...string) (db.Call, error)
 	UpdateCallLocations(ctx context.Context, id int64, locations string) error
 	AnswerCall(ctx context.Context, id int64, by string) error
-	EndCall(ctx context.Context, id int64, state string) error
+	ConnectCall(ctx context.Context, id int64) error
+	EndCall(ctx context.Context, id int64, state string, code int) error
+	GetCall(ctx context.Context, id int64) (db.Call, error)
+}
+
+type Dialer interface {
+	Callable(trunk string) error
+	Call(ctx context.Context, d sipua.Dial) (*ua.Outgoing, error)
 }
 
 type Notifier interface {
@@ -40,20 +51,29 @@ type Notifier interface {
 }
 
 type Config struct {
-	Store        Store
-	Notifier     Notifier
-	RingInterval time.Duration
-	Ports        media.Ports
-	Browsers     *media.Browsers
-	Logger       *slog.Logger
+	ElementID       string
+	Store           Store
+	Notifier        Notifier
+	RingInterval    time.Duration
+	CallbackTimeout time.Duration
+	Ports           media.Ports
+	Browsers        *media.Browsers
+	Logger          *slog.Logger
 }
 
 type Service struct {
-	cfg   Config
-	total *prometheus.CounterVec
+	cfg       Config
+	total     *prometheus.CounterVec
+	callbacks *prometheus.CounterVec
+
+	dialer Dialer
 
 	mu     sync.Mutex
 	active map[int64]*call
+}
+
+func (s *Service) SetDialer(d Dialer) {
+	s.dialer = d
 }
 
 type call struct {
@@ -67,16 +87,24 @@ type call struct {
 	offered bool
 
 	offerSent bool
+	outgoing  bool
+	finish    sync.Once
 
 	mu         sync.Mutex
 	local      media.Local
 	answeredBy string
 	peer       *media.Peer
+	out        *ua.Outgoing
+	session    *ua.Session
 }
 
 func New(cfg Config) *Service {
 	if cfg.RingInterval == 0 {
 		cfg.RingInterval = RingInterval
+	}
+
+	if cfg.CallbackTimeout == 0 {
+		cfg.CallbackTimeout = CallbackTimeout
 	}
 
 	if cfg.Logger == nil {
@@ -86,11 +114,14 @@ func New(cfg Config) *Service {
 	return &Service{cfg: cfg, active: map[int64]*call{}, total: prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "ellapsap_calls_total",
 		Help: "Emergency calls received, by SIP trunk and outcome (abandoned or ended).",
+	}, []string{"trunk", "outcome"}), callbacks: prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "ellapsap_callbacks_total",
+		Help: "Callbacks placed, by SIP trunk and outcome (ended, unanswered or failed).",
 	}, []string{"trunk", "outcome"})}
 }
 
 func (s *Service) Collectors() []prometheus.Collector {
-	return []prometheus.Collector{s.total}
+	return []prometheus.Collector{s.total, s.callbacks}
 }
 
 // RFC 3261 section 13.3.1.1
@@ -121,9 +152,9 @@ func (s *Service) OnInvite(ctx context.Context, in sipua.Invite, r *ua.Request) 
 	s.warn(ctx, req, warnings)
 
 	stored, err := s.cfg.Store.InsertCall(context.WithoutCancel(ctx), db.Call{
-		CallID: req.Header.Get("Call-ID"), Trunk: in.Trunk, Service: parsed.Service, Callback: parsed.Callback,
+		CallID: req.Header.Get("Call-ID"), Trunk: in.Trunk, Service: parsed.Service, Number: parsed.Callback,
 		Locations: encode(parsed.Locations),
-	})
+	}, emergency.IncidentID(req.Header), emergency.NewIncidentURN(s.cfg.ElementID, time.Now()))
 	if err != nil {
 		s.cfg.Logger.ErrorContext(ctx, "failed to store a call", slog.Any("error", err))
 		c.close()
@@ -134,6 +165,11 @@ func (s *Service) OnInvite(ctx context.Context, in sipua.Invite, r *ua.Request) 
 	}
 
 	c.id = stored.ID
+
+	if stored.Reopened {
+		s.cfg.Logger.InfoContext(ctx, "incident reopened by a call", slog.Int64("call", stored.ID),
+			slog.Int64("incident", stored.IncidentID))
+	}
 
 	s.mu.Lock()
 	s.active[c.id] = c
@@ -184,10 +220,19 @@ func (s *Service) leg(ctx context.Context, req *sip.Request, c *call) *media.Leg
 		}
 	}
 
-	data, control, err := s.cfg.Ports.Listen(addr)
+	leg, err := s.open(ctx, addr, c)
 	if err != nil {
 		s.cfg.Logger.ErrorContext(ctx, "failed to open an RTP port", slog.Any("error", err))
 		return nil
+	}
+
+	return leg
+}
+
+func (s *Service) open(ctx context.Context, addr netip.Addr, c *call) (*media.Leg, error) {
+	data, control, err := s.cfg.Ports.Listen(addr)
+	if err != nil {
+		return nil, err
 	}
 
 	leg := media.NewLeg(data, control)
@@ -196,7 +241,7 @@ func (s *Service) leg(ctx context.Context, req *sip.Request, c *call) *media.Leg
 	now := uint64(time.Now().Unix())
 	c.local = media.Local{Addr: addr, Port: leg.Local().Port(), Session: now, Version: now}
 
-	return leg
+	return leg, nil
 }
 
 func (s *Service) ring(r *ua.Request, ringing ua.Reply, stop <-chan struct{}) {
@@ -349,7 +394,7 @@ func (s *Service) HangUp(ctx context.Context, id int64, by string) error {
 	}
 
 	c.mu.Lock()
-	answered := c.answeredBy != ""
+	answered, out, session := c.answeredBy != "", c.out, c.session
 	c.mu.Unlock()
 
 	if !answered {
@@ -358,7 +403,16 @@ func (s *Service) HangUp(ctx context.Context, id int64, by string) error {
 
 	s.cfg.Logger.InfoContext(ctx, "call taker hung up", slog.Int64("call", id), slog.String("by", by))
 
-	return c.r.Session().Bye(context.WithoutCancel(ctx), ua.Change{}, nil)
+	switch {
+	case !c.outgoing:
+		return c.r.Session().Bye(context.WithoutCancel(ctx), ua.Change{}, nil)
+	case session != nil:
+		return session.Bye(context.WithoutCancel(ctx), ua.Change{}, nil)
+	case out != nil:
+		return out.Cancel(context.WithoutCancel(ctx), ua.Change{})
+	}
+
+	return ErrNotActive
 }
 
 func (s *Service) lookup(id int64) *call {
@@ -457,7 +511,7 @@ func (s *Service) end(ctx context.Context, c *call, e ua.End) {
 		state = db.CallAbandoned
 	}
 
-	if err := s.cfg.Store.EndCall(context.WithoutCancel(ctx), c.id, state); err != nil {
+	if err := s.cfg.Store.EndCall(context.WithoutCancel(ctx), c.id, state, 0); err != nil {
 		s.cfg.Logger.ErrorContext(ctx, "failed to end a call", slog.Any("error", err))
 		return
 	}
