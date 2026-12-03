@@ -124,9 +124,8 @@ func textIncident(ctx context.Context, tx querier, t Text, urns []string, now in
 
 	number := strings.TrimPrefix(t.Number, "+")
 
-	err := tx.QueryRowContext(ctx, `SELECT i.id FROM incidents i WHERE i.state = ?
-		AND EXISTS (SELECT 1 FROM texts x WHERE x.incident_id = i.id AND ltrim(x.number, '+') = ?)
-		ORDER BY i.updated_at DESC, i.id DESC LIMIT 1`, IncidentOpen, number).Scan(&id)
+	err := tx.QueryRowContext(ctx, `SELECT x.incident_id FROM texts x JOIN incidents i ON i.id = x.incident_id
+		WHERE ltrim(x.number, '+') = ? AND i.state = ? ORDER BY x.id DESC LIMIT 1`, number, IncidentOpen).Scan(&id)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
