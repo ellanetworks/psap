@@ -238,7 +238,7 @@ func TestLogInWithOIDCCreatesAUser(t *testing.T) {
 		t.Fatalf("LogInWithOIDC = %+v, %v", res, err)
 	}
 
-	want := User{ID: res.User.ID, Email: "new@example.com", Role: RoleCallTaker, HasIdentity: true}
+	want := User{ID: res.User.ID, Email: "new@example.com", Role: RoleCallTaker, HasIdentity: true, Available: true}
 	if got, err := d.GetUserByID(ctx, res.User.ID); err != nil || got != want || res.User != want {
 		t.Fatalf("user = %+v, %v; result %+v; want %+v", got, err, res.User, want)
 	}

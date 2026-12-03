@@ -28,7 +28,7 @@ The roles a user can have.
 | Role       | `role_id` | Allows |
 | ---------- | --------- | ------ |
 | Admin      | `1`       | Everything. |
-| Call Taker | `2`       | Handling [incidents](incidents.md), with their [calls](calls.md), [texts](texts.md) and [AML reports](aml.md), and managing their own password and API tokens. |
+| Call Taker | `2`       | Handling [incidents](incidents.md), with their [calls](calls.md), [texts](texts.md) and [AML reports](aml.md), and managing their own password, API tokens and [availability](users.md#update-my-availability). |
 
 ## Responses
 

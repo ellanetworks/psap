@@ -11,6 +11,7 @@ import {
   ListItemIcon,
   ListItemText,
   ListSubheader,
+  Badge,
   Menu,
   MenuItem,
   Toolbar,
@@ -34,11 +35,16 @@ import PersonIcon from "@mui/icons-material/Person";
 import KeyIcon from "@mui/icons-material/Key";
 import LanIcon from "@mui/icons-material/Lan";
 import EmergencyIcon from "@mui/icons-material/Emergency";
+import HeadsetMicIcon from "@mui/icons-material/HeadsetMic";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import AvailabilityButton from "@/components/AvailabilityButton";
 import DeploymentIdentity from "@/components/DeploymentIdentity";
 import Footer from "@/components/Footer";
 import Logo from "@/components/Logo";
+import QueueAlerts from "@/components/QueueAlerts";
+import QueueButton from "@/components/QueueButton";
 import { useAuth, type Permission } from "@/contexts/AuthContext";
+import { useQueue } from "@/contexts/QueueContext";
 import { DOCS_URL } from "@/utils/docs";
 import { MAX_WIDTH, PAGE_PADDING_X } from "@/utils/layout";
 
@@ -96,6 +102,12 @@ const navSections: { title?: string; items: NavItem[] }[] = [
         label: "Incidents",
         icon: <EmergencyIcon color="primary" />,
         permission: "incidents:handle",
+      },
+      {
+        to: "/call-takers",
+        label: "Call Takers",
+        icon: <HeadsetMicIcon color="primary" />,
+        permission: "user:admin",
       },
     ],
   },
@@ -203,6 +215,8 @@ export default function Layout({ children }: { children: ReactNode }) {
             Ella PSAP
           </Typography>
           <Box sx={{ flexGrow: 1 }} />
+          <AvailabilityButton />
+          <QueueButton />
           <Box sx={{ mr: 2, minWidth: 0 }}>
             <DeploymentIdentity />
           </Box>
@@ -401,6 +415,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         }}
       >
         <Toolbar />
+        <QueueAlerts />
         <Box
           sx={{
             flexGrow: 1,
@@ -431,6 +446,8 @@ function NavLink({
   onClick: () => void;
 }) {
   const current = pathname.startsWith(to);
+  const { queue } = useQueue();
+  const waiting = to === "/incidents" ? (queue?.items.length ?? 0) : 0;
 
   return (
     <ListItem disablePadding>
@@ -444,6 +461,14 @@ function NavLink({
       >
         <ListItemIcon>{icon}</ListItemIcon>
         <ListItemText primary={label} />
+        {waiting > 0 && (
+          <Badge
+            badgeContent={waiting}
+            color="error"
+            aria-label={`${waiting} waiting`}
+            sx={{ mr: 1 }}
+          />
+        )}
       </ListItemButton>
     </ListItem>
   );

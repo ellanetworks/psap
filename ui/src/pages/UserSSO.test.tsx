@@ -12,6 +12,7 @@ const user = (overrides: Partial<User> = {}): User => ({
   email: "nm@example.com",
   role_id: 2,
   password_set: true,
+  available: true,
   oidc_linked: true,
   ...overrides,
 });

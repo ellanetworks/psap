@@ -459,13 +459,13 @@ func TestUsersWithoutAPassword(t *testing.T) {
 	}
 
 	if got := decode[api.User](t, a.get(t, "/api/v1/users/sso@example.com")); got != (api.User{
-		Email: "sso@example.com", RoleID: db.RoleAdmin,
+		Email: "sso@example.com", RoleID: db.RoleAdmin, Available: true,
 	}) {
 		t.Fatalf("user = %+v", got)
 	}
 
 	if got := decode[api.User](t, a.get(t, "/api/v1/users/me")); got != (api.User{
-		Email: testAdmin, RoleID: db.RoleAdmin, PasswordSet: true,
+		Email: testAdmin, RoleID: db.RoleAdmin, PasswordSet: true, Available: true,
 	}) {
 		t.Fatalf("me = %+v", got)
 	}

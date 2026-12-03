@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { Box, Typography } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
+import { setPageTitle } from "@/utils/title";
 
 interface PageHeaderProps {
   id: string;
@@ -27,7 +28,7 @@ export default function PageHeader({
   const section = variant === "section";
 
   useEffect(() => {
-    if (!section) document.title = `${name} · Ella PSAP`;
+    if (!section) setPageTitle(`${name} · Ella PSAP`);
   }, [name, section]);
 
   return (

@@ -44,4 +44,4 @@ Ella PSAP can bind to an SMSC over TLS, with a client certificate for mutual TLS
 
 ## Audit Logging
 
-Ella PSAP writes security-relevant events to its log as audit events: logins, changes to users, SMSCs and retention, deletions of incidents, incidents closed or merged, and each call, callback and text a user handles. Each records who did what, and when. A reply's event names the user and the caller's number, not the message.
+Ella PSAP writes security-relevant events to its log as audit events: logins, changes to users, SMSCs, retention and queue settings, availability changes, deletions of incidents, incidents closed or merged, and each call, callback and text a user handles. Each records who did what, and when. A reply's event names the user and the caller's number, not the message.

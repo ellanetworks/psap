@@ -21,6 +21,8 @@ tags:
   - name: Auth
   - name: Users
   - name: Single sign-on
+  - name: Queue
+  - name: Call takers
   - name: Incidents
   - name: Calls
   - name: Texts
@@ -750,6 +752,167 @@ paths:
                 properties:
                   result:
                     $ref: "#/components/schemas/IncidentCounts"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/queue:
+    get:
+      tags: [Queue]
+      operationId: getQueue
+      summary: Get the emergencies waiting for an answer
+      description: >-
+        Returns the incoming calls ringing and the texts not answered yet, oldest first, and the abandoned calls nobody
+        has called back. Calling it marks the user online for 45 seconds.
+      parameters:
+        - name: version
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+          description: The version of the queue the client has.
+        - name: wait
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 30
+          description: Seconds to wait for a change when version is the current version.
+      responses:
+        "200":
+          description: The queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/Queue"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/queue/settings:
+    get:
+      tags: [Queue]
+      operationId: getQueueSettings
+      summary: Get the queue settings
+      responses:
+        "200":
+          $ref: "#/components/responses/QueueSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [Queue]
+      operationId: updateQueueSettings
+      summary: Update the queue settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QueueSettings"
+      responses:
+        "200":
+          $ref: "#/components/responses/QueueSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/call-takers:
+    get:
+      tags: [Call takers]
+      operationId: listCallTakers
+      summary: List the call takers
+      responses:
+        "200":
+          description: The call takers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/CallTaker"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/users/me/availability:
+    put:
+      tags: [Users]
+      operationId: updateMyAvailability
+      summary: Set whether incoming emergencies ring for me
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AvailabilityParams"
+      responses:
+        "200":
+          $ref: "#/components/responses/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/users/{email}/availability:
+    parameters:
+      - name: email
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Users]
+      operationId: updateUserAvailability
+      summary: Set whether incoming emergencies ring for a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AvailabilityParams"
+      responses:
+        "200":
+          $ref: "#/components/responses/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -2004,7 +2167,7 @@ components:
           description: The incident tracking identifier, urn:emergency:uid:incidentid:<unique>:<element ID>.
         state:
           type: string
-          enum: [open, closed]
+          enum: [open, closed, merged]
         merged_into:
           type: [string, "null"]
           description: The incident this one was merged into.
@@ -2341,7 +2504,7 @@ components:
 
     User:
       type: object
-      required: [email, role_id, password_set, oidc_linked]
+      required: [email, role_id, password_set, oidc_linked, available]
       properties:
         email:
           type: string
@@ -2354,6 +2517,9 @@ components:
         oidc_linked:
           type: boolean
           description: The user is linked to an account at the current identity provider.
+        available:
+          type: boolean
+          description: Incoming emergencies ring for the user.
 
     CreateUserParams:
       type: object
@@ -3099,6 +3265,109 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AMLReport"
+    QueueItem:
+      type: object
+      required: [kind, incident_id, call_id, text_id, number, service, text, located, waiting_since]
+      properties:
+        kind:
+          type: string
+          enum: [call, text, abandoned]
+        incident_id:
+          type: string
+        call_id:
+          type: [integer, "null"]
+          description: The ringing or abandoned call.
+        text_id:
+          type: [integer, "null"]
+          description: The first text of the conversation.
+        number:
+          type: string
+          description: The caller.
+        service:
+          type: string
+          description: The emergency service URN of a call, or the emergency number of a text.
+        text:
+          type: string
+          description: The first 160 characters of the first text.
+        located:
+          type: boolean
+          description: The call came with a location.
+        waiting_since:
+          type: string
+          format: date-time
+    Queue:
+      type: object
+      required: [version, now, warning_after_seconds, available, items, abandoned]
+      properties:
+        version:
+          type: integer
+          description: Changes whenever the queue may have changed.
+        now:
+          type: string
+          format: date-time
+          description: The time of the server.
+        warning_after_seconds:
+          type: integer
+        available:
+          type: integer
+          description: The call takers online and available.
+        items:
+          type: array
+          description: The calls and texts waiting, oldest first.
+          items:
+            $ref: "#/components/schemas/QueueItem"
+        abandoned:
+          type: array
+          description: The abandoned calls nobody has called back, oldest first.
+          items:
+            $ref: "#/components/schemas/QueueItem"
+    QueueSettings:
+      type: object
+      required: [warning_after_seconds]
+      additionalProperties: false
+      properties:
+        warning_after_seconds:
+          type: integer
+          minimum: 5
+          maximum: 300
+          description: Seconds after which a waiting emergency is waiting too long.
+          examples: [15]
+    AvailabilityParams:
+      type: object
+      required: [available]
+      additionalProperties: false
+      properties:
+        available:
+          type: [boolean, "null"]
+          description: Required.
+    CallTaker:
+      type: object
+      required: [email, role_id, online, available, call]
+      properties:
+        email:
+          type: string
+          format: email
+        role_id:
+          $ref: "#/components/schemas/RoleID"
+        online:
+          type: boolean
+          description: The user has Ella PSAP open.
+        available:
+          type: boolean
+          description: Incoming emergencies ring for the user.
+        call:
+          description: The call the user is on.
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [id, incident_id, number]
+              properties:
+                id:
+                  type: integer
+                incident_id:
+                  type: string
+                number:
+                  type: string
     Retention:
       type: object
       required: [max_age_days]
@@ -3281,6 +3550,16 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    QueueSettings:
+      description: The queue settings
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [result]
+            properties:
+              result:
+                $ref: "#/components/schemas/QueueSettings"
     Retention:
       description: The retention
       content:

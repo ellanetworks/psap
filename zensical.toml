@@ -29,6 +29,7 @@ nav = [
       { "Users" = "reference/api/users.md" },
       { "Single Sign-On" = "reference/api/oidc.md" },
       { "AML" = "reference/api/aml.md" },
+      { "Call Takers" = "reference/api/call_takers.md" },
       { "Calls" = "reference/api/calls.md" },
       { "Incidents" = "reference/api/incidents.md" },
       { "SIP Trunks" = "reference/api/sip_trunks.md" },
@@ -37,6 +38,7 @@ nav = [
       { "Status" = "reference/api/status.md" },
       { "Metrics" = "reference/api/metrics.md" },
       { "Pprof" = "reference/api/pprof.md" },
+      { "Queue" = "reference/api/queue.md" },
     ] },
     { "Configuration File" = "reference/config_file.md" },
     { "Connectivity" = "reference/connectivity.md" },
@@ -47,6 +49,7 @@ nav = [
   { "Explanation" = [
     "explanation/index.md",
     { "Incidents" = "explanation/incidents.md" },
+    { "Answering Emergencies" = "explanation/answering_emergencies.md" },
     { "Emergency Calls" = "explanation/emergency_calls.md" },
     { "Emergency Texts" = "explanation/emergency_texts.md" },
     { "Security" = "explanation/security.md" },

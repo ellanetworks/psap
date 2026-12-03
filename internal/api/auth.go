@@ -95,8 +95,9 @@ type auth struct {
 	bcrypt     chan struct{}
 	initialize sync.Mutex
 
-	mu      sync.Mutex
-	touched map[int64]time.Time
+	mu       sync.Mutex
+	touched  map[int64]time.Time
+	presence *presence
 }
 
 func newAuth(cfg Config) *auth {
@@ -112,6 +113,7 @@ func newAuth(cfg Config) *auth {
 	go dummyHash()
 
 	return &auth{
+		presence:  newPresence(),
 		cfg:       cfg,
 		dummyHash: dummyHash,
 		logins:    newRateLimiter(LoginRateLimit, LoginRateWindow, cfg.Now),

@@ -79,7 +79,7 @@ func TestUsers(t *testing.T) {
 	a.createUser(t, "NM@example.com", db.RoleAdmin)
 
 	code, result, _ := a.do(t, http.MethodGet, "/api/v1/users/nm@example.com", "")
-	if got := decode[api.User](t, result); code != http.StatusOK || got != (api.User{Email: "nm@example.com", RoleID: 1, PasswordSet: true}) {
+	if got := decode[api.User](t, result); code != http.StatusOK || got != (api.User{Email: "nm@example.com", RoleID: 1, PasswordSet: true, Available: true}) {
 		t.Fatalf("GET user = %d %+v", code, got)
 	}
 

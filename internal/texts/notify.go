@@ -3,8 +3,9 @@ package texts
 import "sync"
 
 type Notifier struct {
-	mu sync.Mutex
-	ch chan struct{}
+	mu      sync.Mutex
+	ch      chan struct{}
+	version uint64
 }
 
 func NewNotifier() *Notifier {
@@ -18,10 +19,18 @@ func (n *Notifier) Changed() <-chan struct{} {
 	return n.ch
 }
 
+func (n *Notifier) Version() (uint64, <-chan struct{}) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	return n.version, n.ch
+}
+
 func (n *Notifier) Notify() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 
+	n.version++
 	close(n.ch)
 	n.ch = make(chan struct{})
 }

@@ -245,6 +245,13 @@ var migrations = []string{
 	CREATE INDEX calls_number ON calls (number);
 	CREATE INDEX calls_callback_of ON calls (callback_of);
 	CREATE INDEX calls_created_at ON calls (created_at);`,
+	`ALTER TABLE users ADD COLUMN available INTEGER NOT NULL DEFAULT 1 CHECK (available IN (0, 1));
+	CREATE TABLE queue_settings (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		warning_after_seconds INTEGER NOT NULL CHECK (warning_after_seconds BETWEEN 5 AND 300)
+	);
+	INSERT INTO queue_settings VALUES (1, 15);
+	CREATE INDEX calls_state ON calls (state, direction);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

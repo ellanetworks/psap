@@ -2,7 +2,9 @@ import type { ReactElement } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { AuthProvider, useAuth, type Permission } from "@/contexts/AuthContext";
+import { QueueProvider } from "@/contexts/QueueContext";
 import { VoiceProvider } from "@/contexts/VoiceContext";
+import CallTakers from "@/pages/CallTakers";
 import Connections from "@/pages/Connections";
 import Dashboard from "@/pages/Dashboard";
 import Incident from "@/pages/Incident";
@@ -24,9 +26,11 @@ export default function App() {
         element={
           <AuthProvider>
             <VoiceProvider>
-              <Layout>
-                <Pages />
-              </Layout>
+              <QueueProvider>
+                <Layout>
+                  <Pages />
+                </Layout>
+              </QueueProvider>
             </VoiceProvider>
           </AuthProvider>
         }
@@ -57,6 +61,11 @@ const pages: { path: string; element: ReactElement; permission: Permission }[] =
       path: "/connections/:tab",
       element: <Connections />,
       permission: "settings:update",
+    },
+    {
+      path: "/call-takers",
+      element: <CallTakers />,
+      permission: "user:admin",
     },
     { path: "/users", element: <Users />, permission: "user:admin" },
     {

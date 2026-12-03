@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { Alert, Box, Skeleton } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
+import AlertsCard from "@/components/AlertsCard";
+import { useAuth } from "@/contexts/AuthContext";
 import PageHeader from "@/components/PageHeader";
 import QueryAlert from "@/components/QueryAlert";
 import {
@@ -47,6 +49,7 @@ export default function Profile() {
     }
   }, [params, setParams, location.state]);
 
+  const auth = useAuth();
   const [changingPassword, setChangingPassword] = useState(false);
   const user = useQuery({ queryKey: ["users", "me"], queryFn: getMyUser });
   const oidcLogin = useQuery({
@@ -67,7 +70,7 @@ export default function Profile() {
       <PageHeader
         id="profile-title"
         title="Profile"
-        description="Your account, your password, and your API tokens."
+        description="Your account, your password, your alerts, and your API tokens."
       />
       {linkResult && "error" in linkResult && (
         <Alert
@@ -122,6 +125,11 @@ export default function Profile() {
           />
         )}
       </Box>
+      {auth.can("incidents:handle") && (
+        <Box sx={{ mt: 3 }}>
+          <AlertsCard />
+        </Box>
+      )}
       <Box sx={{ mt: 3 }}>
         {tokens.data ? (
           <UserAPITokensCard tokens={tokens.data.items} />

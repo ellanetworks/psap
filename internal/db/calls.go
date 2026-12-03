@@ -236,6 +236,29 @@ func (d *DB) GetCall(ctx context.Context, id int64) (_ Call, err error) {
 	return c, nil
 }
 
+func (d *DB) ListLiveCalls(ctx context.Context) (_ []Call, err error) {
+	ctx, done := d.observe(ctx, "ListLiveCalls", poolRead)
+	defer done(&err)
+
+	calls := []Call{}
+
+	if err := each(ctx, d.reader(), `SELECT `+callColumns+` FROM calls WHERE state IN ('calling', 'answered')
+		ORDER BY id`, func(row scanner) error {
+		c, err := scanCall(row)
+		if err != nil {
+			return err
+		}
+
+		calls = append(calls, c)
+
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("list live calls: %w", err)
+	}
+
+	return calls, nil
+}
+
 func (d *DB) ListCalls(ctx context.Context, f CallFilter) (_ []Call, err error) {
 	ctx, done := d.observe(ctx, "ListCalls", poolRead)
 	defer done(&err)
