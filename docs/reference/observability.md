@@ -22,7 +22,7 @@ Audit events are logs at level `info` with `msg` set to `audit event`.
 
 | Field | Description |
 | --- | --- |
-| `action` | What was done. See [Actions](#actions). |
+| `action` | What was done.  |
 | `actor` | Email of the user who did it. Empty when unknown. |
 | `ip` | Address the request came from. |
 | `details` | What was done, in words. |
