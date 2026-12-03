@@ -23,7 +23,7 @@ Every request is authorized against one of two roles.
 | Role | Scope |
 |------|-------|
 | **Admin** | Everything: connections, retention, users, and what a Call Taker does. |
-| **Call Taker** | Sees calls, reads and replies to texts, and sees the caller's location. |
+| **Call Taker** | Handles incidents: answers and returns calls, reads and replies to texts, sees the caller's location, merges and closes incidents. |
 
 ## Secret Storage
 
@@ -44,4 +44,4 @@ Ella PSAP can bind to an SMSC over TLS, with a client certificate for mutual TLS
 
 ## Audit Logging
 
-Ella PSAP writes security-relevant events to its log as audit events: logins, changes to users, SMSCs and retention, deletions of texts, and each reply a user sends to a caller. Each records who did what, and when. A reply's event names the user and the caller's number, not the message.
+Ella PSAP writes security-relevant events to its log as audit events: logins, changes to users, SMSCs and retention, deletions of incidents, incidents closed or merged, and each call, callback and text a user handles. Each records who did what, and when. A reply's event names the user and the caller's number, not the message.

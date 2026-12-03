@@ -44,13 +44,17 @@ The values of `action`.
 | `create_api_token`, `delete_api_token` | A change to an API token. |
 | `create_smsc`, `update_smsc`, `delete_smsc` | A change to an SMSC. |
 | `create_sip_trunk`, `update_sip_trunk`, `delete_sip_trunk` | A change to a SIP trunk. |
-| `update_text_retention` | A change to the text retention. |
-| `update_call_retention` | A change to the call retention. |
+| `update_retention` | A change to the retention. |
+| `create_incident` | An incident created by a call taker: the incident's ID. |
+| `close_incident` | An incident closed by a call taker: the incident's ID. |
+| `reopen_incident` | An incident reopened by a call taker: the incident's ID. |
+| `merge_incident` | An incident merged by a call taker: its ID and the ID of the incident it was merged into. |
+| `delete_incidents` | All incidents without a call in progress, and all AML reports, deleted. |
 | `answer_call` | A call answered, or reconnected, by a call taker: the call's ID. |
 | `hang_up_call` | A call hung up by a call taker: the call's ID. |
 | `call_back` | A callback placed by a call taker: the call's ID and the callback's ID. |
-| `delete_texts` | All texts and AML reports deleted. |
-| `send_text` | A text sent to a caller: its ID and the caller's number. |
+| `place_call` | A call placed by a call taker from an incident: the call's ID, the number and the incident's ID. |
+| `send_text` | A text sent to a caller: its ID, the caller's number and the incident's ID. |
 
 ## Metrics
 

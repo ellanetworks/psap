@@ -88,7 +88,7 @@ describe("SMSCs", () => {
 
     renderWithClient(<SMSCs />, "/");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Add SMSC" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     const dialog = await screen.findByRole("dialog");
     const add = within(dialog).getByRole("button", { name: "Add" });
 
@@ -130,7 +130,7 @@ describe("SMSCs", () => {
 
     renderWithClient(<SMSCs />, "/");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Add SMSC" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     const dialog = await screen.findByRole("dialog");
     const field = within(dialog).getByLabelText(/^Addresses/);
     fireEvent.change(field, { target: { value: "smsc" } });

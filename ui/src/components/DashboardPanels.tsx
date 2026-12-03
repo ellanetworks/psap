@@ -14,6 +14,8 @@ import Grid from "@mui/material/Grid";
 import { Link as RouterLink } from "react-router-dom";
 
 export const QUARTER = { xs: 12, sm: 6, md: 3 };
+export const THIRD = { xs: 12, md: 4 };
+export const TWO_THIRDS = { xs: 12, md: 8 };
 
 const headerSx = {
   backgroundColor: "backgroundSubtle",
@@ -191,5 +193,75 @@ export function Ratio({
     <Typography variant="h4" sx={{ color }}>
       {value}
     </Typography>
+  );
+}
+
+export function Stat({
+  label,
+  value,
+  hint,
+  color,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  color?: "warning.main" | "error.main";
+}) {
+  const stat = (
+    <Box sx={{ textAlign: "center" }}>
+      <Typography variant="h4" sx={{ color }}>
+        {value}
+      </Typography>
+      <Typography variant="body2" color="textSecondary">
+        {label}
+      </Typography>
+    </Box>
+  );
+  return hint ? (
+    <Tooltip title={hint} arrow describeChild>
+      {stat}
+    </Tooltip>
+  ) : (
+    stat
+  );
+}
+
+export type ShareColor = "success" | "warning" | "error" | "info" | "default";
+
+export function ShareBar({
+  share,
+  color,
+}: {
+  share: number;
+  color: ShareColor;
+}) {
+  return (
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+      <Box
+        aria-hidden
+        sx={{
+          flexGrow: 1,
+          height: 8,
+          borderRadius: 4,
+          bgcolor: "action.hover",
+          overflow: "hidden",
+        }}
+      >
+        <Box
+          sx={{
+            width: `${share}%`,
+            height: "100%",
+            bgcolor: color === "default" ? "grey.500" : `${color}.main`,
+          }}
+        />
+      </Box>
+      <Typography
+        variant="body2"
+        color="textSecondary"
+        sx={{ minWidth: 40, textAlign: "right" }}
+      >
+        {Math.round(share)}%
+      </Typography>
+    </Box>
   );
 }

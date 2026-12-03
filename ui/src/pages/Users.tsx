@@ -84,7 +84,7 @@ export default function Users() {
             color="success"
             onClick={() => setCreating(true)}
           >
-            Create
+            Add
           </Button>
         }
       />

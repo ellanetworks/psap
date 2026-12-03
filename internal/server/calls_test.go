@@ -113,7 +113,7 @@ type listedCalls struct {
 	Items []struct {
 		ID        int64  `json:"id"`
 		Trunk     string `json:"trunk"`
-		Callback  string `json:"callback"`
+		Callback  string `json:"number"`
 		State     string `json:"state"`
 		Locations []struct {
 			Shape struct {

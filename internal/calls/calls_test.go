@@ -16,6 +16,7 @@ import (
 
 	"github.com/ellanetworks/psap/internal/calls"
 	"github.com/ellanetworks/psap/internal/db"
+	"github.com/ellanetworks/psap/internal/emergency"
 	"github.com/ellanetworks/psap/internal/media"
 	"github.com/ellanetworks/psap/internal/sipua"
 )
@@ -33,9 +34,10 @@ func outlives(ctx context.Context) error {
 type store struct {
 	mu    sync.Mutex
 	calls map[int64]db.Call
+	urns  [][]string
 }
 
-func (s *store) InsertCall(ctx context.Context, c db.Call) (db.Call, error) {
+func (s *store) InsertCall(ctx context.Context, c db.Call, urns ...string) (db.Call, error) {
 	if err := outlives(ctx); err != nil {
 		return db.Call{}, err
 	}
@@ -44,6 +46,12 @@ func (s *store) InsertCall(ctx context.Context, c db.Call) (db.Call, error) {
 	defer s.mu.Unlock()
 
 	c.ID = int64(len(s.calls) + 1)
+
+	if c.IncidentID == 0 {
+		c.IncidentID = c.ID
+
+		s.urns = append(s.urns, urns)
+	}
 
 	c.State = db.CallRinging
 	if c.Direction == db.DirectionOut {
@@ -202,7 +210,7 @@ func startAgent(t *testing.T, browsers *media.Browsers) (*phone, *store, *calls.
 
 	st := &store{calls: map[int64]db.Call{}}
 	svc := calls.New(calls.Config{
-		Store: st, Notifier: notifier{}, RingInterval: 200 * time.Millisecond, CallbackTimeout: 2 * time.Second, Browsers: browsers,
+		ElementID: "psap.test", Store: st, Notifier: notifier{}, RingInterval: 200 * time.Millisecond, CallbackTimeout: 2 * time.Second, Browsers: browsers,
 		Ports: media.Ports{Min: 40000, Max: 49998}, Logger: slog.New(slog.DiscardHandler),
 	})
 	port := freePort(t)
@@ -306,6 +314,29 @@ func TestRingingRepeats(t *testing.T) {
 	p.expect(180)
 	p.expect(180)
 	p.expect(180)
+}
+
+func TestCallsOpenIncidents(t *testing.T) {
+	t.Parallel()
+
+	p, st := start(t)
+	network := "urn:emergency:uid:incidentid:56f3a91bc2:bcf.example.org"
+
+	p.send(p.request("INVITE", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-i", "1",
+		"Call-Info: <"+network+">;purpose=emergency-IncidentId\r\nContent-Type: application/sdp\r\n", sdp))
+	p.expect(180)
+
+	p.callID = "second@ims.example.com"
+	p.send(p.request("INVITE", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-j", "1", "Content-Type: application/sdp\r\n", sdp))
+	p.expect(180)
+
+	st.mu.Lock()
+	defer st.mu.Unlock()
+
+	if len(st.urns) != 2 || len(st.urns[0]) != 2 || st.urns[0][0] != network || st.urns[1][0] != "" ||
+		!emergency.ValidIncidentURN(st.urns[0][1]) || !strings.HasSuffix(st.urns[1][1], ":psap.test") {
+		t.Fatalf("incident URNs = %v", st.urns)
+	}
 }
 
 func TestOptionsFromATrunk(t *testing.T) {

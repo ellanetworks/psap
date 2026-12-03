@@ -38,12 +38,9 @@ const readConns = 8
 var migrations = []string{
 	`CREATE TABLE retention (
 		id INTEGER PRIMARY KEY CHECK (id = 1),
-		max_age_days INTEGER NOT NULL CHECK (max_age_days BETWEEN 1 AND 3650),
-		max_calls INTEGER NOT NULL CHECK (max_calls BETWEEN 1 AND 1000000)
+		max_age_days INTEGER NOT NULL CHECK (max_age_days BETWEEN 1 AND 3650)
 	);
-	INSERT INTO retention VALUES (1, 7, 10000);`,
-	`ALTER TABLE retention RENAME TO text_retention;
-	ALTER TABLE text_retention DROP COLUMN max_calls;
+	INSERT INTO retention VALUES (1, 31);
 	CREATE TABLE smscs (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT NOT NULL UNIQUE CHECK (name != ''),
@@ -62,14 +59,32 @@ var migrations = []string{
 		tls_insecure_skip_verify INTEGER NOT NULL CHECK (tls_insecure_skip_verify IN (0, 1)),
 		created_at INTEGER NOT NULL,
 		CHECK ((aml_system_id IS NULL) = (aml_password IS NULL))
-	);`,
-	`CREATE TABLE texts (
+	);
+	CREATE TABLE incidents (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		direction TEXT NOT NULL CHECK (direction IN ('in', 'out')),
-		msisdn TEXT NOT NULL CHECK (msisdn != ''),
+		urn TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (urn LIKE 'urn:emergency:uid:incidentid:%'),
+		state TEXT NOT NULL CHECK (state IN ('open', 'closed', 'merged')),
+		merged_into INTEGER REFERENCES incidents (id) ON DELETE CASCADE,
 		number TEXT NOT NULL,
+		closed_by TEXT,
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL,
+		closed_at INTEGER,
+		CHECK ((state = 'open') = (closed_at IS NULL)),
+		CHECK ((closed_at IS NULL) = (closed_by IS NULL)),
+		CHECK ((state = 'merged') = (merged_into IS NOT NULL)),
+		CHECK (merged_into IS NULL OR merged_into != id)
+	);
+	CREATE INDEX incidents_state ON incidents (state, id);
+	CREATE INDEX incidents_closed_at ON incidents (closed_at);
+	CREATE INDEX incidents_merged_into ON incidents (merged_into);
+	CREATE TABLE texts (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		incident_id INTEGER NOT NULL REFERENCES incidents (id) ON DELETE CASCADE,
+		direction TEXT NOT NULL CHECK (direction IN ('in', 'out')),
+		number TEXT NOT NULL CHECK (number != ''),
+		emergency_number TEXT NOT NULL,
 		smsc TEXT NOT NULL,
-		account TEXT NOT NULL CHECK (account IN ('texts', 'aml')),
 		encoding TEXT NOT NULL,
 		body TEXT NOT NULL,
 		status TEXT NOT NULL CHECK (status IN ('received', 'incomplete', 'sending', 'sent', 'delivered', 'failed')),
@@ -78,7 +93,8 @@ var migrations = []string{
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL
 	);
-	CREATE INDEX texts_msisdn ON texts (msisdn, id);
+	CREATE INDEX texts_incident_id ON texts (incident_id, id);
+	CREATE INDEX texts_number ON texts (number, id);
 	CREATE INDEX texts_created_at ON texts (created_at);
 	CREATE TABLE text_parts (
 		text_id INTEGER NOT NULL REFERENCES texts (id) ON DELETE CASCADE,
@@ -89,9 +105,6 @@ var migrations = []string{
 		PRIMARY KEY (text_id, part)
 	) WITHOUT ROWID;
 	CREATE INDEX text_parts_message_id ON text_parts (message_id);
-	UPDATE text_retention SET max_age_days = 31 WHERE max_age_days = 7;`,
-	`DELETE FROM texts WHERE account = 'aml';
-	ALTER TABLE texts DROP COLUMN account;
 	CREATE TABLE aml_reports (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		msisdn TEXT NOT NULL CHECK (msisdn != ''),
@@ -113,8 +126,8 @@ var migrations = []string{
 		created_at INTEGER NOT NULL
 	);
 	CREATE INDEX aml_reports_msisdn ON aml_reports (msisdn, id);
-	CREATE INDEX aml_reports_created_at ON aml_reports (created_at);`,
-	`CREATE TABLE users (
+	CREATE INDEX aml_reports_created_at ON aml_reports (created_at);
+	CREATE TABLE users (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		email TEXT NOT NULL UNIQUE COLLATE NOCASE,
 		role_id INTEGER NOT NULL CHECK (role_id IN (1, 2)),
@@ -189,66 +202,27 @@ var migrations = []string{
 		state_hash BLOB PRIMARY KEY CHECK (length(state_hash) = 32),
 		expires_at INTEGER NOT NULL
 	) WITHOUT ROWID;
-	CREATE INDEX oidc_used_states_expires_at ON oidc_used_states (expires_at);`,
-	`CREATE TABLE sip_trunks (
+	CREATE INDEX oidc_used_states_expires_at ON oidc_used_states (expires_at);
+	CREATE TABLE sip_trunks (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT NOT NULL UNIQUE CHECK (name != ''),
 		enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
 		inbound_cidrs TEXT NOT NULL CHECK (json_valid(inbound_cidrs) AND json_type(inbound_cidrs) = 'array'
 			AND json_array_length(inbound_cidrs) > 0),
+		callback_uri TEXT NOT NULL,
+		callback_number TEXT NOT NULL,
+		smsc TEXT NOT NULL,
 		created_at INTEGER NOT NULL
 	);
 	CREATE TABLE calls (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		call_id TEXT NOT NULL,
-		trunk TEXT NOT NULL,
-		service TEXT NOT NULL,
-		callback TEXT NOT NULL,
-		state TEXT NOT NULL CHECK (state IN ('ringing', 'abandoned', 'ended')),
-		locations TEXT NOT NULL CHECK (json_valid(locations) AND json_type(locations) = 'array'),
-		created_at INTEGER NOT NULL,
-		updated_at INTEGER NOT NULL,
-		ended_at INTEGER,
-		CHECK ((state = 'ringing') = (ended_at IS NULL))
-	);
-	CREATE INDEX calls_created_at ON calls (created_at);
-	CREATE TABLE call_retention (
-		id INTEGER PRIMARY KEY CHECK (id = 1),
-		max_age_days INTEGER NOT NULL CHECK (max_age_days BETWEEN 1 AND 3650)
-	);
-	INSERT INTO call_retention VALUES (1, 31);`,
-	`CREATE TABLE calls_answered (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		call_id TEXT NOT NULL,
-		trunk TEXT NOT NULL,
-		service TEXT NOT NULL,
-		callback TEXT NOT NULL,
-		state TEXT NOT NULL CHECK (state IN ('ringing', 'answered', 'abandoned', 'ended')),
-		locations TEXT NOT NULL CHECK (json_valid(locations) AND json_type(locations) = 'array'),
-		answered_by TEXT,
-		answered_at INTEGER,
-		created_at INTEGER NOT NULL,
-		updated_at INTEGER NOT NULL,
-		ended_at INTEGER,
-		CHECK ((state IN ('ringing', 'answered')) = (ended_at IS NULL)),
-		CHECK ((answered_by IS NULL) = (answered_at IS NULL)),
-		CHECK (state != 'answered' OR answered_at IS NOT NULL)
-	);
-	INSERT INTO calls_answered (id, call_id, trunk, service, callback, state, locations, created_at, updated_at, ended_at)
-		SELECT id, call_id, trunk, service, callback, state, locations, created_at, updated_at, ended_at FROM calls;
-	DROP TABLE calls;
-	ALTER TABLE calls_answered RENAME TO calls;
-	CREATE INDEX calls_created_at ON calls (created_at);`,
-	`ALTER TABLE sip_trunks ADD COLUMN callback_uri TEXT NOT NULL DEFAULT '';
-	ALTER TABLE sip_trunks ADD COLUMN callback_number TEXT NOT NULL DEFAULT '';
-	CREATE TABLE calls_back (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		incident_id INTEGER NOT NULL REFERENCES incidents (id) ON DELETE CASCADE,
 		call_id TEXT NOT NULL,
 		direction TEXT NOT NULL CHECK (direction IN ('in', 'out')),
-		callback_of INTEGER REFERENCES calls_back (id) ON DELETE SET NULL,
+		callback_of INTEGER REFERENCES calls (id) ON DELETE SET NULL,
 		trunk TEXT NOT NULL,
 		service TEXT NOT NULL,
-		callback TEXT NOT NULL,
+		number TEXT NOT NULL,
 		state TEXT NOT NULL CHECK (state IN ('ringing', 'calling', 'answered', 'abandoned', 'unanswered', 'failed',
 			'ended')),
 		locations TEXT NOT NULL CHECK (json_valid(locations) AND json_type(locations) = 'array'),
@@ -267,14 +241,10 @@ var migrations = []string{
 		CHECK (direction = 'in' OR state NOT IN ('ringing', 'abandoned')),
 		CHECK (direction = 'out' OR callback_of IS NULL)
 	);
-	INSERT INTO calls_back (id, call_id, direction, trunk, service, callback, state, locations, answered_by, answered_at,
-		created_at, updated_at, ended_at)
-		SELECT id, call_id, 'in', trunk, service, callback, state, locations, answered_by, answered_at, created_at,
-			updated_at, ended_at FROM calls;
-	DROP TABLE calls;
-	ALTER TABLE calls_back RENAME TO calls;
-	CREATE INDEX calls_created_at ON calls (created_at);
-	CREATE INDEX calls_callback_of ON calls (callback_of);`,
+	CREATE INDEX calls_incident_id ON calls (incident_id, id);
+	CREATE INDEX calls_number ON calls (number);
+	CREATE INDEX calls_callback_of ON calls (callback_of);
+	CREATE INDEX calls_created_at ON calls (created_at);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

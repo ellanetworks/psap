@@ -33,7 +33,7 @@ var (
 )
 
 type Store interface {
-	InsertCall(ctx context.Context, c db.Call) (db.Call, error)
+	InsertCall(ctx context.Context, c db.Call, urns ...string) (db.Call, error)
 	UpdateCallLocations(ctx context.Context, id int64, locations string) error
 	AnswerCall(ctx context.Context, id int64, by string) error
 	ConnectCall(ctx context.Context, id int64) error
@@ -51,6 +51,7 @@ type Notifier interface {
 }
 
 type Config struct {
+	ElementID       string
 	Store           Store
 	Notifier        Notifier
 	RingInterval    time.Duration
@@ -151,9 +152,9 @@ func (s *Service) OnInvite(ctx context.Context, in sipua.Invite, r *ua.Request) 
 	s.warn(ctx, req, warnings)
 
 	stored, err := s.cfg.Store.InsertCall(context.WithoutCancel(ctx), db.Call{
-		CallID: req.Header.Get("Call-ID"), Trunk: in.Trunk, Service: parsed.Service, Callback: parsed.Callback,
+		CallID: req.Header.Get("Call-ID"), Trunk: in.Trunk, Service: parsed.Service, Number: parsed.Callback,
 		Locations: encode(parsed.Locations),
-	})
+	}, emergency.IncidentID(req.Header), emergency.NewIncidentURN(s.cfg.ElementID, time.Now()))
 	if err != nil {
 		s.cfg.Logger.ErrorContext(ctx, "failed to store a call", slog.Any("error", err))
 		c.close()
@@ -164,6 +165,11 @@ func (s *Service) OnInvite(ctx context.Context, in sipua.Invite, r *ua.Request) 
 	}
 
 	c.id = stored.ID
+
+	if stored.Reopened {
+		s.cfg.Logger.InfoContext(ctx, "incident reopened by a call", slog.Int64("call", stored.ID),
+			slog.Int64("incident", stored.IncidentID))
+	}
 
 	s.mu.Lock()
 	s.active[c.id] = c

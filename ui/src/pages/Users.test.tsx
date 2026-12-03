@@ -120,7 +120,7 @@ describe("Users", () => {
     const calls = serve();
     renderAt("/users");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Create" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Email", { exact: false }), {
       target: { value: "nm@example.com" },
@@ -134,7 +134,7 @@ describe("Users", () => {
     );
     fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: "Role" }));
     fireEvent.click(screen.getByRole("option", { name: /^Admin/ }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
 
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
@@ -156,7 +156,7 @@ describe("Users", () => {
     serve();
     renderAt("/users");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Create" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     const dialog = screen.getByRole("dialog");
     const email = within(dialog).getByLabelText("Email", { exact: false });
     const password = within(dialog).getByLabelText("Password", {
@@ -180,9 +180,7 @@ describe("Users", () => {
     expect(
       within(dialog).getByText("At least 8 characters."),
     ).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole("button", { name: "Create" }),
-    ).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Add" })).toBeDisabled();
   });
 });
 
@@ -284,7 +282,7 @@ describe("UserDetail", () => {
       serve();
       renderAt("/users");
 
-      fireEvent.click(await screen.findByRole("button", { name: "Create" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Add" }));
       const dialog = screen.getByRole("dialog");
       fireEvent.change(
         within(dialog).getByLabelText("Email", { exact: false }),
@@ -299,7 +297,7 @@ describe("UserDetail", () => {
         }),
         { target: { value: "correct horse" } },
       );
-      fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
 
       expect(
         await screen.findByText("User created successfully."),

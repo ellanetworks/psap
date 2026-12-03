@@ -4,11 +4,11 @@ description: RESTful API reference for the emergency calls Ella PSAP receives.
 
 # Calls
 
-The emergency calls Ella PSAP receives over [SIP](../sip.md), and the call taker's answer.
+The emergency calls Ella PSAP receives over [SIP](../sip.md), and their callbacks, each in an [incident](incidents.md).
 
 ## List Calls
 
-Returns the emergency calls, with their callback number, locations and state.
+Returns the emergency calls and the calls placed by call takers, with their incident, number, locations and state.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -18,6 +18,7 @@ Returns the emergency calls, with their callback number, locations and state.
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
+| `incident` | string | Only the calls of the incident with this ID. |
 | `order` | string | `asc`, oldest first, or `desc`, newest first. Default: `asc`. |
 | `after` | integer | Only calls with a greater `id`. |
 | `limit` | integer | 1 to 500. Default: 100. |
@@ -29,13 +30,14 @@ Returns the emergency calls, with their callback number, locations and state.
 | ----- | ---- | ----------- |
 | `items` | array | The calls. |
 | `items[].id` | integer | ID of the call. |
-| `items[].direction` | string | `in` for an emergency call, `out` for a callback. |
-| `items[].callback_of` | integer | The emergency call that a callback calls back. `null` for an emergency call. |
-| `items[].placed_by` | string | Email of the call taker who placed a callback. `null` for an emergency call. |
-| `items[].end_code` | integer | The SIP status code that ended an unanswered or failed callback. `null` otherwise. |
+| `items[].incident_id` | string | The ID of the [incident](incidents.md) of the call. |
+| `items[].direction` | string | `in` for an emergency call, `out` for a call placed by a call taker. |
+| `items[].callback_of` | integer | The emergency call that an `out` call returns. `null` for another `out` call and for an `in` call. |
+| `items[].placed_by` | string | Email of the call taker who placed an `out` call. `null` for an `in` call. |
+| `items[].end_code` | integer | The SIP status code that ended an `out` call that was not answered, or failed. `null` otherwise. |
 | `items[].trunk` | string | The [SIP trunk](sip_trunks.md) the call came through. |
 | `items[].service` | string | The Request-URI of the INVITE, such as `urn:service:sos`. |
-| `items[].callback` | string | The callback number, or SIP URI, from `P-Asserted-Identity`. Empty when there is none. |
+| `items[].number` | string | The other party: for an `in` call, the callback number or SIP URI from `P-Asserted-Identity`, empty when there is none; for an `out` call, the number dialled. |
 | `items[].state` | string | See [States](#states). |
 | `items[].locations` | array | See [Locations](#locations). Empty when the call carries none. |
 | `items[].answered_by` | string | Email of the call taker who answered. `null` until a call taker answers. |
@@ -51,11 +53,11 @@ The state of a call.
 | State | Meaning |
 | ----- | ------- |
 | `ringing` | The call waits for a call taker. |
-| `calling` | The callback rings at the caller. |
-| `answered` | A call taker answered the call, or the caller answered the callback, and the call is in progress. |
+| `calling` | The `out` call rings at the other party. |
+| `answered` | A call taker answered the call, or the other party answered the `out` call, and the call is in progress. |
 | `abandoned` | A CANCEL or a BYE ended the call while it rang. |
-| `unanswered` | The caller did not answer the callback, was busy, declined it, or the call taker hung up first. |
-| `failed` | The network refused the callback, or Ella PSAP restarted while it rang. |
+| `unanswered` | The other party did not answer the `out` call, was busy, declined it, or the call taker hung up first. |
+| `failed` | The network refused the `out` call, or Ella PSAP restarted while it rang. |
 | `ended` | The call ended after an answer, or for another reason, such as a restart of Ella PSAP. |
 
 ### Locations
@@ -97,9 +99,14 @@ A geodetic shape, in WGS 84. Lengths are in metres. `orientation` and `start_ang
         "items": [
             {
                 "id": 3,
+                "incident_id": "urn:emergency:uid:incidentid:01M8Y7C5PW042B23ZTJQKQEQQ8:psap.example.org",
+                "direction": "in",
+                "placed_by": null,
+                "end_code": null,
                 "trunk": "ella-ims",
                 "service": "urn:service:sos",
-                "callback": "+16135550142",
+                "callback_of": null,
+                "number": "+16135550142",
                 "state": "ringing",
                 "locations": [
                     {
@@ -126,7 +133,7 @@ A geodetic shape, in WGS 84. Lengths are in metres. `orientation` and `start_ang
 
 ## Count Calls
 
-Returns how many calls arrived since a given time, and how many are ringing.
+Returns how many emergency calls arrived in a time window, how fast they were answered, and how many ring now.
 
 | Method | Path                   |
 | ------ | ---------------------- |
@@ -136,83 +143,47 @@ Returns how many calls arrived since a given time, and how many are ringing.
 
 | Parameter | Type | Description |
 | --------- | ---- | ----------- |
-| `since` | string | RFC 3339 time. Default: 24 hours ago. |
+| `start` | string | RFC 3339 time. Default: 24 hours before `end`. |
+| `end` | string | RFC 3339 time, not before `start`. Default: now. |
 
 ### Response Fields
 
 | Field | Type | Description |
 | ----- | ---- | ----------- |
-| `since` | string | The start of the count. |
-| `received` | integer | Calls that arrived since `since`. |
-| `ringing` | integer | Calls that ring now. |
-| `abandoned` | integer | Calls that arrived since `since` and were abandoned. |
+| `start`, `end` | string | The window of the count. |
+| `received` | integer | Emergency calls that arrived in the window. |
+| `ringing` | integer | Emergency calls that ring now. |
+| `in_progress` | integer | Calls answered now, and callbacks that ring at the caller now. |
+| `answered` | integer | Calls that arrived in the window and that a call taker answered. |
+| `answered_within_15s` | integer | Answered calls answered 15 seconds or less after they arrived. |
+| `answered_within_20s` | integer | Answered calls answered 20 seconds or less after they arrived. |
+| `abandoned` | integer | Calls that arrived in the window and that the caller hung up while they rang. |
 
 ### Sample Response
 
 ```json
 {
     "result": {
-        "since": "2026-11-30T22:30:00Z",
+        "start": "2026-11-30T22:30:00Z",
+        "end": "2026-12-01T22:30:00Z",
         "received": 5,
         "ringing": 1,
+        "in_progress": 1,
+        "answered": 3,
+        "answered_within_15s": 3,
+        "answered_within_20s": 3,
         "abandoned": 1
     }
 }
 ```
 
-## Get the Call Retention
-
-Returns how long Ella PSAP keeps ended calls.
-
-| Method | Path                      |
-| ------ | ------------------------- |
-| GET    | `/api/v1/calls/retention` |
-
-### Response Fields
-
-| Field          | Type    | Description |
-| -------------- | ------- | ----------- |
-| `max_age_days` | integer | Calls that ended more than this many days ago are deleted. A ringing or answered call is kept. |
-
-### Sample Response
-
-```json
-{
-    "result": {
-        "max_age_days": 31
-    }
-}
-```
-
-## Update the Call Retention
-
-Sets how long Ella PSAP keeps ended calls.
-
-| Method | Path                      |
-| ------ | ------------------------- |
-| PUT    | `/api/v1/calls/retention` |
-
-### Request Body
-
-| Field          | Type    | Required | Description |
-| -------------- | ------- | -------- | ----------- |
-| `max_age_days` | integer | Yes      | From 1 to 3650. |
-
 ## Get a Call
 
-Returns one emergency call, with its callback number, locations and state.
+Returns one call, with its incident, number, locations and state.
 
 | Method | Path                 |
 | ------ | -------------------- |
 | GET    | `/api/v1/calls/{id}` |
-
-## List a Call's AML Reports
-
-Returns the AML locations that the caller's phone sent during the call.
-
-| Method | Path                     |
-| ------ | ------------------------ |
-| GET    | `/api/v1/calls/{id}/aml` |
 
 ## Answer a Call
 
@@ -236,7 +207,7 @@ Answers a ringing call and connects the caller's audio to the call taker's brows
 
 ## Call Back
 
-Calls the caller of an ended call back, and connects them to the call taker's browser.
+Calls the caller of an ended call back, in the call's open incident, and connects them to the call taker's browser.
 
 | Method | Path                          |
 | ------ | ----------------------------- |
@@ -252,7 +223,7 @@ Calls the caller of an ended call back, and connects them to the call taker's br
 
 | Field | Type    | Description |
 | ----- | ------- | ----------- |
-| `id`  | integer | ID of the callback, a call of direction `out`. |
+| `id`  | integer | ID of the callback, a call of direction `out` whose `callback_of` is the call. |
 | `sdp` | string  | The WebRTC SDP answer of Ella PSAP, with all its ICE candidates. |
 
 ## Hang Up a Call

@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { answerCall, callBack, hangUpCall } from "@/queries/calls";
+import { callFromIncident } from "@/queries/incidents";
 
 export type VoiceStatus = "connecting" | "connected" | "lost";
 
@@ -19,6 +20,7 @@ export interface Voice {
   muted: boolean;
   answer: (callId: number) => Promise<void>;
   callBack: (callId: number) => Promise<number>;
+  call: (incidentId: string, number: string) => Promise<number>;
   hangUp: () => Promise<void>;
   release: () => void;
   toggleMute: () => void;
@@ -65,7 +67,7 @@ async function microphone(): Promise<MediaStream> {
 }
 
 interface Connection {
-  callId: number;
+  callId: number | null;
   pc: RTCPeerConnection;
   stream: MediaStream;
 }
@@ -99,14 +101,14 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 
   const connect = useCallback(
     async (
-      id: number,
+      id: number | null,
       request: (sdp: string) => Promise<{ id: number; sdp: string }>,
     ): Promise<number> => {
       release();
       const stream = await microphone();
       const pc = new RTCPeerConnection();
       conn.current = { callId: id, pc, stream };
-      setCallId(id);
+      if (id !== null) setCallId(id);
       setStatus("connecting");
 
       stream.getTracks().forEach((t) => pc.addTrack(t, stream));
@@ -153,8 +155,16 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     [connect, refresh],
   );
 
+  const placeCall = useCallback(
+    (incidentId: string, number: string) =>
+      connect(null, (sdp) => callFromIncident(incidentId, number, sdp)).finally(
+        refresh,
+      ),
+    [connect, refresh],
+  );
+
   const placeCallback = useCallback(
-    (id: number) => connect(id, (sdp) => callBack(id, sdp)).finally(refresh),
+    (id: number) => connect(null, (sdp) => callBack(id, sdp)).finally(refresh),
     [connect, refresh],
   );
 
@@ -184,11 +194,22 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       muted,
       answer,
       callBack: placeCallback,
+      call: placeCall,
       hangUp,
       release,
       toggleMute,
     }),
-    [callId, status, muted, answer, placeCallback, hangUp, release, toggleMute],
+    [
+      callId,
+      status,
+      muted,
+      answer,
+      placeCallback,
+      placeCall,
+      hangUp,
+      release,
+      toggleMute,
+    ],
   );
 
   return (

@@ -112,7 +112,7 @@ func setUpCallback(t *testing.T, trunk db.SIPTrunk) callbackSetup {
 
 	st.mu.Lock()
 	st.calls[1] = db.Call{
-		ID: 1, Direction: db.DirectionIn, Trunk: "ims", Service: "urn:service:sos", Callback: "+1-555-555-0100",
+		ID: 1, IncidentID: 7, Direction: db.DirectionIn, Trunk: "ims", Service: "urn:service:sos", Number: "+1-555-555-0100",
 		State: db.CallAbandoned,
 	}
 	st.mu.Unlock()
@@ -182,8 +182,8 @@ func TestCallbackReachesTheCaller(t *testing.T) {
 
 	psapPort, _ := strconv.Atoi(m[1])
 
-	if c := s.store.get(id); c.State != db.CallCalling || c.Direction != db.DirectionOut || *c.CallbackOf != 1 ||
-		c.PlacedBy != "taker@example.com" || c.Callback != "+15555550100" {
+	if c := s.store.get(id); c.State != db.CallCalling || c.Direction != db.DirectionOut || c.IncidentID != 7 || c.CallbackOf == nil || *c.CallbackOf != 1 || c.Service != "" ||
+		c.PlacedBy != "taker@example.com" || c.Number != "+15555550100" {
 		t.Fatalf("callback record %+v", c)
 	}
 
@@ -330,11 +330,11 @@ func TestCallbackRefusals(t *testing.T) {
 		call db.Call
 		want error
 	}{
-		"ringing":      {db.Call{State: db.CallRinging, Callback: "+15555550100"}, calls.ErrNotOver},
+		"ringing":      {db.Call{State: db.CallRinging, Number: "+15555550100"}, calls.ErrNotOver},
 		"no number":    {db.Call{State: db.CallEnded}, calls.ErrNoCallback},
-		"non-dialable": {db.Call{State: db.CallEnded, Callback: "9111234567"}, calls.ErrNoCallback},
-		"sip uri":      {db.Call{State: db.CallEnded, Callback: "sip:ue@ims.example.com"}, calls.ErrNoCallback},
-		"other trunk":  {db.Call{State: db.CallEnded, Callback: "+15555550100", Trunk: "gone"}, sipua.ErrNoCallbackTrunk},
+		"non-dialable": {db.Call{State: db.CallEnded, Number: "9111234567"}, calls.ErrNoCallback},
+		"sip uri":      {db.Call{State: db.CallEnded, Number: "sip:ue@ims.example.com"}, calls.ErrNoCallback},
+		"other trunk":  {db.Call{State: db.CallEnded, Number: "+15555550100", Trunk: "gone"}, sipua.ErrNoCallbackTrunk},
 	} {
 		tc.call.ID, tc.call.Direction = 2, db.DirectionIn
 		if tc.call.Trunk == "" {
@@ -361,5 +361,38 @@ func TestCallbackRefusals(t *testing.T) {
 
 	if len(noURI.store.calls) != 1 {
 		t.Errorf("a refused callback was stored: %+v", noURI.store.calls)
+	}
+}
+
+func TestCallANumberFromAnIncident(t *testing.T) {
+	t.Parallel()
+
+	s := setUpCallback(t, db.SIPTrunk{})
+	_, offer := newBrowser(t)
+
+	if _, _, err := s.svc.Call(t.Context(), 7, "ims", "6135550100", "taker@example.com", offer); !errors.Is(err, calls.ErrNoCallback) {
+		t.Fatalf("a national number = %v, want %v", err, calls.ErrNoCallback)
+	}
+
+	if _, _, err := s.svc.Call(t.Context(), 7, "", "+16135550199", "taker@example.com", offer); !errors.Is(err, sipua.ErrNoCallbackTrunk) {
+		t.Fatalf("no trunk = %v, want %v", err, sipua.ErrNoCallbackTrunk)
+	}
+
+	id, _, err := s.svc.Call(t.Context(), 7, "ims", "+1-613-555-0199", "taker@example.com", offer)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	invite := s.callee.next("INVITE")
+	if !strings.HasPrefix(invite, "INVITE sip:+16135550199@") {
+		t.Fatalf("INVITE %s", invite)
+	}
+
+	s.callee.reply(invite, 486, "Busy Here", "")
+	s.callee.next("ACK")
+
+	if c := waitState(t, s.store, id, db.CallUnanswered); c.IncidentID != 7 || c.Number != "+16135550199" ||
+		c.Direction != db.DirectionOut || c.Service != "" || c.CallbackOf != nil {
+		t.Fatalf("call %+v", c)
 	}
 }

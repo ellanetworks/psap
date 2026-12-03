@@ -1,20 +1,22 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { Route, Routes } from "react-router-dom";
 import CallControls from "@/components/CallControls";
 import type { Call } from "@/queries/calls";
+import { FakePeer, stubMedia, track } from "@/test/media";
 import { callTakerAuth, json, renderWithClient, stubApi } from "@/test/render";
 
 const ringing: Call = {
   id: 7,
+  incident_id:
+    "urn:emergency:uid:incidentid:01KBN3W2D0ABCDEFGHJKMNPQRS:psap.example.org",
   direction: "in",
-  callback_of: null,
   placed_by: null,
   end_code: null,
   trunk: "ims",
   service: "urn:service:sos",
-  callback: "+15555550100",
+  callback_of: null,
+  number: "+15555550100",
   state: "ringing",
   locations: [],
   answered_by: null,
@@ -30,63 +32,6 @@ const answered: Call = {
   answered_by: "taker@example.com",
   answered_at: new Date().toISOString(),
 };
-
-class FakePeer {
-  static last: FakePeer | null = null;
-  iceGatheringState = "complete";
-  connectionState = "new";
-  localDescription: { sdp: string } | null = null;
-  remote: { type: string; sdp: string } | null = null;
-  closed = false;
-  tracks = 0;
-  onconnectionstatechange: (() => void) | null = null;
-  ontrack: (() => void) | null = null;
-
-  constructor() {
-    FakePeer.last = this;
-  }
-
-  addTrack() {
-    this.tracks++;
-  }
-
-  createOffer() {
-    return Promise.resolve({ type: "offer", sdp: "v=0 browser offer" });
-  }
-
-  setLocalDescription(d: { sdp: string }) {
-    this.localDescription = d;
-    return Promise.resolve();
-  }
-
-  setRemoteDescription(d: { type: string; sdp: string }) {
-    this.remote = d;
-    this.connectionState = "connected";
-    this.onconnectionstatechange?.();
-    return Promise.resolve();
-  }
-
-  addEventListener() {}
-
-  removeEventListener() {}
-
-  close() {
-    this.closed = true;
-  }
-}
-
-const track = { enabled: true, stop: vi.fn() };
-
-function stubMedia(
-  getUserMedia = vi.fn().mockResolvedValue({
-    getTracks: () => [track],
-    getAudioTracks: () => [track],
-  }),
-) {
-  vi.stubGlobal("RTCPeerConnection", FakePeer);
-  vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getUserMedia } });
-  return getUserMedia;
-}
 
 function Harness() {
   const [call, setCall] = useState(ringing);
@@ -210,74 +155,30 @@ describe("CallControls", () => {
     expect(
       screen.getByText(/Answered by other@example.com/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    for (const b of screen.getAllByRole("button")) expect(b).toBeDisabled();
   });
 
-  it("shows nothing for an abandoned call without a number", () => {
-    renderWithClient(
-      <CallControls call={{ ...ringing, state: "abandoned", callback: "" }} />,
-      "/",
-      callTakerAuth,
-    );
+  it("keeps its buttons in place, disabled, without a call", () => {
+    renderWithClient(<CallControls />, "/", callTakerAuth);
 
-    expect(screen.queryByLabelText("Call controls")).not.toBeInTheDocument();
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "Call back",
+      "Mute",
+      "Hang up",
+    ]);
+    for (const b of buttons) expect(b).toBeDisabled();
   });
 
-  it("calls the caller back and opens the callback", async () => {
-    stubMedia();
-    const placed = vi.fn(() =>
-      json(201, { result: { id: 9, sdp: "v=0 psap answer" } }),
-    );
-    vi.stubGlobal(
-      "fetch",
-      stubApi({
-        "/api/v1/calls/7/callback": (_, init) => {
-          expect(JSON.parse(String(init?.body))).toEqual({
-            sdp: "v=0 browser offer",
-          });
-          return placed();
-        },
-      }),
-    );
+  it("keeps the same slots while a call rings", () => {
+    renderWithClient(<CallControls call={ringing} />, "/", callTakerAuth);
 
-    renderWithClient(
-      <Routes>
-        <Route
-          path="/calls/7"
-          element={<CallControls call={{ ...ringing, state: "abandoned" }} />}
-        />
-        <Route path="/calls/9" element={<p>Callback page</p>} />
-      </Routes>,
-      "/calls/7",
-      callTakerAuth,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Call back" }));
-
-    expect(await screen.findByText("Callback page")).toBeInTheDocument();
-    expect(placed).toHaveBeenCalled();
-    expect(FakePeer.last?.remote).toEqual({
-      type: "answer",
-      sdp: "v=0 psap answer",
-    });
-  });
-
-  it("offers no callback without a number to call", () => {
-    renderWithClient(
-      <CallControls
-        call={{
-          ...ringing,
-          state: "ended",
-          callback: "sip:ue@ims.example.com",
-        }}
-      />,
-      "/",
-      callTakerAuth,
-    );
-
-    expect(
-      screen.queryByRole("button", { name: "Call back" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Answer",
+      "Mute",
+      "Hang up",
+    ]);
+    expect(screen.getByText("Ringing")).toBeInTheDocument();
   });
 
   it("lets the call taker hang up a callback that rings", async () => {
@@ -291,7 +192,6 @@ describe("CallControls", () => {
           ...ringing,
           id: 9,
           direction: "out",
-          callback_of: 7,
           state: "calling",
           placed_by: "taker@example.com",
         }}
@@ -323,6 +223,6 @@ describe("CallControls", () => {
     expect(
       screen.getByText(/Called back by other@example.com/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    for (const b of screen.getAllByRole("button")) expect(b).toBeDisabled();
   });
 });

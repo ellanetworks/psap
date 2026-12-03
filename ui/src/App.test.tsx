@@ -41,14 +41,17 @@ describe("App", () => {
       await screen.findByRole("heading", { name: "Dashboard" }),
     ).toBeInTheDocument();
     expect(await screen.findByText("v0.0.1")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "SMSCs" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Connections" })).toHaveAttribute(
       "href",
-      "/smscs",
+      "/connections",
     );
+    expect(
+      screen.queryByRole("link", { name: "SMSCs" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Users" })).toBeInTheDocument();
   });
 
-  it("shows a call taker only the dashboard and the texts", async () => {
+  it("shows a call taker only the dashboard and the incidents", async () => {
     serve(RoleID.CallTaker);
 
     renderWithClient(<App />, "/smscs");
@@ -57,7 +60,7 @@ describe("App", () => {
       await screen.findByRole("heading", { name: "Dashboard" }),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole("link", { name: "Texts" }).length,
+      screen.getAllByRole("link", { name: "Incidents" }).length,
     ).toBeGreaterThan(0);
     expect(
       screen.queryByRole("link", { name: "SMSCs" }),
@@ -71,7 +74,7 @@ describe("App", () => {
   it("sends a visitor without a session to the login page", async () => {
     serve(null);
 
-    renderWithClient(<App />, "/texts");
+    renderWithClient(<App />, "/incidents");
 
     expect(
       await screen.findByRole("heading", { name: "Login" }),

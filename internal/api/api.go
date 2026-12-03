@@ -18,10 +18,12 @@ import (
 )
 
 type Config struct {
+	ElementID       string
 	Frontend        fs.FS
 	Ready           func(ctx context.Context) []Check
 	Metrics         prometheus.Gatherer
 	Requests        *RequestMetrics
+	Incidents       incidentStore
 	Texts           textStore
 	Messaging       Messaging
 	AML             amlStore
@@ -143,27 +145,33 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/oidc", permReadOIDC, getOIDC(cfg)},
 		{"PUT /api/v1/oidc", permUpdateOIDC, a.needsLogin(updateOIDC(a))},
 
-		{"GET /api/v1/calls", permHandleCalls, listCalls(cfg)},
-		{"GET /api/v1/calls/counts", permHandleCalls, countCalls(cfg)},
-		{"GET /api/v1/calls/retention", permConfigure, getCallRetention(cfg)},
-		{"PUT /api/v1/calls/retention", permConfigure, updateCallRetention(a)},
-		{"GET /api/v1/calls/{id}", permHandleCalls, getCall(cfg)},
-		{"GET /api/v1/calls/{id}/aml", permHandleCalls, listCallAML(cfg)},
-		{"POST /api/v1/calls/{id}/answer", permHandleCalls, answerCall(a)},
-		{"POST /api/v1/calls/{id}/hangup", permHandleCalls, hangUpCall(a)},
-		{"POST /api/v1/calls/{id}/callback", permHandleCalls, callBack(a)},
+		{"GET /api/v1/incidents", permHandleIncidents, listIncidents(cfg)},
+		{"POST /api/v1/incidents", permHandleIncidents, createIncident(a)},
+		{"DELETE /api/v1/incidents", permConfigure, deleteIncidents(a)},
+		{"GET /api/v1/incidents/counts", permHandleIncidents, countIncidents(cfg)},
+		{"GET /api/v1/incidents/retention", permConfigure, getRetention(cfg)},
+		{"PUT /api/v1/incidents/retention", permConfigure, updateRetention(a)},
+		{"GET /api/v1/incidents/{id}", permHandleIncidents, getIncident(cfg)},
+		{"GET /api/v1/incidents/{id}/aml", permHandleIncidents, listIncidentAML(cfg)},
+		{"POST /api/v1/incidents/{id}/close", permHandleIncidents, closeIncident(a)},
+		{"POST /api/v1/incidents/{id}/merge", permHandleIncidents, mergeIncident(a)},
+		{"POST /api/v1/incidents/{id}/reopen", permHandleIncidents, reopenIncident(a)},
+		{"POST /api/v1/incidents/{id}/call", permHandleIncidents, callFromIncident(a)},
 
-		{"GET /api/v1/texts", permHandleTexts, listTexts(cfg)},
-		{"POST /api/v1/texts", permHandleTexts, sendText(a)},
-		{"DELETE /api/v1/texts", permConfigure, deleteTexts(a)},
-		{"GET /api/v1/texts/{id}", permHandleTexts, getText(cfg)},
-		{"GET /api/v1/texts/conversations", permHandleTexts, listConversations(cfg)},
-		{"GET /api/v1/texts/counts", permHandleTexts, countTexts(cfg)},
-		{"GET /api/v1/texts/retention", permConfigure, getTextRetention(cfg)},
-		{"PUT /api/v1/texts/retention", permConfigure, updateTextRetention(a)},
+		{"GET /api/v1/calls", permHandleIncidents, listCalls(cfg)},
+		{"GET /api/v1/calls/counts", permHandleIncidents, countCalls(cfg)},
+		{"GET /api/v1/calls/{id}", permHandleIncidents, getCall(cfg)},
+		{"POST /api/v1/calls/{id}/answer", permHandleIncidents, answerCall(a)},
+		{"POST /api/v1/calls/{id}/hangup", permHandleIncidents, hangUpCall(a)},
+		{"POST /api/v1/calls/{id}/callback", permHandleIncidents, callBack(a)},
 
-		{"GET /api/v1/aml", permHandleTexts, listAMLReports(cfg)},
-		{"GET /api/v1/aml/{id}", permHandleTexts, getAMLReport(cfg)},
+		{"GET /api/v1/texts", permHandleIncidents, listTexts(cfg)},
+		{"POST /api/v1/texts", permHandleIncidents, sendText(a)},
+		{"GET /api/v1/texts/{id}", permHandleIncidents, getText(cfg)},
+		{"GET /api/v1/texts/counts", permHandleIncidents, countTexts(cfg)},
+
+		{"GET /api/v1/aml", permHandleIncidents, listAMLReports(cfg)},
+		{"GET /api/v1/aml/{id}", permHandleIncidents, getAMLReport(cfg)},
 
 		{"GET /api/v1/smscs", permConfigure, listSMSCs(cfg)},
 		{"POST /api/v1/smscs", permConfigure, createSMSC(a)},

@@ -25,7 +25,7 @@ See [Install](https://docs.ellanetworks.com/psap/how_to/install/).
 | `image.digest` | | Image digest. Takes precedence over `image.tag`. |
 | `image.pullPolicy` | `IfNotPresent` | Image pull policy. |
 | `imagePullSecrets` | `[]` | Image pull secrets. |
-| `config` | `{logging: {level: info}}` | Merged into the [configuration file](https://docs.ellanetworks.com/psap/reference/config_file/). The chart sets `db.path` and `api`. |
+| `config` | `{logging: {level: info}}` | Merged into the [configuration file](https://docs.ellanetworks.com/psap/reference/config_file/). The chart sets `db.path`, `api`, and `element_id` to the in-cluster name of the Service unless `config.element_id` is set. |
 | `service.type` | `ClusterIP` | Type of the API and UI Service. |
 | `service.port` | `5040` | Port of the API and UI Service. |
 | `service.nodePort` | | Node port, when `service.type` is `NodePort`. |

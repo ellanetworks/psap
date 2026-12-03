@@ -4,12 +4,13 @@ description: Reference of the configuration file of Ella PSAP.
 
 # Configuration File
 
-A YAML file, passed with `--config`. Unknown keys are rejected. Changes take effect on restart. The SMSCs, the SIP trunks and the text and call retention are in the database, and set with the UI or the API.
+A YAML file, passed with `--config`. Unknown keys are rejected. Changes take effect on restart. The SMSCs, the SIP trunks and the retention are in the database, and set with the UI or the API.
 
 ## Parameters
 
 Every key of the configuration file.
 
+- `element_id` (string, optional): The element identifier of Ella PSAP, a fully qualified domain name such as `psap.example.org`, unique to this PSAP. It ends the ID of each [incident](api/incidents.md) Ella PSAP opens. Default: the host name, when it is fully qualified; required otherwise.
 - `logging` (object, optional): The logging configuration.
     - `level` (string, optional): The log level: `debug`, `info`, `warn`, or `error`. Default `info`.
 - `db` (object): The database configuration.
@@ -45,6 +46,7 @@ Every key of the configuration file.
 A configuration file with every key set.
 
 ```yaml
+element_id: psap.example.org
 logging:
   level: info
 db:

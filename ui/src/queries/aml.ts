@@ -1,5 +1,3 @@
-import { apiFetch } from "@/queries/utils";
-
 export interface AMLReport {
   id: number;
   latitude: number | null;
@@ -22,8 +20,3 @@ export const located = (r: AMLReport) =>
   r.latitude !== null &&
   r.longitude !== null &&
   (r.latitude !== 0 || r.longitude !== 0);
-
-export const listAMLReports = (msisdn: string) =>
-  apiFetch<{ items: AMLReport[] }>(
-    `/api/v1/aml?order=desc&limit=50&msisdn=${encodeURIComponent(msisdn)}`,
-  ).then((r) => r.items.reverse());

@@ -72,8 +72,8 @@ func TestAMLAsText(t *testing.T) {
 		t.Fatalf("report = %+v", r)
 	}
 
-	if convs, _ := f.db.ListConversations(t.Context()); len(convs) != 0 {
-		t.Fatalf("an AML message made a conversation: %+v", convs)
+	if incidents, _ := f.db.ListIncidents(t.Context(), db.IncidentFilter{}); len(incidents) != 0 {
+		t.Fatalf("an AML message opened an incident: %+v", incidents)
 	}
 }
 
@@ -182,7 +182,7 @@ func TestMSISDNWithoutPlus(t *testing.T) {
 	f := newFixture(t)
 	f.svc.Deliver(t.Context(), origin, nil, deliver("+15550009", 0, gsm7(t, "help")))
 
-	list, err := f.db.ListTexts(t.Context(), db.TextFilter{MSISDN: "15550009"})
+	list, err := f.db.ListTexts(t.Context(), db.TextFilter{Number: "15550009"})
 	if err != nil || len(list) != 1 {
 		t.Fatalf("texts = %+v, %v", list, err)
 	}

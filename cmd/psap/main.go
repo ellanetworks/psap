@@ -61,7 +61,7 @@ func start(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 
 	return server.Run(ctx, server.Config{
-		Listener: ln, TLS: tlsConfig, DBPath: cfg.DB.Path, Frontend: ui.FS(), Telemetry: cfg.Telemetry, Logger: logger,
+		ElementID: cfg.ElementID, Listener: ln, TLS: tlsConfig, DBPath: cfg.DB.Path, Frontend: ui.FS(), Telemetry: cfg.Telemetry, Logger: logger,
 		SIP: cfg.SIP, SIPTLS: sipTLS, Media: cfg.Media,
 	})
 }

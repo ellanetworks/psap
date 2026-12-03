@@ -14,6 +14,7 @@ import (
 
 	"github.com/ellanetworks/psap/internal/aml"
 	"github.com/ellanetworks/psap/internal/db"
+	"github.com/ellanetworks/psap/internal/emergency"
 	"github.com/ellanetworks/psap/internal/esme"
 	"github.com/ellanetworks/psap/internal/sms"
 	"github.com/ellanetworks/smsc/smpp"
@@ -37,25 +38,29 @@ var (
 )
 
 type Store interface {
-	InsertText(ctx context.Context, t db.Text) (db.Text, error)
+	InsertText(ctx context.Context, t db.Text, urns ...string) (db.Text, error)
 	UpdateTextPart(ctx context.Context, id int64, p db.TextPart) error
 	ApplyReceipt(ctx context.Context, smsc, messageID, status, reason string) (int64, error)
 	InsertAMLReport(ctx context.Context, r db.AMLReport) (db.AMLReport, error)
 	LatestInboundText(ctx context.Context, msisdn string) (db.Text, error)
+	ListAMLReports(ctx context.Context, f db.AMLFilter) ([]db.AMLReport, error)
+	GetIncidentTrunk(ctx context.Context, id int64) (db.IncidentTrunk, error)
 	GetText(ctx context.Context, id int64) (db.Text, error)
 	ListSMSCs(ctx context.Context) ([]db.SMSC, error)
 }
 
 type Sender interface {
 	Submit(ctx context.Context, o esme.Origin, sm *smpp.SubmitSM) (string, error)
+	Sessions(smsc string) ([]esme.Session, bool)
 }
 
 type Config struct {
-	Store    Store
-	Sender   Sender
-	Notifier *Notifier
-	Now      func() time.Time
-	Logger   *slog.Logger
+	ElementID string
+	Store     Store
+	Sender    Sender
+	Notifier  *Notifier
+	Now       func() time.Time
+	Logger    *slog.Logger
 }
 
 type Service struct {
@@ -155,11 +160,11 @@ func (s *Service) Deliver(ctx context.Context, o esme.Origin, sess *smpp.Session
 	}
 
 	t := db.Text{
-		Direction: db.DirectionIn, MSISDN: strings.TrimPrefix(d.Source.Addr, "+"), Number: d.Destination.Addr, SMSC: o.SMSC,
+		Direction: db.DirectionIn, Number: strings.TrimPrefix(d.Source.Addr, "+"), EmergencyNumber: d.Destination.Addr, SMSC: o.SMSC,
 		Status: db.TextReceived,
 	}
 
-	if t.MSISDN == "" {
+	if t.Number == "" {
 		return smpp.Response{Status: smpp.StatusInvSrcAdr}
 	}
 
@@ -213,7 +218,7 @@ func concatenation(m sms.Message, o smpp.Options) *sms.Concatenation {
 
 // TS 23.040 clause 9.2.3.24.1
 func (s *Service) part(ctx context.Context, o esme.Origin, r received, c *sms.Concatenation) {
-	key := partKey{smsc: o.SMSC, account: o.Account, msisdn: r.text.MSISDN, reference: c.Reference, total: c.Total}
+	key := partKey{smsc: o.SMSC, account: o.Account, msisdn: r.text.Number, reference: c.Reference, total: c.Total}
 
 	s.mu.Lock()
 
@@ -310,15 +315,16 @@ func (s *Service) store(ctx context.Context, t db.Text, pdus []PDU, parts int, s
 
 	t.PDUs = encodePDUs(pdus)
 
-	stored, err := s.cfg.Store.InsertText(ctx, t)
+	stored, err := s.cfg.Store.InsertText(ctx, t, s.incidentURN())
 	if err != nil {
 		s.cfg.Logger.ErrorContext(ctx, "failed to store a text", slog.Any("error", err))
 		return
 	}
 
 	s.total.WithLabelValues(t.SMSC, db.DirectionIn).Inc()
-	s.cfg.Logger.InfoContext(ctx, "text received", slog.Int64("id", stored.ID), slog.String("smsc", t.SMSC),
-		slog.String("number", t.Number), slog.Int("parts", parts),
+	s.cfg.Logger.InfoContext(ctx, "text received", slog.Int64("id", stored.ID), slog.Int64("incident", stored.IncidentID),
+		slog.String("smsc", t.SMSC),
+		slog.String("number", t.EmergencyNumber), slog.Int("parts", parts),
 		slog.String("encoding", t.Encoding), slog.String("status", t.Status))
 
 	s.cfg.Notifier.Notify()
@@ -336,7 +342,7 @@ func (s *Service) storeAML(ctx context.Context, t db.Text, src amlSource) {
 	}
 
 	if _, err := s.cfg.Store.InsertAMLReport(ctx, db.AMLReport{
-		MSISDN: t.MSISDN, SMSC: t.SMSC, Raw: r.Raw, Encoding: r.Encoding, Version: r.Version,
+		MSISDN: t.Number, SMSC: t.SMSC, Raw: r.Raw, Encoding: r.Encoding, Version: r.Version,
 		Latitude: r.Latitude, Longitude: r.Longitude, Radius: r.Radius, TimeOfPositioning: r.TimeOfPositioning,
 		Confidence: r.Confidence, Method: r.Method, IMSI: r.IMSI, IMEI: r.IMEI, MCC: r.MCC, MNC: r.MNC,
 		Findings: string(b),
@@ -418,10 +424,11 @@ func (s *Service) receipt(ctx context.Context, o esme.Origin, d *smpp.DeliverSM)
 }
 
 type Send struct {
-	To   string
-	From string
-	SMSC string
-	Text string
+	IncidentID int64
+	To         string
+	From       string
+	SMSC       string
+	Text       string
 }
 
 // SMPP 3.4 section 4.4.1
@@ -440,7 +447,7 @@ func (s *Service) Send(ctx context.Context, req Send) (db.Text, error) {
 		}
 
 		if req.From == "" {
-			req.From = latest.Number
+			req.From = latest.EmergencyNumber
 		}
 
 		if req.SMSC == "" {
@@ -448,12 +455,21 @@ func (s *Service) Send(ctx context.Context, req Send) (db.Text, error) {
 		}
 	}
 
+	if req.From == "" && req.IncidentID != 0 {
+		trunk, err := s.cfg.Store.GetIncidentTrunk(ctx, req.IncidentID)
+		if err != nil {
+			return db.Text{}, err
+		}
+
+		req.From = strings.TrimPrefix(trunk.CallbackNumber, "+")
+	}
+
 	if req.From == "" {
 		return db.Text{}, ErrNoSource
 	}
 
 	if req.SMSC == "" {
-		smsc, err := s.onlySMSC(ctx)
+		smsc, err := s.smscFor(ctx, req.To, req.IncidentID)
 		if err != nil {
 			return db.Text{}, err
 		}
@@ -473,7 +489,7 @@ func (s *Service) Send(ctx context.Context, req Send) (db.Text, error) {
 
 	msgs := make([]smpp.Message, len(parts))
 	t := db.Text{
-		Direction: db.DirectionOut, MSISDN: req.To, Number: req.From, SMSC: req.SMSC,
+		IncidentID: req.IncidentID, Direction: db.DirectionOut, Number: req.To, EmergencyNumber: req.From, SMSC: req.SMSC,
 		Encoding: string(encoding), Body: req.Text, Status: db.TextSending,
 	}
 	pdus := make([]PDU, len(parts))
@@ -493,7 +509,7 @@ func (s *Service) Send(ctx context.Context, req Send) (db.Text, error) {
 
 	t.PDUs = encodePDUs(pdus)
 
-	stored, err := s.cfg.Store.InsertText(ctx, t)
+	stored, err := s.cfg.Store.InsertText(ctx, t, s.incidentURN())
 	if err != nil {
 		return db.Text{}, err
 	}
@@ -523,16 +539,44 @@ func (s *Service) Send(ctx context.Context, req Send) (db.Text, error) {
 	return s.cfg.Store.GetText(context.WithoutCancel(ctx), stored.ID)
 }
 
-func (s *Service) onlySMSC(ctx context.Context) (string, error) {
+func (s *Service) incidentURN() string {
+	return emergency.NewIncidentURN(s.cfg.ElementID, s.cfg.Now())
+}
+
+func (s *Service) smscFor(ctx context.Context, msisdn string, incident int64) (string, error) {
+	reports, err := s.cfg.Store.ListAMLReports(ctx, db.AMLFilter{MSISDN: msisdn, Newest: true, Limit: 1})
+	if err != nil {
+		return "", err
+	}
+
+	if len(reports) == 1 && reports[0].SMSC != "" {
+		return reports[0].SMSC, nil
+	}
+
+	if incident != 0 {
+		trunk, err := s.cfg.Store.GetIncidentTrunk(ctx, incident)
+		if err != nil || trunk.SMSC != "" {
+			return trunk.SMSC, err
+		}
+	}
+
 	smscs, err := s.cfg.Store.ListSMSCs(ctx)
 	if err != nil {
 		return "", err
 	}
 
-	smscs = slices.DeleteFunc(smscs, func(c db.SMSC) bool { return !c.Enabled })
+	smscs = slices.DeleteFunc(smscs, func(c db.SMSC) bool { return !c.Enabled || !s.connected(c.Name) })
 	if len(smscs) != 1 {
 		return "", ErrNoSMSC
 	}
 
 	return smscs[0].Name, nil
+}
+
+func (s *Service) connected(smsc string) bool {
+	sessions, _ := s.cfg.Sender.Sessions(smsc)
+
+	return slices.ContainsFunc(sessions, func(x esme.Session) bool {
+		return x.Account == esme.AccountTexts && x.Status == esme.StatusBound
+	})
 }

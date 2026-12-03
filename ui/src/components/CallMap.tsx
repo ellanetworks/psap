@@ -54,17 +54,20 @@ export default function CallMap({
     const group = layer.current;
     if (!m || !group) return;
     group.clearLayers();
+    const bounds = L.latLngBounds([]);
     for (const s of shapes) {
       const o = outline(s);
       if (!o) continue;
       const style = { color: NETWORK_COLOR, weight: 2, fillOpacity: 0.15 };
       if (o.kind === "circle") {
-        L.circle(o.at, { ...style, radius: Math.max(o.radius, 1) }).addTo(
-          group,
-        );
+        const radius = Math.max(o.radius, 1);
+        L.circle(o.at, { ...style, radius }).addTo(group);
+        bounds.extend(L.latLng(o.at).toBounds(2 * radius));
       } else if (o.kind === "polygon") {
         L.polygon(o.points, style).addTo(group);
+        bounds.extend(L.latLngBounds(o.points));
       }
+      if (o.kind === "point") bounds.extend(o.at);
       if (o.kind !== "polygon") {
         L.circleMarker(o.at, {
           radius: 5,
@@ -75,19 +78,20 @@ export default function CallMap({
     }
     if (handset) {
       const at: L.LatLngExpression = [handset.latitude, handset.longitude];
+      const radius = Math.max(handset.radius ?? 0, 1);
       L.circle(at, {
         color: HANDSET_COLOR,
         weight: 2,
         fillOpacity: 0.15,
-        radius: Math.max(handset.radius ?? 0, 1),
+        radius,
       }).addTo(group);
+      bounds.extend(L.latLng(at).toBounds(2 * radius));
       L.circleMarker(at, {
         radius: 5,
         color: HANDSET_COLOR,
         fillOpacity: 1,
       }).addTo(group);
     }
-    const bounds = group.getBounds();
     if (fitted.current !== fitKey && bounds.isValid()) {
       fitted.current = fitKey;
       m.fitBounds(bounds.pad(0.5), { maxZoom: 17 });

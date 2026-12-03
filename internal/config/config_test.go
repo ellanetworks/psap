@@ -21,6 +21,10 @@ import (
 func writeConfig(t *testing.T, content string) string {
 	t.Helper()
 
+	if !strings.Contains(content, "element_id:") {
+		content = "element_id: psap.test\n" + content
+	}
+
 	path := filepath.Join(t.TempDir(), "psap.yaml")
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
@@ -30,9 +34,13 @@ func writeConfig(t *testing.T, content string) string {
 }
 
 func TestLoad(t *testing.T) {
-	cfg, err := Load(writeConfig(t, "logging:\n  level: debug\ndb:\n  path: /var/lib/psap/psap.db\napi:\n  address: 127.0.0.1\n  port: 8080\n"))
+	cfg, err := Load(writeConfig(t, "element_id: PSAP.example.org\nlogging:\n  level: debug\ndb:\n  path: /var/lib/psap/psap.db\napi:\n  address: 127.0.0.1\n  port: 8080\n"))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
+	}
+
+	if cfg.ElementID != "psap.example.org" {
+		t.Errorf("ElementID = %q, want psap.example.org", cfg.ElementID)
 	}
 
 	if cfg.Logging.Level != slog.LevelDebug {
@@ -71,6 +79,32 @@ func TestLoadDefaults(t *testing.T) {
 	}
 }
 
+func TestElementIDDefaultsToAFullyQualifiedHostName(t *testing.T) {
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	path := filepath.Join(t.TempDir(), "psap.yaml")
+	if err := os.WriteFile(path, []byte("db:\n  path: psap.db\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(path)
+
+	if strings.Contains(host, ".") {
+		if err != nil || cfg.ElementID != strings.ToLower(host) {
+			t.Fatalf("Load = %q, %v, want the host name %q", cfg.ElementID, err, host)
+		}
+
+		return
+	}
+
+	if err == nil || !strings.Contains(err.Error(), "element_id is required") {
+		t.Fatalf("Load with the host name %q = %v, want element_id is required", host, err)
+	}
+}
+
 func TestLoadErrors(t *testing.T) {
 	tests := map[string]struct {
 		content string
@@ -83,6 +117,8 @@ func TestLoadErrors(t *testing.T) {
 		"missing db path": {content: "logging:\n  level: info\n", want: "db.path is required"},
 		"port too high":   {content: "db:\n  path: psap.db\napi:\n  port: 70000\n", want: "api.port"},
 		"negative port":   {content: "db:\n  path: psap.db\napi:\n  port: -1\n", want: "api.port"},
+		"bad element id":  {content: "element_id: psap_1\ndb:\n  path: psap.db\n", want: "element_id"},
+		"bare host name":  {content: "element_id: psap\ndb:\n  path: psap.db\n", want: "fully qualified"},
 	}
 
 	for name, tc := range tests {

@@ -69,6 +69,17 @@ Where the callback number of a call comes from.
 | Another SIP URI in `P-Asserted-Identity` | The URI. |
 | No `P-Asserted-Identity` | Empty. |
 
+## Incident
+
+Which [incident](api/incidents.md) a call joins, from the `Call-Info` with `purpose=emergency-IncidentId`.
+
+| `Call-Info` | Incident |
+| ----------- | -------- |
+| The URN of an open incident, or of an incident merged into it | That open incident. |
+| The URN of a closed incident, or of an incident merged into it | That incident, reopened. |
+| A URN that Ella PSAP does not know | A new incident with that URN. |
+| A URN that is not `urn:emergency:uid:incidentid:<10 to 32 letters and digits>:<domain>`, or none | A new incident with a URN of Ella PSAP. |
+
 ## Location
 
 Where the locations of a call come from.

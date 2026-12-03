@@ -51,7 +51,7 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <EditDialog
-      title="Create User"
+      title="Add User"
       valid={
         EMAIL.test(email) &&
         (!needsPassword || passwordError(password) === undefined)
@@ -60,8 +60,8 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
       error={mutation.error}
       onSubmit={() => mutation.mutate()}
       onClose={onClose}
-      submitLabel="Create"
-      pendingLabel="Creating…"
+      submitLabel="Add"
+      pendingLabel="Adding…"
       failure="Could not create the user"
     >
       <TextField

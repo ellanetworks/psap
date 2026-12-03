@@ -6,6 +6,7 @@ export interface SIPTrunk {
   inbound_cidrs: string[];
   callback_uri: string;
   callback_number: string;
+  smsc: string;
 }
 
 const trunks = "/api/v1/sip-trunks";

@@ -64,11 +64,11 @@ func TestAMLReports(t *testing.T) {
 		t.Fatalf("ListAMLReports until before it = %+v, %v", list, err)
 	}
 
-	if _, err := d.DeleteTexts(ctx, time.Time{}); err != nil {
+	if _, err := d.DeleteIncidents(ctx, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 
 	if _, err := d.GetAMLReport(ctx, created.ID); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("report after the texts were deleted = %v, want %v", err, ErrNotFound)
+		t.Fatalf("report after everything was deleted = %v, want %v", err, ErrNotFound)
 	}
 }

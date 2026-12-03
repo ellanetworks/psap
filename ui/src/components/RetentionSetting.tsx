@@ -3,21 +3,13 @@ import { Box, IconButton, Typography } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import RetentionDialog from "@/components/RetentionDialog";
-import type { Retention } from "@/queries/texts";
+import { getRetention, updateRetention } from "@/queries/incidents";
 
-export default function RetentionSetting({
-  noun,
-  queryKey,
-  get,
-  update,
-}: {
-  noun: "text" | "call";
-  queryKey: string[];
-  get: () => Promise<Retention>;
-  update: (days: number) => Promise<Retention>;
-}) {
+const queryKey = ["incidents", "retention"];
+
+export default function RetentionSetting() {
   const client = useQueryClient();
-  const retention = useQuery({ queryKey, queryFn: get });
+  const retention = useQuery({ queryKey, queryFn: getRetention });
   const [editing, setEditing] = useState(false);
 
   return (
@@ -26,7 +18,7 @@ export default function RetentionSetting({
         Retention: <strong>{retention.data?.max_age_days ?? "…"}</strong> days
       </Typography>
       <IconButton
-        aria-label={`Edit ${noun} retention`}
+        aria-label="Edit retention"
         size="small"
         color="primary"
         onClick={() => setEditing(true)}
@@ -36,13 +28,13 @@ export default function RetentionSetting({
       </IconButton>
       {editing && retention.data && (
         <RetentionDialog
-          title={`Edit ${noun === "text" ? "Text" : "Call"} Retention`}
-          description={`${noun === "text" ? "Texts" : "Ended calls"} older than this many days are deleted.`}
-          itemLabel={`${noun}s`}
-          failure={`Failed to update the ${noun} retention`}
+          title="Edit Retention"
+          description="Incidents closed more than this many days ago are deleted, with their calls and texts. So are AML reports older than this."
+          itemLabel="closed incidents"
+          failure="Failed to update the retention"
           initialDays={retention.data.max_age_days}
           onUpdate={(days) =>
-            update(days).then((r) => client.setQueryData(queryKey, r))
+            updateRetention(days).then((r) => client.setQueryData(queryKey, r))
           }
           onClose={() => setEditing(false)}
         />

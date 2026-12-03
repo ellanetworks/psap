@@ -20,22 +20,25 @@ const (
 )
 
 type Call struct {
-	ID         int64
-	CallID     string
-	Direction  string
-	CallbackOf *int64
-	Trunk      string
-	Service    string
-	Callback   string
-	State      string
-	Locations  string
-	PlacedBy   string
-	AnsweredBy string
-	AnsweredAt *time.Time
-	EndCode    int
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	EndedAt    *time.Time
+	ID          int64
+	IncidentID  int64
+	IncidentURN string
+	CallID      string
+	Direction   string
+	CallbackOf  *int64
+	Trunk       string
+	Service     string
+	Number      string
+	State       string
+	Locations   string
+	PlacedBy    string
+	AnsweredBy  string
+	AnsweredAt  *time.Time
+	EndCode     int
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	EndedAt     *time.Time
+	Reopened    bool
 }
 
 func (c Call) Live() bool {
@@ -43,23 +46,25 @@ func (c Call) Live() bool {
 }
 
 type CallFilter struct {
-	After  int64
-	Limit  int
-	Newest bool
+	IncidentID int64
+	After      int64
+	Limit      int
+	Newest     bool
 }
 
-const callColumns = `id, call_id, direction, callback_of, trunk, service, callback, state, locations, placed_by,
+const callColumns = `id, incident_id, (SELECT urn FROM incidents WHERE incidents.id = calls.incident_id), call_id, direction, callback_of, trunk, service, number, state, locations, placed_by,
 	answered_by, answered_at, end_code, created_at, updated_at, ended_at`
 
 func scanCall(row scanner) (Call, error) {
 	var (
-		c                       Call
-		created, updated        int64
-		ended, answered, of, ec sql.NullInt64
-		by, placed              sql.NullString
+		c                   Call
+		created, updated    int64
+		ended, answered, ec sql.NullInt64
+		of                  sql.NullInt64
+		by, placed          sql.NullString
 	)
 
-	if err := row.Scan(&c.ID, &c.CallID, &c.Direction, &of, &c.Trunk, &c.Service, &c.Callback, &c.State, &c.Locations,
+	if err := row.Scan(&c.ID, &c.IncidentID, &c.IncidentURN, &c.CallID, &c.Direction, &of, &c.Trunk, &c.Service, &c.Number, &c.State, &c.Locations,
 		&placed, &by, &answered, &ec, &created, &updated, &ended); err != nil {
 		return Call{}, err
 	}
@@ -81,7 +86,7 @@ func scanCall(row scanner) (Call, error) {
 	return c, nil
 }
 
-func (d *DB) InsertCall(ctx context.Context, c Call) (_ Call, err error) {
+func (d *DB) InsertCall(ctx context.Context, c Call, urns ...string) (_ Call, err error) {
 	ctx, done := d.observe(ctx, "InsertCall", poolWrite)
 	defer done(&err)
 
@@ -93,7 +98,7 @@ func (d *DB) InsertCall(ctx context.Context, c Call) (_ Call, err error) {
 	if c.Direction == DirectionOut {
 		c.State, placed = CallCalling, sql.NullString{String: c.PlacedBy, Valid: c.PlacedBy != ""}
 	} else {
-		c.Direction, c.CallbackOf, c.PlacedBy = DirectionIn, nil, ""
+		c.Direction, c.PlacedBy, c.CallbackOf = DirectionIn, "", nil
 	}
 
 	if c.Locations == "" {
@@ -101,9 +106,21 @@ func (d *DB) InsertCall(ctx context.Context, c Call) (_ Call, err error) {
 	}
 
 	return write(ctx, d, "insert call", func(tx querier) (Call, error) {
-		res, err := tx.ExecContext(ctx, `INSERT INTO calls (call_id, direction, callback_of, trunk, service, callback, state,
-			locations, placed_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.CallID, c.Direction,
-			c.CallbackOf, c.Trunk, c.Service, c.Callback, c.State, c.Locations, placed, now.UnixMilli(), now.UnixMilli())
+		var err error
+
+		if c.IncidentID != 0 {
+			err = useIncident(ctx, tx, c.IncidentID, now.UnixMilli())
+		} else {
+			c.IncidentID, c.Reopened, err = openIncident(ctx, tx, urns, now.UnixMilli())
+		}
+
+		if err != nil {
+			return Call{}, err
+		}
+
+		res, err := tx.ExecContext(ctx, `INSERT INTO calls (incident_id, call_id, direction, callback_of, trunk, service, number, state,
+			locations, placed_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.IncidentID, c.CallID,
+			c.Direction, c.CallbackOf, c.Trunk, c.Service, c.Number, c.State, c.Locations, placed, now.UnixMilli(), now.UnixMilli())
 		if err != nil {
 			return Call{}, err
 		}
@@ -225,6 +242,11 @@ func (d *DB) ListCalls(ctx context.Context, f CallFilter) (_ []Call, err error) 
 
 	where, args := []string{"id > ?"}, []any{f.After}
 
+	if f.IncidentID != 0 {
+		where = append(where, "incident_id = ?")
+		args = append(args, f.IncidentID)
+	}
+
 	limit := f.Limit
 	if limit <= 0 {
 		limit = 100
@@ -255,37 +277,35 @@ func (d *DB) ListCalls(ctx context.Context, f CallFilter) (_ []Call, err error) 
 }
 
 type CallCounts struct {
-	Received  int
-	Ringing   int
-	Abandoned int
+	Received   int
+	Ringing    int
+	InProgress int
+	Answered   int
+	Within15s  int
+	Within20s  int
+	Abandoned  int
 }
 
-func (d *DB) CountCalls(ctx context.Context, since time.Time) (_ CallCounts, err error) {
+// NENA-STA-020.2 section 4.1
+func (d *DB) CountCalls(ctx context.Context, start, end time.Time) (_ CallCounts, err error) {
 	ctx, done := d.observe(ctx, "CountCalls", poolRead)
 	defer done(&err)
 
 	var c CallCounts
 
-	if err := d.reader().QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE created_at >= ?),
-		count(*) FILTER (WHERE state = ?), count(*) FILTER (WHERE state = ? AND created_at >= ?) FROM calls
-		WHERE direction = ?`, since.UnixMilli(), CallRinging, CallAbandoned, since.UnixMilli(), DirectionIn).Scan(&c.Received, &c.Ringing,
+	if err := d.reader().QueryRowContext(ctx, `SELECT
+		count(*) FILTER (WHERE direction = ?5 AND created_at >= ?1 AND created_at <= ?2),
+		count(*) FILTER (WHERE direction = ?5 AND state = ?3),
+		count(*) FILTER (WHERE state IN (?6, ?7)),
+		count(*) FILTER (WHERE direction = ?5 AND created_at >= ?1 AND created_at <= ?2 AND answered_at IS NOT NULL),
+		count(*) FILTER (WHERE direction = ?5 AND created_at >= ?1 AND created_at <= ?2 AND answered_at - created_at <= 15000),
+		count(*) FILTER (WHERE direction = ?5 AND created_at >= ?1 AND created_at <= ?2 AND answered_at - created_at <= 20000),
+		count(*) FILTER (WHERE direction = ?5 AND created_at >= ?1 AND created_at <= ?2 AND state = ?4)
+		FROM calls`, start.UnixMilli(), end.UnixMilli(), CallRinging, CallAbandoned, DirectionIn, CallCalling,
+		CallAnswered).Scan(&c.Received, &c.Ringing, &c.InProgress, &c.Answered, &c.Within15s, &c.Within20s,
 		&c.Abandoned); err != nil {
 		return CallCounts{}, fmt.Errorf("count calls: %w", err)
 	}
 
 	return c, nil
-}
-
-func (d *DB) DeleteCalls(ctx context.Context, before time.Time) (_ int64, err error) {
-	ctx, done := d.observe(ctx, "DeleteCalls", poolWrite)
-	defer done(&err)
-
-	return write(ctx, d, "delete calls", func(tx querier) (int64, error) {
-		res, err := tx.ExecContext(ctx, `DELETE FROM calls WHERE ended_at < ?`, before.UnixMilli())
-		if err != nil {
-			return 0, err
-		}
-
-		return res.RowsAffected()
-	})
 }

@@ -96,12 +96,10 @@ describe("Profile", () => {
     const calls = serve();
     renderProfile();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Create Token" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
     fill("Name", "CI pipeline");
     fireEvent.click(screen.getByRole("checkbox", { name: "No expiry" }));
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     expect(await screen.findByTestId("new-api-token")).toHaveTextContent(
       "ellapsap_mnopqrstuvwx_SECRET",

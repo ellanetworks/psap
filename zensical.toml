@@ -30,6 +30,7 @@ nav = [
       { "Single Sign-On" = "reference/api/oidc.md" },
       { "AML" = "reference/api/aml.md" },
       { "Calls" = "reference/api/calls.md" },
+      { "Incidents" = "reference/api/incidents.md" },
       { "SIP Trunks" = "reference/api/sip_trunks.md" },
       { "SMSCs" = "reference/api/smscs.md" },
       { "Texts" = "reference/api/texts.md" },
@@ -45,6 +46,7 @@ nav = [
   ] },
   { "Explanation" = [
     "explanation/index.md",
+    { "Incidents" = "explanation/incidents.md" },
     { "Emergency Calls" = "explanation/emergency_calls.md" },
     { "Emergency Texts" = "explanation/emergency_texts.md" },
     { "Security" = "explanation/security.md" },

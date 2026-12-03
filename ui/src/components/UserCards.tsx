@@ -107,7 +107,12 @@ export function UserAccountCard({
           />
           {fromGroups && (
             <Tooltip title="Updated from the user's groups at each login.">
-              <Chip size="small" label="From groups" sx={{ ml: 1 }} />
+              <Chip
+                size="small"
+                variant="outlined"
+                label="From groups"
+                sx={{ ml: 1 }}
+              />
             </Tooltip>
           )}
           <Box sx={{ flex: 1 }} />
@@ -276,7 +281,7 @@ export function UserAPITokensCard({
                   }}
                   disabled={full}
                 >
-                  Create Token
+                  Add
                 </Button>
               </span>
             </Tooltip>
@@ -358,9 +363,19 @@ export function UserAPITokensCard({
                       <TableCell>{token.name}</TableCell>
                       <TableCell>
                         {expired ? (
-                          <Chip label="Expired" color="warning" size="small" />
+                          <Chip
+                            label="Expired"
+                            color="warning"
+                            size="small"
+                            variant="outlined"
+                          />
                         ) : (
-                          <Chip label="Active" color="success" size="small" />
+                          <Chip
+                            label="Active"
+                            color="success"
+                            size="small"
+                            variant="outlined"
+                          />
                         )}
                       </TableCell>
                       <TableCell>
@@ -464,7 +479,7 @@ function CreateAPITokenDialog({
 
   return (
     <EditDialog
-      title="Create API Token"
+      title="Add API Token"
       valid={
         nameLength >= 3 &&
         nameLength <= 50 &&
@@ -474,8 +489,8 @@ function CreateAPITokenDialog({
       error={mutation.error}
       onSubmit={() => mutation.mutate()}
       onClose={onClose}
-      submitLabel="Create"
-      pendingLabel="Creating…"
+      submitLabel="Add"
+      pendingLabel="Adding…"
       failure="Could not create the API token"
     >
       <TextField

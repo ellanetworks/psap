@@ -2,6 +2,7 @@
 
 These pages explain how Ella PSAP works and why.
 
+- [Incidents](incidents.md)
 - [Emergency Calls](emergency_calls.md)
 - [Emergency Texts](emergency_texts.md)
 - [Security](security.md)

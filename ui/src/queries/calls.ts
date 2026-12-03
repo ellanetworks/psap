@@ -1,5 +1,3 @@
-import type { AMLReport } from "@/queries/aml";
-import type { Retention } from "@/queries/texts";
 import { apiFetch } from "@/queries/utils";
 
 export type CallState =
@@ -55,13 +53,14 @@ export interface CallLocation {
 
 export interface Call {
   id: number;
+  incident_id: string;
   direction: "in" | "out";
-  callback_of: number | null;
   placed_by: string | null;
   end_code: number | null;
   trunk: string;
   service: string;
-  callback: string;
+  callback_of: number | null;
+  number: string;
   state: CallState;
   locations: CallLocation[];
   answered_by: string | null;
@@ -71,13 +70,10 @@ export interface Call {
   ended_at: string | null;
 }
 
-export const listCalls = () =>
-  apiFetch<{ items: Call[] }>("/api/v1/calls?order=desc&limit=500").then(
-    (r) => r.items,
-  );
-
-export const getCall = (id: string) =>
-  apiFetch<Call>(`/api/v1/calls/${encodeURIComponent(id)}`);
+export const listIncidentCalls = (incident: string) =>
+  apiFetch<{ items: Call[] }>(
+    `/api/v1/calls?incident=${encodeURIComponent(incident)}&limit=500`,
+  ).then((r) => r.items);
 
 export const answerCall = (id: number, sdp: string) =>
   apiFetch<{ sdp: string }>(`/api/v1/calls/${id}/answer`, {
@@ -95,22 +91,23 @@ export const hangUpCall = (id: number) =>
   apiFetch<void>(`/api/v1/calls/${id}/hangup`, { method: "POST" });
 
 export interface CallCounts {
-  since: string;
+  start: string;
+  end: string;
   received: number;
   ringing: number;
+  in_progress: number;
+  answered: number;
+  answered_within_15s: number;
+  answered_within_20s: number;
   abandoned: number;
 }
 
-export const countCalls = () => apiFetch<CallCounts>("/api/v1/calls/counts");
-
-export const getCallRetention = () =>
-  apiFetch<Retention>("/api/v1/calls/retention");
-
-export const updateCallRetention = (days: number) =>
-  apiFetch<Retention>("/api/v1/calls/retention", {
-    method: "PUT",
-    body: { max_age_days: days },
-  });
+export const countCalls = (range: { start?: string; end?: string } = {}) => {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(range)) if (v) params.set(k, v);
+  const q = params.toString();
+  return apiFetch<CallCounts>(`/api/v1/calls/counts${q ? `?${q}` : ""}`);
+};
 
 export const STATE_LABELS: Record<CallState, string> = {
   ringing: "Ringing",
@@ -124,8 +121,3 @@ export const STATE_LABELS: Record<CallState, string> = {
 
 export const isLive = (c: Call) =>
   c.state === "ringing" || c.state === "calling" || c.state === "answered";
-
-export const listCallAML = (id: string) =>
-  apiFetch<{ items: AMLReport[] }>(
-    `/api/v1/calls/${encodeURIComponent(id)}/aml`,
-  ).then((r) => r.items);

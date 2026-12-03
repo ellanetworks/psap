@@ -22,19 +22,21 @@ const (
 )
 
 type Text struct {
-	ID        int64
-	Direction string
-	MSISDN    string
-	Number    string
-	SMSC      string
-	Encoding  string
-	Body      string
-	Status    string
-	Error     string
-	PDUs      string
-	Parts     []TextPart
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID              int64
+	IncidentID      int64
+	IncidentURN     string
+	Direction       string
+	Number          string
+	EmergencyNumber string
+	SMSC            string
+	Encoding        string
+	Body            string
+	Status          string
+	Error           string
+	PDUs            string
+	Parts           []TextPart
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 type TextPart struct {
@@ -45,26 +47,15 @@ type TextPart struct {
 }
 
 type TextFilter struct {
-	MSISDN    string
-	Direction string
-	After     int64
-	Limit     int
-	Newest    bool
+	IncidentID int64
+	Number     string
+	Direction  string
+	After      int64
+	Limit      int
+	Newest     bool
 }
 
-type Conversation struct {
-	MSISDN        string
-	Number        string
-	SMSC          string
-	Texts         int
-	LastID        int64
-	LastDirection string
-	LastBody      string
-	LastStatus    string
-	LastAt        time.Time
-}
-
-const textColumns = `id, direction, msisdn, number, smsc, encoding, body, status, error, pdus, created_at, updated_at`
+const textColumns = `id, incident_id, (SELECT urn FROM incidents WHERE incidents.id = texts.incident_id), direction, number, emergency_number, smsc, encoding, body, status, error, pdus, created_at, updated_at`
 
 func scanText(row interface{ Scan(dest ...any) error }) (Text, error) {
 	var (
@@ -72,7 +63,7 @@ func scanText(row interface{ Scan(dest ...any) error }) (Text, error) {
 		created, updated int64
 	)
 
-	if err := row.Scan(&t.ID, &t.Direction, &t.MSISDN, &t.Number, &t.SMSC, &t.Encoding, &t.Body, &t.Status,
+	if err := row.Scan(&t.ID, &t.IncidentID, &t.IncidentURN, &t.Direction, &t.Number, &t.EmergencyNumber, &t.SMSC, &t.Encoding, &t.Body, &t.Status,
 		&t.Error, &t.PDUs, &created, &updated); err != nil {
 		return Text{}, err
 	}
@@ -82,7 +73,7 @@ func scanText(row interface{ Scan(dest ...any) error }) (Text, error) {
 	return t, nil
 }
 
-func (d *DB) InsertText(ctx context.Context, t Text) (_ Text, err error) {
+func (d *DB) InsertText(ctx context.Context, t Text, urns ...string) (_ Text, err error) {
 	ctx, done := d.observe(ctx, "InsertText", poolWrite)
 	defer done(&err)
 
@@ -94,9 +85,16 @@ func (d *DB) InsertText(ctx context.Context, t Text) (_ Text, err error) {
 	}
 
 	return write(ctx, d, "insert text", func(tx querier) (Text, error) {
-		res, err := tx.ExecContext(ctx, `INSERT INTO texts (direction, msisdn, number, smsc, encoding, body, status,
-			error, pdus, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			t.Direction, t.MSISDN, t.Number, t.SMSC, t.Encoding, t.Body, t.Status, t.Error, t.PDUs,
+		id, err := textIncident(ctx, tx, t, urns, now.UnixMilli())
+		if err != nil {
+			return Text{}, err
+		}
+
+		t.IncidentID = id
+
+		res, err := tx.ExecContext(ctx, `INSERT INTO texts (incident_id, direction, number, emergency_number, smsc, encoding, body,
+			status, error, pdus, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			t.IncidentID, t.Direction, t.Number, t.EmergencyNumber, t.SMSC, t.Encoding, t.Body, t.Status, t.Error, t.PDUs,
 			now.UnixMilli(), now.UnixMilli())
 		if err != nil {
 			return Text{}, err
@@ -115,6 +113,31 @@ func (d *DB) InsertText(ctx context.Context, t Text) (_ Text, err error) {
 
 		return t, nil
 	})
+}
+
+func textIncident(ctx context.Context, tx querier, t Text, urns []string, now int64) (int64, error) {
+	if t.IncidentID != 0 {
+		return t.IncidentID, useIncident(ctx, tx, t.IncidentID, now)
+	}
+
+	var id int64
+
+	number := strings.TrimPrefix(t.Number, "+")
+
+	err := tx.QueryRowContext(ctx, `SELECT i.id FROM incidents i WHERE i.state = ?
+		AND EXISTS (SELECT 1 FROM texts x WHERE x.incident_id = i.id AND ltrim(x.number, '+') = ?)
+		ORDER BY i.updated_at DESC, i.id DESC LIMIT 1`, IncidentOpen, number).Scan(&id)
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		id, _, err := openIncident(ctx, tx, urns, now)
+
+		return id, err
+	case err != nil:
+		return 0, err
+	}
+
+	return id, touch(ctx, tx, id, now)
 }
 
 func (d *DB) UpdateTextPart(ctx context.Context, id int64, p TextPart) (err error) {
@@ -223,8 +246,13 @@ func (d *DB) ListTexts(ctx context.Context, f TextFilter) (_ []Text, err error) 
 
 	where, args := []string{"id > ?"}, []any{f.After}
 
+	if f.IncidentID != 0 {
+		where = append(where, "incident_id = ?")
+		args = append(args, f.IncidentID)
+	}
+
 	for _, c := range []struct{ column, value string }{
-		{"msisdn", f.MSISDN}, {"direction", f.Direction},
+		{"number", f.Number}, {"direction", f.Direction},
 	} {
 		if c.value != "" {
 			where = append(where, c.column+" = ?")
@@ -319,7 +347,7 @@ func (d *DB) LatestInboundText(ctx context.Context, msisdn string) (_ Text, err 
 	defer done(&err)
 
 	t, err := scanText(d.reader().QueryRowContext(ctx, `SELECT `+textColumns+` FROM texts
-		WHERE msisdn = ? AND direction = 'in' ORDER BY id DESC LIMIT 1`, msisdn))
+		WHERE number = ? AND direction = 'in' ORDER BY id DESC LIMIT 1`, msisdn))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Text{}, ErrNotFound
 	}
@@ -329,43 +357,6 @@ func (d *DB) LatestInboundText(ctx context.Context, msisdn string) (_ Text, err 
 	}
 
 	return t, nil
-}
-
-func (d *DB) ListConversations(ctx context.Context) (_ []Conversation, err error) {
-	ctx, done := d.observe(ctx, "ListConversations", poolRead)
-	defer done(&err)
-
-	rows, err := d.reader().QueryContext(ctx, `SELECT c.msisdn,
-		coalesce((SELECT number FROM texts i WHERE i.msisdn = c.msisdn AND i.direction = 'in'
-			ORDER BY i.id DESC LIMIT 1), ''),
-		l.smsc, c.n, l.id, l.direction, l.body, l.status, l.created_at
-		FROM (SELECT msisdn, count(*) AS n, max(id) AS last FROM texts GROUP BY msisdn) c
-		JOIN texts l ON l.id = c.last
-		ORDER BY l.id DESC`)
-	if err != nil {
-		return nil, fmt.Errorf("list conversations: %w", err)
-	}
-
-	defer func() { _ = rows.Close() }()
-
-	out := []Conversation{}
-
-	for rows.Next() {
-		var (
-			c  Conversation
-			at int64
-		)
-
-		if err := rows.Scan(&c.MSISDN, &c.Number, &c.SMSC, &c.Texts, &c.LastID, &c.LastDirection, &c.LastBody, &c.LastStatus,
-			&at); err != nil {
-			return nil, fmt.Errorf("list conversations: %w", err)
-		}
-
-		c.LastAt = time.UnixMilli(at).UTC()
-		out = append(out, c)
-	}
-
-	return out, rows.Err()
 }
 
 func (d *DB) CountTexts(ctx context.Context, since time.Time) (received, sent int, err error) {
@@ -379,27 +370,4 @@ func (d *DB) CountTexts(ctx context.Context, since time.Time) (received, sent in
 	}
 
 	return received, sent, nil
-}
-
-func (d *DB) DeleteTexts(ctx context.Context, before time.Time) (_ int64, err error) {
-	ctx, done := d.observe(ctx, "DeleteTexts", poolWrite)
-	defer done(&err)
-
-	return write(ctx, d, "delete texts", func(tx querier) (int64, error) {
-		where, args := "", []any{}
-		if !before.IsZero() {
-			where, args = ` WHERE created_at < ?`, append(args, before.UnixMilli())
-		}
-
-		if _, err := tx.ExecContext(ctx, `DELETE FROM aml_reports`+where, args...); err != nil {
-			return 0, err
-		}
-
-		res, err := tx.ExecContext(ctx, `DELETE FROM texts`+where, args...)
-		if err != nil {
-			return 0, err
-		}
-
-		return res.RowsAffected()
-	})
 }

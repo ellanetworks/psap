@@ -10,11 +10,17 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ellanetworks/psap/internal/api"
 	"github.com/ellanetworks/psap/internal/db"
+	"github.com/ellanetworks/psap/internal/emergency"
 	"golang.org/x/crypto/bcrypt"
 )
+
+func testURN() string {
+	return emergency.NewIncidentURN("psap.test", time.Now())
+}
 
 func openStore(t *testing.T) *db.DB {
 	t.Helper()
@@ -33,7 +39,7 @@ func testConfig(t *testing.T, store *db.DB) api.Config {
 	t.Helper()
 
 	return api.Config{
-		Texts: store, SMSCs: store, SIPTrunks: store, Calls: store, AML: store, Auth: store, Requests: api.NewRequestMetrics(),
+		Incidents: store, Texts: store, SMSCs: store, SIPTrunks: store, Calls: store, AML: store, Auth: store, Requests: api.NewRequestMetrics(),
 		Logger: slog.New(slog.DiscardHandler),
 	}
 }

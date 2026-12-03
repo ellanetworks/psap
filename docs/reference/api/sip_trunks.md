@@ -24,6 +24,7 @@ Returns the SIP trunks that Ella PSAP accepts emergency calls from.
 | `items[].inbound_cidrs` | array | The networks the trunk's requests come from, in CIDR notation. |
 | `items[].callback_uri` | string | The SIP URI that callbacks are sent to. Empty when the trunk places no callbacks. |
 | `items[].callback_number` | string | The number that callbacks come from. Empty when none. |
+| `items[].smsc` | string | The [SMSC](smscs.md) that texts to the trunk's callers go through. Empty when none. |
 | `items[].created_at` | string | Time the trunk was added. |
 
 ### Sample Response
@@ -38,6 +39,8 @@ Returns the SIP trunks that Ella PSAP accepts emergency calls from.
                 "inbound_cidrs": ["10.90.3.0/24"],
                 "callback_uri": "sip:10.90.3.2:5060",
                 "callback_number": "+16135550100",
+    "smsc": "ella-smsc",
+                "smsc": "ella-smsc",
                 "created_at": "2026-12-01T12:00:00.000Z"
             }
         ]
@@ -62,6 +65,7 @@ Adds a SIP trunk that Ella PSAP accepts emergency calls from.
 | `inbound_cidrs` | array | Yes | 1 to 16 distinct networks in CIDR notation. |
 | `callback_uri` | string | No | A `sip:` or `sips:` URI with no user part, such as `sip:10.90.3.2:5060`. Default empty. |
 | `callback_number` | string | No | A number in international format, such as `+16135550100`. Default empty. |
+| `smsc` | string | No | The name of an [SMSC](smscs.md). Default empty. |
 
 ### Sample Request
 
@@ -70,7 +74,8 @@ Adds a SIP trunk that Ella PSAP accepts emergency calls from.
     "name": "ella-ims",
     "inbound_cidrs": ["10.90.3.0/24"],
     "callback_uri": "sip:10.90.3.2:5060",
-    "callback_number": "+16135550100"
+    "callback_number": "+16135550100",
+    "smsc": "ella-smsc"
 }
 ```
 

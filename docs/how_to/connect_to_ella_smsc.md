@@ -16,7 +16,7 @@ In Ella SMSC:
 
 ## 2. Add the SMSC
 
-In Ella PSAP, go to **SMSCs** and click **Add SMSC**. Set:
+In Ella PSAP, go to **Connections**, open the **SMSCs** tab, and click **Add**. Set:
 
 - **Name**, such as `ella-smsc`.
 - **Addresses**: the SMPP address of each Ella SMSC node, such as `10.90.3.5:2775`.

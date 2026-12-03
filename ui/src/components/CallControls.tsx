@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
 import CallIcon from "@mui/icons-material/Call";
-import PhoneCallbackIcon from "@mui/icons-material/PhoneCallback";
 import CallEndIcon from "@mui/icons-material/CallEnd";
 import MicIcon from "@mui/icons-material/Mic";
 import MicOffIcon from "@mui/icons-material/MicOff";
+import PhoneCallbackIcon from "@mui/icons-material/PhoneCallback";
 import { useAuth } from "@/contexts/AuthContext";
 import { errorMessage } from "@/contexts/SnackbarContext";
 import { useVoice, type VoiceStatus } from "@/contexts/VoiceContext";
@@ -17,6 +16,8 @@ const STATUS_TEXT: Record<VoiceStatus, string> = {
   connected: "Connected",
   lost: "The audio connection was lost.",
 };
+
+const SLOT = { minWidth: 140, whiteSpace: "nowrap" } as const;
 
 function elapsed(since: string | null, now: number): string {
   if (!since) return "";
@@ -34,27 +35,38 @@ function useNow(active: boolean): number {
   return now;
 }
 
-export default function CallControls({ call }: { call: Call }) {
+export default function CallControls({
+  call,
+  callback,
+  dial,
+  disabled = false,
+}: {
+  call?: Call;
+  callback?: Call;
+  dial?: { incidentId: string; number: string };
+  disabled?: boolean;
+}) {
   const { email } = useAuth();
   const voice = useVoice();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const here = voice.callId === call.id;
-  const taker = call.answered_by ?? call.placed_by;
-  const mine = taker === email;
-  const live = isLive(call);
-  const calling = call.state === "calling";
-  const now = useNow(call.state === "answered");
+  const here = call !== undefined && voice.callId === call.id;
+  const taker = call ? (call.answered_by ?? call.placed_by) : null;
+  const mine = taker !== null && taker === email;
+  const live = call !== undefined && isLive(call);
+  const ringing = call?.state === "ringing";
+  const calling = call?.state === "calling";
+  const connected = here && voice.status !== null && voice.status !== "lost";
+  const now = useNow(call?.state === "answered");
   const { release } = voice;
 
   useEffect(() => {
     if (here && !live) release();
   }, [here, live, release]);
 
-  const run = (f: () => Promise<void>) => async () => {
+  const run = (f: () => Promise<unknown>) => async () => {
     setBusy(true);
     setError(null);
     try {
@@ -63,119 +75,122 @@ export default function CallControls({ call }: { call: Call }) {
       setError(errorMessage(err));
     } finally {
       setBusy(false);
+      void queryClient.invalidateQueries({ queryKey: ["calls"] });
+      void queryClient.invalidateQueries({ queryKey: ["incidents"] });
     }
   };
 
-  let content = null;
+  let status = "";
+  if (call && ringing) status = "Ringing";
+  else if (call && mine && live) {
+    status = calling
+      ? `Calling ${call.number}…`
+      : here && voice.status
+        ? `${STATUS_TEXT[voice.status]} ${elapsed(call.answered_at, now)}`
+        : "Yours, with no audio in this browser.";
+  } else if (call && live && taker) {
+    status = `${calling ? "Called back" : "Answered"} by ${taker}${
+      call.state === "answered" ? ` · ${elapsed(call.answered_at, now)}` : ""
+    }`;
+  }
 
-  if (call.state === "ringing") {
-    content = (
-      <Button
-        variant="contained"
-        color="success"
-        startIcon={<CallIcon />}
-        disabled={busy}
-        onClick={run(() => voice.answer(call.id))}
+  const controlling = mine && live;
+
+  return (
+    <Stack spacing={1}>
+      <Stack
+        direction="row"
+        spacing={1}
+        useFlexGap
+        sx={{ alignItems: "center", flexWrap: "wrap" }}
+        aria-label="Call controls"
       >
-        Answer
-      </Button>
-    );
-  } else if ((call.state === "answered" || calling) && mine) {
-    const connected = here && voice.status !== null && voice.status !== "lost";
-    content = (
-      <>
-        <Typography variant="body2" aria-live="polite">
-          {calling && here
-            ? `Calling ${call.callback}…`
-            : here && voice.status
-              ? STATUS_TEXT[voice.status]
-              : "Yours, with no audio in this browser."}{" "}
-          {elapsed(call.answered_at, now)}
-        </Typography>
-        {connected ? (
+        {ringing && call ? (
           <Button
-            variant="outlined"
-            startIcon={voice.muted ? <MicOffIcon /> : <MicIcon />}
-            onClick={voice.toggleMute}
+            variant="contained"
+            color="success"
+            startIcon={<CallIcon />}
+            disabled={busy || disabled}
+            onClick={run(() => voice.answer(call.id))}
+            sx={SLOT}
           >
-            {voice.muted ? "Unmute" : "Mute"}
+            Answer
+          </Button>
+        ) : callback || !dial ? (
+          <Button
+            variant="contained"
+            startIcon={<PhoneCallbackIcon />}
+            disabled={busy || disabled || live || !callback}
+            onClick={run(() =>
+              callback ? voice.callBack(callback.id) : Promise.resolve(),
+            )}
+            sx={SLOT}
+          >
+            Call back
           </Button>
         ) : (
+          <Button
+            variant="contained"
+            startIcon={<CallIcon />}
+            disabled={busy || disabled || live}
+            onClick={run(() => voice.call(dial.incidentId, dial.number))}
+            sx={SLOT}
+          >
+            Call
+          </Button>
+        )}
+        {controlling && !connected && call ? (
           <Button
             variant="outlined"
             startIcon={<CallIcon />}
             disabled={busy}
             onClick={run(() => voice.answer(call.id))}
+            sx={SLOT}
           >
             Reconnect
+          </Button>
+        ) : (
+          <Button
+            variant="outlined"
+            startIcon={voice.muted && connected ? <MicOffIcon /> : <MicIcon />}
+            disabled={!controlling || !connected}
+            onClick={voice.toggleMute}
+            sx={SLOT}
+          >
+            {voice.muted && connected ? "Unmute" : "Mute"}
           </Button>
         )}
         <Button
           variant="contained"
           color="error"
           startIcon={<CallEndIcon />}
-          disabled={busy}
+          disabled={busy || !controlling}
           onClick={run(
             here
               ? voice.hangUp
-              : () =>
-                  hangUpCall(call.id).then(() =>
-                    queryClient.invalidateQueries({ queryKey: ["calls"] }),
-                  ),
+              : () => (call ? hangUpCall(call.id) : Promise.resolve()),
           )}
+          sx={SLOT}
         >
           Hang up
         </Button>
-      </>
-    );
-  } else if (live && taker) {
-    content = (
-      <Typography variant="body2" color="textSecondary">
-        {calling ? "Called back" : "Answered"} by {taker}
-        {call.state === "answered" && ` · ${elapsed(call.answered_at, now)}`}
-      </Typography>
-    );
-  } else if (!live && (call.callback.startsWith("+") || taker)) {
-    content = (
-      <>
-        {call.callback.startsWith("+") && (
-          <Button
-            variant="contained"
-            startIcon={<PhoneCallbackIcon />}
-            disabled={busy}
-            onClick={run(async () => {
-              const id = await voice.callBack(call.id);
-              void navigate(`/calls/${id}`);
-            })}
-          >
-            Call back
-          </Button>
-        )}
-        {taker && (
-          <Typography variant="body2" color="textSecondary">
-            {call.direction === "out" ? "Called back" : "Answered"} by{" "}
-            {mine ? "you" : taker}
-          </Typography>
-        )}
-      </>
-    );
-  }
-
-  if (!content && !error) return null;
-
-  return (
-    <Stack spacing={1}>
-      {content && (
-        <Stack
-          direction="row"
-          spacing={2}
-          useFlexGap
-          sx={{ alignItems: "center", flexWrap: "wrap" }}
-          aria-label="Call controls"
+      </Stack>
+      <Box sx={{ minHeight: 20 }}>
+        <Typography
+          variant="body2"
+          color={controlling ? "textPrimary" : "textSecondary"}
+          aria-live="polite"
         >
-          {content}
-        </Stack>
-      )}
+          {status ||
+            (disabled
+              ? ""
+              : callback
+                ? `Calls back ${callback.number}`
+                : dial
+                  ? `Calls ${dial.number}`
+                  : "")}
+        </Typography>
+      </Box>
       {error && (
         <Alert severity="error" onClose={() => setError(null)}>
           {error}

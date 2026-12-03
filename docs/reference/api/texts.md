@@ -4,7 +4,7 @@ description: RESTful API reference for the texts of Ella PSAP.
 
 # Texts
 
-Emergency texts received from the SMSCs, and the texts Ella PSAP sends.
+Emergency texts received from the SMSCs, and the texts Ella PSAP sends, each in an [incident](incidents.md).
 
 ## List Texts
 
@@ -18,7 +18,8 @@ Returns the emergency texts received and the replies sent.
 
 | Name | Description |
 | ---- | ----------- |
-| `msisdn` | Only texts from or to this phone. |
+| `incident` | Only the texts of the incident with this ID. |
+| `number` | Only texts from or to this phone. |
 | `direction` | `in` or `out`. |
 | `after` | Only texts with a greater `id`. |
 | `limit` | 1 to 500. Default: `100`. |
@@ -31,9 +32,10 @@ Returns the emergency texts received and the replies sent.
 | ----- | ---- | ----------- |
 | `items` | array | The texts. |
 | `items[].id` | integer | ID of the text. |
+| `items[].incident_id` | string | The ID of the [incident](incidents.md) of the text. |
 | `items[].direction` | string | `in`: from the phone. `out`: to the phone. |
-| `items[].msisdn` | string | The phone. |
-| `items[].number` | string | The emergency number: the destination of a received text, the source of a sent one. |
+| `items[].number` | string | The phone. |
+| `items[].emergency_number` | string | The emergency number: the destination of a received text, the source of a sent one. |
 | `items[].smsc` | string | The SMSC. |
 | `items[].encoding` | string | `gsm7`, `ucs2`, `ascii`, `latin1` or `binary`. |
 | `items[].text` | string | The text. Empty for `binary`. |
@@ -66,9 +68,10 @@ The fields of one `deliver_sm` or `submit_sm`.
         "items": [
             {
                 "id": 1,
+                "incident_id": "urn:emergency:uid:incidentid:01M8Y7C5PM7FKCY9P1VEKRJMB1:psap.example.org",
                 "direction": "in",
-                "msisdn": "15551230001",
-                "number": "911",
+                "number": "15551230001",
+                "emergency_number": "911",
                 "smsc": "ella-smsc",
                 "encoding": "gsm7",
                 "text": "Help, someone broke into my house.",
@@ -114,7 +117,7 @@ Returns one text with its delivery state.
 
 ## Send a Text
 
-Sends a reply to a phone through an SMSC.
+Sends a text to a phone through an SMSC, in an open incident.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -124,61 +127,11 @@ Sends a reply to a phone through an SMSC.
 
 | Field | Type | Required | Description |
 | ----- | ---- | -------- | ----------- |
+| `incident_id` | string | No | The ID of the open incident of the text. Default: the open incident with texts to or from `to`, else a new incident. |
 | `to` | string | Yes | The phone: 1 to 20 digits. |
 | `text` | string | Yes | 1 to 10000 characters. |
-| `from` | string | No | 1 to 20 digits. Default: the `number` of the latest text from `to`. Required when there is none. |
-| `smsc` | string | No | Default: the SMSC of the latest text from `to`, else the only enabled SMSC. |
-
-## Delete Every Text
-
-Deletes every text and AML report.
-
-| Method | Path            |
-| ------ | --------------- |
-| DELETE | `/api/v1/texts` |
-
-## List Conversations
-
-Returns one conversation per phone, the latest first, without AML.
-
-| Method | Path                          |
-| ------ | ----------------------------- |
-| GET    | `/api/v1/texts/conversations` |
-
-### Response Fields
-
-| Field | Type | Description |
-| ----- | ---- | ----------- |
-| `items` | array | The conversations. |
-| `items[].msisdn` | string | The phone. |
-| `items[].number` | string | The number of the latest text from the phone. |
-| `items[].smsc` | string | The SMSC of the latest text. |
-| `items[].texts` | integer | Texts in the conversation. |
-| `items[].last` | object | The latest text: `id`, `direction`, `text`, `status` and `created_at`. |
-
-### Sample Response
-
-```json
-{
-    "result": {
-        "items": [
-            {
-                "msisdn": "15551230001",
-                "number": "911",
-                "smsc": "ella-smsc",
-                "texts": 2,
-                "last": {
-                    "id": 2,
-                    "direction": "out",
-                    "text": "This is 911. Where are you?",
-                    "status": "delivered",
-                    "created_at": "2026-12-01T12:01:00.000Z"
-                }
-            }
-        ]
-    }
-}
-```
+| `from` | string | No | 1 to 20 digits. Default: the `number` of the latest text from `to`, else the `callback_number` of the [SIP trunk](sip_trunks.md) of the incident's latest emergency call. Required when there is neither. |
+| `smsc` | string | No | Default: the SMSC of the latest text from `to`, else of the latest AML report from `to`, else the `smsc` of the [SIP trunk](sip_trunks.md) of the incident's latest emergency call, else the only enabled SMSC with a bound texts session. |
 
 ## Count Texts
 
@@ -213,41 +166,3 @@ Returns how many texts were received and sent.
     }
 }
 ```
-
-## Get the Text Retention
-
-Returns how long Ella PSAP keeps texts.
-
-| Method | Path                      |
-| ------ | ------------------------- |
-| GET    | `/api/v1/texts/retention` |
-
-### Response Fields
-
-| Field          | Type    | Description |
-| -------------- | ------- | ----------- |
-| `max_age_days` | integer | Texts older than this many days are deleted. |
-
-### Sample Response
-
-```json
-{
-    "result": {
-        "max_age_days": 31
-    }
-}
-```
-
-## Update the Text Retention
-
-Sets how long Ella PSAP keeps texts.
-
-| Method | Path                      |
-| ------ | ------------------------- |
-| PUT    | `/api/v1/texts/retention` |
-
-### Request Body
-
-| Field          | Type    | Required | Description |
-| -------------- | ------- | -------- | ----------- |
-| `max_age_days` | integer | Yes      | From 1 to 3650. |

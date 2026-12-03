@@ -10,11 +10,11 @@ This guide manages the users who log in through single sign-on. [Configure singl
 
 Create a user so that they can log in through the identity provider.
 
-1. In the UI, go to **Users** and click **Create**. Set:
+1. In the UI, go to **Users** and click **Add**. Set:
     - **Email**: the user's email address at the identity provider
     - **Password**: off
     - **Role**: the user's role
-2. Click **Create**.
+2. Click **Add**.
 
 ## Map groups to roles
 

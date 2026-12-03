@@ -21,10 +21,11 @@ type SIPTrunk struct {
 	InboundCIDRs   []netip.Prefix
 	CallbackURI    string
 	CallbackNumber string
+	SMSC           string
 	CreatedAt      time.Time
 }
 
-const sipTrunkColumns = `id, name, enabled, inbound_cidrs, callback_uri, callback_number, created_at`
+const sipTrunkColumns = `id, name, enabled, inbound_cidrs, callback_uri, callback_number, smsc, created_at`
 
 func scanSIPTrunk(row scanner) (SIPTrunk, error) {
 	var (
@@ -33,7 +34,8 @@ func scanSIPTrunk(row scanner) (SIPTrunk, error) {
 		created int64
 	)
 
-	if err := row.Scan(&t.ID, &t.Name, &t.Enabled, &cidrs, &t.CallbackURI, &t.CallbackNumber, &created); err != nil {
+	if err := row.Scan(&t.ID, &t.Name, &t.Enabled, &cidrs, &t.CallbackURI, &t.CallbackNumber, &t.SMSC,
+		&created); err != nil {
 		return SIPTrunk{}, err
 	}
 
@@ -106,7 +108,8 @@ func (d *DB) CreateSIPTrunk(ctx context.Context, t SIPTrunk) (_ SIPTrunk, err er
 		}
 
 		res, err := tx.ExecContext(ctx, `INSERT INTO sip_trunks (name, enabled, inbound_cidrs, callback_uri, callback_number,
-			created_at) VALUES (?, ?, ?, ?, ?, ?)`, t.Name, t.Enabled, cidrs, t.CallbackURI, t.CallbackNumber, t.CreatedAt.UnixMilli())
+			smsc, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, t.Name, t.Enabled, cidrs, t.CallbackURI, t.CallbackNumber, t.SMSC,
+			t.CreatedAt.UnixMilli())
 		if isConstraint(err, sqlite3.ErrConstraintUnique) {
 			return SIPTrunk{}, ErrDuplicate
 		}
@@ -132,7 +135,7 @@ func (d *DB) UpdateSIPTrunk(ctx context.Context, t SIPTrunk) (err error) {
 
 	return d.exec(ctx, "update SIP trunk", func(tx querier) error {
 		res, err := tx.ExecContext(ctx, `UPDATE sip_trunks SET enabled = ?, inbound_cidrs = ?, callback_uri = ?,
-			callback_number = ? WHERE name = ?`, t.Enabled, cidrs, t.CallbackURI, t.CallbackNumber, t.Name)
+			callback_number = ?, smsc = ? WHERE name = ?`, t.Enabled, cidrs, t.CallbackURI, t.CallbackNumber, t.SMSC, t.Name)
 		if err != nil {
 			return err
 		}

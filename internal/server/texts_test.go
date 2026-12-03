@@ -72,7 +72,7 @@ func TestTextConversationOverSMPP(t *testing.T) {
 	code, raw = r.call(t, http.DefaultClient, http.MethodPost, "/api/v1/texts", api.SendTextParams{To: "15550001", Text: "on our way"})
 	sent := decode[api.Text](t, raw)
 
-	if code != http.StatusCreated || sent.Status != "sent" || sent.Number != "911" {
+	if code != http.StatusCreated || sent.Status != "sent" || sent.EmergencyNumber != "911" {
 		t.Fatalf("send = %d %s", code, raw)
 	}
 

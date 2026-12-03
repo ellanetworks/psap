@@ -11,7 +11,7 @@ import (
 func retention(t *testing.T, h http.Handler) api.Retention {
 	t.Helper()
 
-	rec := serve(h, request(http.MethodGet, "/api/v1/texts/retention", ""))
+	rec := serve(h, request(http.MethodGet, "/api/v1/incidents/retention", ""))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET retention: code = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -35,7 +35,7 @@ func TestRetention(t *testing.T) {
 		t.Fatalf("default retention = %+v, want %+v", got, want)
 	}
 
-	rec := serve(h, request(http.MethodPut, "/api/v1/texts/retention", `{"max_age_days": 30}`))
+	rec := serve(h, request(http.MethodPut, "/api/v1/incidents/retention", `{"max_age_days": 30}`))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT retention: code = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -59,7 +59,7 @@ func TestUpdateRetentionRejects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			rec := serve(h, request(http.MethodPut, "/api/v1/texts/retention", body))
+			rec := serve(h, request(http.MethodPut, "/api/v1/incidents/retention", body))
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("code = %d, want 400", rec.Code)
 			}

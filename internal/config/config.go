@@ -9,7 +9,9 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
+	"strings"
 
+	"github.com/ellanetworks/psap/internal/emergency"
 	"gopkg.in/yaml.v3"
 )
 
@@ -23,6 +25,7 @@ const (
 )
 
 type Config struct {
+	ElementID string    `yaml:"element_id"`
 	Logging   Logging   `yaml:"logging"`
 	DB        DB        `yaml:"db"`
 	API       API       `yaml:"api"`
@@ -166,6 +169,17 @@ func Load(path string) (Config, error) {
 		cfg.API.Port = defaultAPIPort
 	}
 
+	if cfg.ElementID == "" {
+		host, err := os.Hostname()
+		if err != nil || !strings.Contains(host, ".") {
+			return Config{}, fmt.Errorf("element_id is required: the host name %q is not a fully qualified domain name", host)
+		}
+
+		cfg.ElementID = host
+	}
+
+	cfg.ElementID = strings.ToLower(cfg.ElementID)
+
 	if s := cfg.SIP; s != nil {
 		if err := s.resolveInterface(); err != nil {
 			return Config{}, err
@@ -194,6 +208,10 @@ func Load(path string) (Config, error) {
 }
 
 func (c Config) validate() error {
+	if err := emergency.ValidElementID(c.ElementID); err != nil {
+		return fmt.Errorf("element_id %q must be a fully qualified domain name, such as psap.example.org", c.ElementID)
+	}
+
 	switch {
 	case c.DB.Path == "":
 		return errors.New("db.path is required")

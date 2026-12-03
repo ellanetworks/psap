@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { TextField } from "@mui/material";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { MenuItem, TextField } from "@mui/material";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import EditDialog from "@/components/EditDialog";
 import { useSnackbar } from "@/contexts/SnackbarContext";
 import {
@@ -8,6 +8,7 @@ import {
   updateSIPTrunk,
   type SIPTrunk,
 } from "@/queries/sipTrunks";
+import { listSMSCs } from "@/queries/smscs";
 import { splitList, validCIDR, validName } from "@/utils/lists";
 
 export default function SIPTrunkDialog({
@@ -25,6 +26,10 @@ export default function SIPTrunkDialog({
   const [callbackNumber, setCallbackNumber] = useState(
     trunk?.callback_number ?? "",
   );
+  const [smsc, setSMSC] = useState(trunk?.smsc ?? "");
+  const smscs = useQuery({ queryKey: ["smscs"], queryFn: listSMSCs });
+  const names = (smscs.data ?? []).map((s) => s.name);
+  if (smsc !== "" && !names.includes(smsc)) names.push(smsc);
 
   const params: SIPTrunk = {
     name,
@@ -32,6 +37,7 @@ export default function SIPTrunkDialog({
     inbound_cidrs: splitList(cidrs),
     callback_uri: callbackURI.trim(),
     callback_number: callbackNumber.trim(),
+    smsc,
   };
 
   const save = useMutation({
@@ -106,6 +112,20 @@ export default function SIPTrunkDialog({
         error={errors.callbackNumber}
         helperText="The number callers see on a callback, in international format, such as +16135550100."
       />
+      <TextField
+        select
+        label="SMSC"
+        value={smsc}
+        onChange={(e) => setSMSC(e.target.value)}
+        helperText="The SMSC that texts to this network's callers go through."
+      >
+        <MenuItem value="">None</MenuItem>
+        {names.map((n) => (
+          <MenuItem key={n} value={n}>
+            {n}
+          </MenuItem>
+        ))}
+      </TextField>
     </EditDialog>
   );
 }

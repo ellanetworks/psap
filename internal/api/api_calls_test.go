@@ -20,6 +20,18 @@ type voice struct {
 	by     string
 	offer  string
 	hungUp int64
+	trunk  string
+	number string
+}
+
+func (v *voice) Call(_ context.Context, incident int64, trunk, number, by, offer string) (int64, string, error) {
+	if v.err != nil {
+		return 0, "", v.err
+	}
+
+	v.by, v.offer, v.trunk, v.number = by, offer, trunk, number
+
+	return incident + 200, "v=0 call answer for " + offer, nil
 }
 
 func (v *voice) Answer(_ context.Context, id int64, by, offer string) (string, error) {
@@ -61,7 +73,7 @@ func TestAnswerAndHangUp(t *testing.T) {
 	cfg.Voice = v
 	h := newHandler(t, cfg)
 
-	c, err := store.InsertCall(t.Context(), db.Call{CallID: "c1", Trunk: "ims", Service: "urn:service:sos"})
+	c, err := store.InsertCall(t.Context(), db.Call{CallID: "c1", Trunk: "ims", Service: "urn:service:sos"}, testURN())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +129,7 @@ func TestAnswerWithoutVoice(t *testing.T) {
 	store := openStore(t)
 	h := newHandler(t, testConfig(t, store))
 
-	if _, err := store.InsertCall(t.Context(), db.Call{CallID: "c1", Trunk: "ims", Service: "urn:service:sos"}); err != nil {
+	if _, err := store.InsertCall(t.Context(), db.Call{CallID: "c1", Trunk: "ims", Service: "urn:service:sos"}, testURN()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -133,14 +145,14 @@ func TestCalls(t *testing.T) {
 	h := newHandler(t, testConfig(t, store))
 
 	c, err := store.InsertCall(t.Context(), db.Call{
-		CallID: "c1", Trunk: "ims", Service: "urn:service:sos", Callback: "+15555550100",
+		CallID: "c1", Trunk: "ims", Service: "urn:service:sos", Number: "+15555550100",
 		Locations: `[{"shape":{"type":"Point","positions":[{"latitude":1,"longitude":2}]}}]`,
-	})
+	}, testURN())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := store.InsertCall(t.Context(), db.Call{CallID: "c2", Trunk: "ims", Service: "urn:service:sos"}); err != nil {
+	if _, err := store.InsertCall(t.Context(), db.Call{CallID: "c2", Trunk: "ims", Service: "urn:service:sos"}, testURN()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -177,84 +189,12 @@ func TestCalls(t *testing.T) {
 		"/api/v1/calls?order=sideways":  http.StatusBadRequest,
 		"/api/v1/calls?limit=0":         http.StatusBadRequest,
 		"/api/v1/calls?wait=31":         http.StatusBadRequest,
-		"/api/v1/calls/counts?since=no": http.StatusBadRequest,
+		"/api/v1/calls/counts?start=no": http.StatusBadRequest,
+		"/api/v1/calls/counts?start=2026-12-02T00:00:00Z&end=2026-12-01T00:00:00Z": http.StatusBadRequest,
 	} {
 		if rec := serve(h, request(http.MethodGet, path, "")); rec.Code != want {
 			t.Errorf("GET %s = %d, want %d", path, rec.Code, want)
 		}
-	}
-}
-
-func TestCallRetention(t *testing.T) {
-	t.Parallel()
-
-	h := newHandler(t, testConfig(t, openStore(t)))
-
-	if rec := serve(h, request(http.MethodGet, "/api/v1/calls/retention", "")); rec.Code != http.StatusOK ||
-		!strings.Contains(rec.Body.String(), `"max_age_days":31`) {
-		t.Fatalf("GET = %d %s", rec.Code, rec.Body.String())
-	}
-
-	if rec := serve(h, request(http.MethodPut, "/api/v1/calls/retention", `{"max_age_days": 365}`)); rec.Code != http.StatusOK {
-		t.Fatalf("PUT = %d %s", rec.Code, rec.Body.String())
-	}
-
-	if rec := serve(h, request(http.MethodGet, "/api/v1/calls/retention", "")); !strings.Contains(rec.Body.String(),
-		`"max_age_days":365`) {
-		t.Fatalf("after PUT = %s", rec.Body.String())
-	}
-
-	if rec := serve(h, request(http.MethodPut, "/api/v1/calls/retention", `{"max_age_days": 0}`)); rec.Code != http.StatusBadRequest {
-		t.Fatalf("PUT 0 days = %d", rec.Code)
-	}
-}
-
-func TestCallAML(t *testing.T) {
-	t.Parallel()
-
-	store := openStore(t)
-	h := newHandler(t, testConfig(t, store))
-
-	if _, err := store.InsertCall(t.Context(), db.Call{
-		CallID: "c1", Trunk: "ims", Service: "urn:service:sos",
-		Callback: "+1-555-555-0100",
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := store.InsertCall(t.Context(), db.Call{
-		CallID: "c2", Trunk: "ims", Service: "urn:service:sos",
-		Callback: "sip:caller@ims.example.com",
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, msisdn := range []string{"15555550100", "15555550199"} {
-		if _, err := store.InsertAMLReport(t.Context(), db.AMLReport{
-			MSISDN: msisdn, Latitude: new(45.4), Longitude: new(-75.7),
-			Radius: new(12), Method: "G",
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	var got struct {
-		Result api.ListAMLReportsResponse `json:"result"`
-	}
-
-	rec := serve(h, request(http.MethodGet, "/api/v1/calls/1/aml", ""))
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || len(got.Result.Items) != 1 ||
-		got.Result.Items[0].MSISDN != "15555550100" || *got.Result.Items[0].Radius != 12 {
-		t.Fatalf("call 1 AML = %d %s", rec.Code, rec.Body.String())
-	}
-
-	rec = serve(h, request(http.MethodGet, "/api/v1/calls/2/aml", ""))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"items":[]`) {
-		t.Fatalf("call 2 AML = %d %s", rec.Code, rec.Body.String())
-	}
-
-	if rec := serve(h, request(http.MethodGet, "/api/v1/calls/99/aml", "")); rec.Code != http.StatusNotFound {
-		t.Fatalf("missing call AML = %d", rec.Code)
 	}
 }
 
@@ -267,7 +207,7 @@ func TestCallBack(t *testing.T) {
 	cfg.Voice = v
 	h := newHandler(t, cfg)
 
-	if _, err := store.InsertCall(t.Context(), db.Call{CallID: "c1", Trunk: "ims", Service: "urn:service:sos"}); err != nil {
+	if _, err := store.InsertCall(t.Context(), db.Call{CallID: "c1", Trunk: "ims", Service: "urn:service:sos"}, testURN()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -282,6 +222,7 @@ func TestCallBack(t *testing.T) {
 		calls.ErrNoCallback:      http.StatusConflict,
 		sipua.ErrNoCallbackURI:   http.StatusConflict,
 		sipua.ErrNoCallbackTrunk: http.StatusConflict,
+		db.ErrIncidentClosed:     http.StatusConflict,
 		media.ErrBrowserOffer:    http.StatusBadRequest,
 		errors.New("boom"):       http.StatusInternalServerError,
 	} {

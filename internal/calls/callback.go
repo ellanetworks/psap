@@ -16,6 +16,13 @@ import (
 
 var ErrNoCallback = errors.New("calls: the call has no number to call back")
 
+type placement struct {
+	incident   int64
+	callbackOf *int64
+	trunk      string
+	number     string
+}
+
 // TS 23.167 clause 7.5.2
 // ETSI TS 103 479 clause 6.1.2.5
 func (s *Service) Callback(ctx context.Context, id int64, by, offer string) (int64, string, error) {
@@ -28,25 +35,39 @@ func (s *Service) Callback(ctx context.Context, id int64, by, offer string) (int
 		return 0, "", ErrNotOver
 	}
 
-	number, ok := sipua.GlobalNumber(orig.Callback)
+	number, ok := sipua.GlobalNumber(orig.Number)
 	if !ok {
 		return 0, "", ErrNoCallback
 	}
 
+	return s.place(ctx, placement{incident: orig.IncidentID, callbackOf: &orig.ID, trunk: orig.Trunk, number: number}, by,
+		offer)
+}
+
+// ETSI TS 103 479 clause 6.1.2.5
+func (s *Service) Call(ctx context.Context, incident int64, trunk, number, by, offer string) (int64, string, error) {
+	n, ok := sipua.GlobalNumber(number)
+	if !ok {
+		return 0, "", ErrNoCallback
+	}
+
+	if trunk == "" {
+		return 0, "", sipua.ErrNoCallbackTrunk
+	}
+
+	return s.place(ctx, placement{incident: incident, trunk: trunk, number: n}, by, offer)
+}
+
+func (s *Service) place(ctx context.Context, p placement, by, offer string) (int64, string, error) {
 	if s.cfg.Browsers == nil || s.dialer == nil {
 		return 0, "", ErrNoVoice
 	}
 
-	if err := s.dialer.Callable(orig.Trunk); err != nil {
+	if err := s.dialer.Callable(p.trunk); err != nil {
 		return 0, "", err
 	}
 
-	root := orig.ID
-	if orig.CallbackOf != nil {
-		root = *orig.CallbackOf
-	}
-
-	c := &call{trunk: orig.Trunk, outgoing: true, ringing: make(chan struct{}), answeredBy: by}
+	c := &call{trunk: p.trunk, outgoing: true, ringing: make(chan struct{}), answeredBy: by}
 
 	var leg *media.Leg
 
@@ -62,8 +83,8 @@ func (s *Service) Callback(ctx context.Context, id int64, by, offer string) (int
 	callID := sip.NewTag()
 
 	stored, err := s.cfg.Store.InsertCall(context.WithoutCancel(ctx), db.Call{
-		CallID: callID, Direction: db.DirectionOut, CallbackOf: &root, Trunk: orig.Trunk, Service: orig.Service,
-		Callback: number, PlacedBy: by,
+		IncidentID: p.incident, CallID: callID, Direction: db.DirectionOut, CallbackOf: p.callbackOf, Trunk: p.trunk,
+		Number: p.number, PlacedBy: by,
 	})
 	if err != nil {
 		peer.Close()
@@ -77,7 +98,7 @@ func (s *Service) Callback(ctx context.Context, id int64, by, offer string) (int
 	s.mu.Unlock()
 
 	out, err := s.dialer.Call(context.WithoutCancel(ctx), sipua.Dial{
-		Trunk: orig.Trunk, Number: number, CallID: callID,
+		Trunk: p.trunk, Number: p.number, CallID: callID,
 		Offer: func(local netip.Addr) ([]byte, error) {
 			l, err := s.open(ctx, local, c)
 			if err != nil {
@@ -107,10 +128,10 @@ func (s *Service) Callback(ctx context.Context, id int64, by, offer string) (int
 	c.mu.Unlock()
 
 	go s.watch(c, peer, leg)
-	go s.giveUp(c, out)
+	go s.giveUp(context.WithoutCancel(ctx), c, out)
 
-	s.cfg.Logger.InfoContext(ctx, "callback placed", slog.Int64("call", c.id), slog.Int64("callback_of", root),
-		slog.String("trunk", orig.Trunk))
+	s.cfg.Logger.InfoContext(ctx, "callback placed", slog.Int64("call", c.id), slog.Int64("incident", p.incident),
+		slog.String("trunk", p.trunk))
 	s.cfg.Notifier.Notify()
 
 	return c.id, answer, nil
@@ -139,14 +160,14 @@ func (s *Service) watch(c *call, peer *media.Peer, leg *media.Leg) {
 }
 
 // RFC 3261 section 9.1
-func (s *Service) giveUp(c *call, out *ua.Outgoing) {
+func (s *Service) giveUp(ctx context.Context, c *call, out *ua.Outgoing) {
 	t := time.NewTimer(s.cfg.CallbackTimeout)
 	defer t.Stop()
 
 	select {
 	case <-c.ringing:
 	case <-t.C:
-		_ = out.Cancel(context.Background(), ua.Change{})
+		_ = out.Cancel(ctx, ua.Change{})
 	}
 }
 

@@ -28,6 +28,7 @@ type SIPTrunk struct {
 	InboundCIDRs   []string `json:"inbound_cidrs"`
 	CallbackURI    string   `json:"callback_uri"`
 	CallbackNumber string   `json:"callback_number"`
+	SMSC           string   `json:"smsc"`
 }
 
 type SIPTrunkParams struct {
@@ -36,6 +37,7 @@ type SIPTrunkParams struct {
 	InboundCIDRs   []string `json:"inbound_cidrs"`
 	CallbackURI    string   `json:"callback_uri"`
 	CallbackNumber string   `json:"callback_number"`
+	SMSC           string   `json:"smsc"`
 }
 
 type ListSIPTrunksResponse struct {
@@ -51,7 +53,7 @@ func (p SIPTrunkParams) trunk() (db.SIPTrunk, string) {
 		return db.SIPTrunk{}, fmt.Sprintf("inbound_cidrs must have 1 to %d networks", maxInboundCIDRs)
 	}
 
-	t := db.SIPTrunk{Name: p.Name, Enabled: p.Enabled == nil || *p.Enabled}
+	t := db.SIPTrunk{Name: p.Name, Enabled: p.Enabled == nil || *p.Enabled, SMSC: p.SMSC}
 
 	if p.CallbackURI != "" {
 		u, err := sip.ParseURI(p.CallbackURI)
@@ -102,7 +104,7 @@ func (p SIPTrunkParams) trunk() (db.SIPTrunk, string) {
 func sipTrunkResponse(t db.SIPTrunk) SIPTrunk {
 	out := SIPTrunk{
 		Name: t.Name, Enabled: t.Enabled, InboundCIDRs: make([]string, 0, len(t.InboundCIDRs)), CallbackURI: t.CallbackURI,
-		CallbackNumber: t.CallbackNumber,
+		CallbackNumber: t.CallbackNumber, SMSC: t.SMSC,
 	}
 	for _, c := range t.InboundCIDRs {
 		out.InboundCIDRs = append(out.InboundCIDRs, c.String())
@@ -149,6 +151,10 @@ func createSIPTrunk(a *auth) http.Handler {
 		}
 
 		t, msg := params.trunk()
+		if msg == "" {
+			msg = knownSMSC(r, cfg, t.SMSC)
+		}
+
 		if msg != "" {
 			writeError(r.Context(), w, http.StatusBadRequest, msg, nil, cfg.Logger)
 			return
@@ -182,6 +188,10 @@ func updateSIPTrunk(a *auth) http.Handler {
 		params.Name = name
 
 		t, msg := params.trunk()
+		if msg == "" {
+			msg = knownSMSC(r, cfg, t.SMSC)
+		}
+
 		if msg != "" {
 			writeError(r.Context(), w, http.StatusBadRequest, msg, nil, cfg.Logger)
 			return
@@ -225,4 +235,16 @@ func writeSIPTrunkError(cfg Config, w http.ResponseWriter, r *http.Request, err 
 	}
 
 	return true
+}
+
+func knownSMSC(r *http.Request, cfg Config, name string) string {
+	if name == "" {
+		return ""
+	}
+
+	if _, err := cfg.SMSCs.GetSMSC(r.Context(), name); err != nil {
+		return fmt.Sprintf("smsc: no SMSC is named %q", name)
+	}
+
+	return ""
 }
