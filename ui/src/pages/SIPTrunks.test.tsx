@@ -8,6 +8,8 @@ const trunk: SIPTrunk = {
   name: "ella-ims",
   enabled: true,
   inbound_cidrs: ["10.90.3.0/24"],
+  callback_uri: "",
+  callback_number: "",
 };
 
 describe("SIP Trunks", () => {
@@ -58,6 +60,14 @@ describe("SIP Trunks", () => {
         target: { value: "10.90.3.0/24, 2001:db8::/32" },
       },
     );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Callback address/ }),
+      { target: { value: "sip:10.90.3.2:5060" } },
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /^Callback number/ }),
+      { target: { value: "+16135550100" } },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     await waitFor(() =>
@@ -65,6 +75,8 @@ describe("SIP Trunks", () => {
         name: "ella-ims",
         enabled: true,
         inbound_cidrs: ["10.90.3.0/24", "2001:db8::/32"],
+        callback_uri: "sip:10.90.3.2:5060",
+        callback_number: "+16135550100",
       }),
     );
   });

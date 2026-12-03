@@ -22,6 +22,8 @@ Returns the SIP trunks that Ella PSAP accepts emergency calls from.
 | `items[].name` | string | Name of the trunk. |
 | `items[].enabled` | boolean | Whether Ella PSAP accepts requests from the trunk. |
 | `items[].inbound_cidrs` | array | The networks the trunk's requests come from, in CIDR notation. |
+| `items[].callback_uri` | string | The SIP URI that callbacks are sent to. Empty when the trunk places no callbacks. |
+| `items[].callback_number` | string | The number that callbacks come from. Empty when none. |
 | `items[].created_at` | string | Time the trunk was added. |
 
 ### Sample Response
@@ -34,6 +36,8 @@ Returns the SIP trunks that Ella PSAP accepts emergency calls from.
                 "name": "ella-ims",
                 "enabled": true,
                 "inbound_cidrs": ["10.90.3.0/24"],
+                "callback_uri": "sip:10.90.3.2:5060",
+                "callback_number": "+16135550100",
                 "created_at": "2026-12-01T12:00:00.000Z"
             }
         ]
@@ -56,13 +60,17 @@ Adds a SIP trunk that Ella PSAP accepts emergency calls from.
 | `name` | string | Yes | 1 to 63 lowercase letters, digits and inner hyphens. |
 | `enabled` | boolean | No | Default: `true`. |
 | `inbound_cidrs` | array | Yes | 1 to 16 distinct networks in CIDR notation. |
+| `callback_uri` | string | No | A `sip:` or `sips:` URI with no user part, such as `sip:10.90.3.2:5060`. Default empty. |
+| `callback_number` | string | No | A number in international format, such as `+16135550100`. Default empty. |
 
 ### Sample Request
 
 ```json
 {
     "name": "ella-ims",
-    "inbound_cidrs": ["10.90.3.0/24"]
+    "inbound_cidrs": ["10.90.3.0/24"],
+    "callback_uri": "sip:10.90.3.2:5060",
+    "callback_number": "+16135550100"
 }
 ```
 

@@ -2,7 +2,14 @@ import type { AMLReport } from "@/queries/aml";
 import type { Retention } from "@/queries/texts";
 import { apiFetch } from "@/queries/utils";
 
-export type CallState = "ringing" | "answered" | "abandoned" | "ended";
+export type CallState =
+  | "ringing"
+  | "calling"
+  | "answered"
+  | "abandoned"
+  | "unanswered"
+  | "failed"
+  | "ended";
 
 export interface Position {
   latitude: number;
@@ -48,6 +55,10 @@ export interface CallLocation {
 
 export interface Call {
   id: number;
+  direction: "in" | "out";
+  callback_of: number | null;
+  placed_by: string | null;
+  end_code: number | null;
   trunk: string;
   service: string;
   callback: string;
@@ -74,6 +85,12 @@ export const answerCall = (id: number, sdp: string) =>
     body: { sdp },
   }).then((r) => r.sdp);
 
+export const callBack = (id: number, sdp: string) =>
+  apiFetch<{ id: number; sdp: string }>(`/api/v1/calls/${id}/callback`, {
+    method: "POST",
+    body: { sdp },
+  });
+
 export const hangUpCall = (id: number) =>
   apiFetch<void>(`/api/v1/calls/${id}/hangup`, { method: "POST" });
 
@@ -97,10 +114,16 @@ export const updateCallRetention = (days: number) =>
 
 export const STATE_LABELS: Record<CallState, string> = {
   ringing: "Ringing",
+  calling: "Calling",
   answered: "Answered",
   abandoned: "Abandoned",
+  unanswered: "Not answered",
+  failed: "Failed",
   ended: "Ended",
 };
+
+export const isLive = (c: Call) =>
+  c.state === "ringing" || c.state === "calling" || c.state === "answered";
 
 export const listCallAML = (id: string) =>
   apiFetch<{ items: AMLReport[] }>(

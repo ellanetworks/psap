@@ -2,6 +2,7 @@ import {
   Alert,
   Box,
   Chip,
+  Link,
   Paper,
   Stack,
   Table,
@@ -12,7 +13,7 @@ import {
 } from "@mui/material";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { Link as RouterLink, useParams } from "react-router-dom";
 import CallControls from "@/components/CallControls";
 import CallMap, {
   HANDSET_COLOR,
@@ -159,7 +160,7 @@ export default function CallDetail() {
     queryKey: ["calls", id, "aml"],
     queryFn: () => listCallAML(id),
     refetchInterval: c?.ended_at ? false : LOCATION_REFRESH_MS,
-    enabled: !!c,
+    enabled: c?.direction === "in",
   });
   const now = useNow();
   const reports = aml.data ?? [];
@@ -181,7 +182,13 @@ export default function CallDetail() {
     <Box>
       <PageHeader
         id="call"
-        title={c ? c.callback || "Unknown caller" : "Call"}
+        title={
+          c
+            ? c.direction === "out"
+              ? `Callback to ${c.callback}`
+              : c.callback || "Unknown caller"
+            : "Call"
+        }
         parent={{ label: "Calls", to: "/calls" }}
       />
       {call.isError && <Alert severity="error">{call.error.message}</Alert>}
@@ -194,58 +201,80 @@ export default function CallDetail() {
               label={STATE_LABELS[c.state]}
               color={STATE_COLORS[c.state]}
             />
-            <Typography variant="body2" color="textSecondary">
-              {c.service} · received {formatTimestamp(c.created_at)}
-            </Typography>
-          </Stack>
-          <CallControls call={c} />
-          <Paper variant="outlined" sx={{ p: 2 }} aria-label="Location">
-            <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
-              Location
-            </Typography>
-            {c.locations.length === 0 && !report ? (
+            {c.direction === "out" ? (
               <Typography variant="body2" color="textSecondary">
-                The call carries no location.
+                {c.callback_of !== null && (
+                  <>
+                    Callback of{" "}
+                    <Link
+                      component={RouterLink}
+                      to={`/calls/${c.callback_of}`}
+                      sx={{ color: "link" }}
+                    >
+                      call {c.callback_of}
+                    </Link>{" "}
+                    ·{" "}
+                  </>
+                )}
+                placed {formatTimestamp(c.created_at)}
+                {c.end_code !== null && ` · SIP ${c.end_code}`}
               </Typography>
             ) : (
-              <Stack spacing={2}>
-                {mapped && (
-                  <CallMap
-                    shapes={shapes}
-                    handset={handset}
-                    fitKey={`${c.id}-${handset ? report?.id : ""}`}
-                  />
-                )}
-                {shapes.length > 0 && handset && (
-                  <Stack
-                    direction="row"
-                    spacing={3}
-                    useFlexGap
-                    sx={{ flexWrap: "wrap" }}
-                  >
-                    <Key color={NETWORK_COLOR} label="Sent with the call" />
-                    <Key color={HANDSET_COLOR} label="Handset (AML)" />
-                  </Stack>
-                )}
-                {report && (
-                  <Details
-                    label="Handset location (AML)"
-                    items={[
-                      ["Provided by", "The handset (AML)"],
-                      ...amlRows(report, now),
-                    ]}
-                  />
-                )}
-                {c.locations.map((l, i) => (
-                  <Details
-                    key={i}
-                    label={`Location ${i + 1}`}
-                    items={rows(l)}
-                  />
-                ))}
-              </Stack>
+              <Typography variant="body2" color="textSecondary">
+                {c.service} · received {formatTimestamp(c.created_at)}
+              </Typography>
             )}
-          </Paper>
+          </Stack>
+          <CallControls call={c} />
+          {c.direction === "in" && (
+            <Paper variant="outlined" sx={{ p: 2 }} aria-label="Location">
+              <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
+                Location
+              </Typography>
+              {c.locations.length === 0 && !report ? (
+                <Typography variant="body2" color="textSecondary">
+                  The call carries no location.
+                </Typography>
+              ) : (
+                <Stack spacing={2}>
+                  {mapped && (
+                    <CallMap
+                      shapes={shapes}
+                      handset={handset}
+                      fitKey={`${c.id}-${handset ? report?.id : ""}`}
+                    />
+                  )}
+                  {shapes.length > 0 && handset && (
+                    <Stack
+                      direction="row"
+                      spacing={3}
+                      useFlexGap
+                      sx={{ flexWrap: "wrap" }}
+                    >
+                      <Key color={NETWORK_COLOR} label="Sent with the call" />
+                      <Key color={HANDSET_COLOR} label="Handset (AML)" />
+                    </Stack>
+                  )}
+                  {report && (
+                    <Details
+                      label="Handset location (AML)"
+                      items={[
+                        ["Provided by", "The handset (AML)"],
+                        ...amlRows(report, now),
+                      ]}
+                    />
+                  )}
+                  {c.locations.map((l, i) => (
+                    <Details
+                      key={i}
+                      label={`Location ${i + 1}`}
+                      items={rows(l)}
+                    />
+                  ))}
+                </Stack>
+              )}
+            </Paper>
+          )}
         </Stack>
       )}
     </Box>

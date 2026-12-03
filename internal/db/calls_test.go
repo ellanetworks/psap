@@ -25,11 +25,11 @@ func TestCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := d.EndCall(ctx, c.ID, CallAbandoned); err != nil {
+	if err := d.EndCall(ctx, c.ID, CallAbandoned, 0); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := d.EndCall(ctx, c.ID, CallEnded); !errors.Is(err, ErrNotFound) {
+	if err := d.EndCall(ctx, c.ID, CallEnded, 0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("ending an ended call = %v, want ErrNotFound", err)
 	}
 
@@ -110,7 +110,7 @@ func TestAnswerCall(t *testing.T) {
 		t.Fatalf("DeleteCalls of an answered call = %d, %v", n, err)
 	}
 
-	if err := d.EndCall(ctx, c.ID, CallEnded); err != nil {
+	if err := d.EndCall(ctx, c.ID, CallEnded, 0); err != nil {
 		t.Fatal(err)
 	}
 
@@ -120,5 +120,95 @@ func TestAnswerCall(t *testing.T) {
 
 	if err := d.AnswerCall(ctx, c.ID, "taker@example.com"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("answering an ended call = %v, want ErrNotFound", err)
+	}
+}
+
+func TestCallback(t *testing.T) {
+	t.Parallel()
+
+	d := openTestDB(t)
+	ctx := t.Context()
+
+	in, err := d.InsertCall(ctx, Call{CallID: "c1", Trunk: "ims", Service: "urn:service:sos", Callback: "+15555550100"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.EndCall(ctx, in.ID, CallAbandoned, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := d.InsertCall(ctx, Call{
+		CallID: "c2", Direction: DirectionOut, CallbackOf: &in.ID, Trunk: "ims",
+		Callback: "+15555550100", PlacedBy: "taker@example.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := d.GetCall(ctx, out.ID)
+	if err != nil || got.State != CallCalling || got.Direction != DirectionOut || *got.CallbackOf != in.ID ||
+		got.PlacedBy != "taker@example.com" || !got.Live() {
+		t.Fatalf("callback = %+v, %v", got, err)
+	}
+
+	if err := d.AnswerCall(ctx, out.ID, "taker@example.com"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("answering a callback as a ringing call = %v", err)
+	}
+
+	if err := d.ConnectCall(ctx, out.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.ConnectCall(ctx, out.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("connecting a connected callback = %v", err)
+	}
+
+	if got, _ := d.GetCall(ctx, out.ID); got.State != CallAnswered || got.AnsweredBy != "taker@example.com" || got.AnsweredAt == nil {
+		t.Fatalf("connected callback = %+v", got)
+	}
+
+	if counts, err := d.CountCalls(ctx, time.Time{}); err != nil || counts.Received != 1 || counts.Abandoned != 1 {
+		t.Fatalf("counts = %+v, %v", counts, err)
+	}
+
+	busy, err := d.InsertCall(ctx, Call{
+		CallID: "c3", Direction: DirectionOut, CallbackOf: &in.ID, Trunk: "ims",
+		Callback: "+15555550100", PlacedBy: "taker@example.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.EndCall(ctx, busy.ID, CallUnanswered, 486); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := d.GetCall(ctx, busy.ID); got.State != CallUnanswered || got.EndCode != 486 || got.EndedAt == nil {
+		t.Fatalf("unanswered callback = %+v", got)
+	}
+
+	pending, err := d.InsertCall(ctx, Call{
+		CallID: "c4", Direction: DirectionOut, Trunk: "ims", Callback: "+15555550100",
+		PlacedBy: "taker@example.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if n, err := d.EndActiveCalls(ctx); err != nil || n != 2 {
+		t.Fatalf("EndActiveCalls = %d, %v", n, err)
+	}
+
+	if got, _ := d.GetCall(ctx, pending.ID); got.State != CallFailed {
+		t.Fatalf("a callback still calling at shutdown = %+v", got)
+	}
+
+	if got, _ := d.GetCall(ctx, out.ID); got.State != CallEnded {
+		t.Fatalf("a connected callback at shutdown = %+v", got)
+	}
+
+	if _, err := d.InsertCall(ctx, Call{CallID: "c5", Direction: DirectionOut, Trunk: "ims"}); err == nil {
+		t.Fatal("a callback without a call taker was stored")
 	}
 }

@@ -239,6 +239,42 @@ var migrations = []string{
 	DROP TABLE calls;
 	ALTER TABLE calls_answered RENAME TO calls;
 	CREATE INDEX calls_created_at ON calls (created_at);`,
+	`ALTER TABLE sip_trunks ADD COLUMN callback_uri TEXT NOT NULL DEFAULT '';
+	ALTER TABLE sip_trunks ADD COLUMN callback_number TEXT NOT NULL DEFAULT '';
+	CREATE TABLE calls_back (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		call_id TEXT NOT NULL,
+		direction TEXT NOT NULL CHECK (direction IN ('in', 'out')),
+		callback_of INTEGER REFERENCES calls_back (id) ON DELETE SET NULL,
+		trunk TEXT NOT NULL,
+		service TEXT NOT NULL,
+		callback TEXT NOT NULL,
+		state TEXT NOT NULL CHECK (state IN ('ringing', 'calling', 'answered', 'abandoned', 'unanswered', 'failed',
+			'ended')),
+		locations TEXT NOT NULL CHECK (json_valid(locations) AND json_type(locations) = 'array'),
+		placed_by TEXT,
+		answered_by TEXT,
+		answered_at INTEGER,
+		end_code INTEGER,
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL,
+		ended_at INTEGER,
+		CHECK ((state IN ('ringing', 'calling', 'answered')) = (ended_at IS NULL)),
+		CHECK ((answered_by IS NULL) = (answered_at IS NULL)),
+		CHECK (state != 'answered' OR answered_at IS NOT NULL),
+		CHECK ((direction = 'out') = (placed_by IS NOT NULL)),
+		CHECK (direction = 'out' OR state NOT IN ('calling', 'unanswered', 'failed')),
+		CHECK (direction = 'in' OR state NOT IN ('ringing', 'abandoned')),
+		CHECK (direction = 'out' OR callback_of IS NULL)
+	);
+	INSERT INTO calls_back (id, call_id, direction, trunk, service, callback, state, locations, answered_by, answered_at,
+		created_at, updated_at, ended_at)
+		SELECT id, call_id, 'in', trunk, service, callback, state, locations, answered_by, answered_at, created_at,
+			updated_at, ended_at FROM calls;
+	DROP TABLE calls;
+	ALTER TABLE calls_back RENAME TO calls;
+	CREATE INDEX calls_created_at ON calls (created_at);
+	CREATE INDEX calls_callback_of ON calls (callback_of);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

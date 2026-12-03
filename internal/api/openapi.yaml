@@ -874,6 +874,47 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/calls/{id}/callback:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [Calls]
+      operationId: callBack
+      summary: Call the caller back
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionDescription"
+      responses:
+        "201":
+          description: The callback call and the WebRTC answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/Callback"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/texts:
     get:
       tags: [Texts]
@@ -1710,10 +1751,24 @@ components:
   schemas:
     Call:
       type: object
-      required: [id, trunk, service, callback, state, locations, answered_by, answered_at, created_at, updated_at, ended_at]
+      required: [id, direction, callback_of, placed_by, end_code, trunk, service, callback, state, locations, answered_by,
+        answered_at, created_at, updated_at, ended_at]
       properties:
         id:
           type: integer
+        direction:
+          type: string
+          enum: [in, out]
+          description: in for an emergency call, out for a callback.
+        callback_of:
+          type: [integer, "null"]
+          description: The emergency call that a callback calls back.
+        placed_by:
+          type: [string, "null"]
+          description: The email of the call taker who placed a callback.
+        end_code:
+          type: [integer, "null"]
+          description: The SIP status code that ended an unanswered or failed callback.
         trunk:
           type: string
           description: The SIP trunk the call came through.
@@ -1725,7 +1780,7 @@ components:
           description: The callback number or SIP URI from P-Asserted-Identity. Empty when none.
         state:
           type: string
-          enum: [ringing, answered, abandoned, ended]
+          enum: [ringing, calling, answered, abandoned, unanswered, failed, ended]
         locations:
           type: array
           items:
@@ -1745,6 +1800,16 @@ components:
         ended_at:
           type: [string, "null"]
           format: date-time
+    Callback:
+      type: object
+      required: [id, sdp]
+      properties:
+        id:
+          type: integer
+          description: The ID of the callback call.
+        sdp:
+          type: string
+          description: The WebRTC SDP answer of Ella PSAP.
     SessionDescription:
       type: object
       required: [sdp]
@@ -1854,7 +1919,7 @@ components:
             $ref: "#/components/schemas/Call"
     SIPTrunk:
       type: object
-      required: [name, enabled, inbound_cidrs]
+      required: [name, enabled, inbound_cidrs, callback_uri, callback_number]
       properties:
         name:
           type: string
@@ -1866,6 +1931,14 @@ components:
           items:
             type: string
             examples: [10.0.0.0/24]
+        callback_uri:
+          type: string
+          description: The SIP URI that callbacks are sent to. Empty when the trunk places no callbacks.
+          examples: ["sip:ibcf.example.com:5060"]
+        callback_number:
+          type: string
+          description: The number that callbacks come from. Empty when none.
+          examples: ["+16135550100"]
     SIPTrunkParams:
       type: object
       required: [name, inbound_cidrs]
@@ -1883,6 +1956,12 @@ components:
           maxItems: 16
           items:
             type: string
+        callback_uri:
+          type: string
+          description: A sip or sips URI with no user part. Default empty.
+        callback_number:
+          type: string
+          description: A number in international format. Default empty.
     ListSIPTrunksResponse:
       type: object
       required: [items]

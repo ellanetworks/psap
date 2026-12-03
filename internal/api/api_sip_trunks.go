@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/netip"
 
+	"github.com/ellanetworks/ims/sip"
 	"github.com/ellanetworks/psap/internal/db"
+	"github.com/ellanetworks/psap/internal/sipua"
 )
 
 const maxInboundCIDRs = 16
@@ -21,15 +23,19 @@ type sipTrunkStore interface {
 }
 
 type SIPTrunk struct {
-	Name         string   `json:"name"`
-	Enabled      bool     `json:"enabled"`
-	InboundCIDRs []string `json:"inbound_cidrs"`
+	Name           string   `json:"name"`
+	Enabled        bool     `json:"enabled"`
+	InboundCIDRs   []string `json:"inbound_cidrs"`
+	CallbackURI    string   `json:"callback_uri"`
+	CallbackNumber string   `json:"callback_number"`
 }
 
 type SIPTrunkParams struct {
-	Name         string   `json:"name"`
-	Enabled      *bool    `json:"enabled"`
-	InboundCIDRs []string `json:"inbound_cidrs"`
+	Name           string   `json:"name"`
+	Enabled        *bool    `json:"enabled"`
+	InboundCIDRs   []string `json:"inbound_cidrs"`
+	CallbackURI    string   `json:"callback_uri"`
+	CallbackNumber string   `json:"callback_number"`
 }
 
 type ListSIPTrunksResponse struct {
@@ -46,6 +52,25 @@ func (p SIPTrunkParams) trunk() (db.SIPTrunk, string) {
 	}
 
 	t := db.SIPTrunk{Name: p.Name, Enabled: p.Enabled == nil || *p.Enabled}
+
+	if p.CallbackURI != "" {
+		u, err := sip.ParseURI(p.CallbackURI)
+		if err != nil || !u.IsSIP() || u.Host == "" || u.User != "" || u.Headers != "" {
+			return db.SIPTrunk{}, "callback_uri must be a SIP URI of the network, such as sip:ibcf.example.com:5060"
+		}
+
+		t.CallbackURI = p.CallbackURI
+	}
+
+	if p.CallbackNumber != "" {
+		n, ok := sipua.GlobalNumber(p.CallbackNumber)
+		if !ok {
+			return db.SIPTrunk{}, "callback_number must be a number in international format, such as +16135550100"
+		}
+
+		t.CallbackNumber = n
+	}
+
 	seen := map[netip.Prefix]bool{}
 
 	for _, c := range p.InboundCIDRs {
@@ -75,7 +100,10 @@ func (p SIPTrunkParams) trunk() (db.SIPTrunk, string) {
 }
 
 func sipTrunkResponse(t db.SIPTrunk) SIPTrunk {
-	out := SIPTrunk{Name: t.Name, Enabled: t.Enabled, InboundCIDRs: make([]string, 0, len(t.InboundCIDRs))}
+	out := SIPTrunk{
+		Name: t.Name, Enabled: t.Enabled, InboundCIDRs: make([]string, 0, len(t.InboundCIDRs)), CallbackURI: t.CallbackURI,
+		CallbackNumber: t.CallbackNumber,
+	}
 	for _, c := range t.InboundCIDRs {
 		out.InboundCIDRs = append(out.InboundCIDRs, c.String())
 	}

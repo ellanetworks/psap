@@ -12,6 +12,7 @@ import (
 	"github.com/ellanetworks/psap/internal/calls"
 	"github.com/ellanetworks/psap/internal/db"
 	"github.com/ellanetworks/psap/internal/media"
+	"github.com/ellanetworks/psap/internal/sipua"
 )
 
 type voice struct {
@@ -29,6 +30,16 @@ func (v *voice) Answer(_ context.Context, id int64, by, offer string) (string, e
 	v.by, v.offer = by, offer
 
 	return "v=0 answer for " + offer, nil
+}
+
+func (v *voice) Callback(_ context.Context, id int64, by, offer string) (int64, string, error) {
+	if v.err != nil {
+		return 0, "", v.err
+	}
+
+	v.by, v.offer = by, offer
+
+	return id + 100, "v=0 callback answer for " + offer, nil
 }
 
 func (v *voice) HangUp(_ context.Context, id int64, by string) error {
@@ -133,7 +144,7 @@ func TestCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := store.EndCall(t.Context(), c.ID, db.CallAbandoned); err != nil {
+	if err := store.EndCall(t.Context(), c.ID, db.CallAbandoned, 0); err != nil {
 		t.Fatal(err)
 	}
 
@@ -244,5 +255,55 @@ func TestCallAML(t *testing.T) {
 
 	if rec := serve(h, request(http.MethodGet, "/api/v1/calls/99/aml", "")); rec.Code != http.StatusNotFound {
 		t.Fatalf("missing call AML = %d", rec.Code)
+	}
+}
+
+func TestCallBack(t *testing.T) {
+	t.Parallel()
+
+	store := openStore(t)
+	v := &voice{}
+	cfg := testConfig(t, store)
+	cfg.Voice = v
+	h := newHandler(t, cfg)
+
+	if _, err := store.InsertCall(t.Context(), db.Call{CallID: "c1", Trunk: "ims", Service: "urn:service:sos"}); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := serve(h, request(http.MethodPost, "/api/v1/calls/1/callback", `{"sdp": "v=0 offer"}`))
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"id":101`) ||
+		!strings.Contains(rec.Body.String(), `"sdp":"v=0 callback answer for v=0 offer"`) || v.by != "admin@example.com" {
+		t.Fatalf("callback = %d %s", rec.Code, rec.Body.String())
+	}
+
+	for err, want := range map[error]int{
+		calls.ErrNotOver:         http.StatusConflict,
+		calls.ErrNoCallback:      http.StatusConflict,
+		sipua.ErrNoCallbackURI:   http.StatusConflict,
+		sipua.ErrNoCallbackTrunk: http.StatusConflict,
+		media.ErrBrowserOffer:    http.StatusBadRequest,
+		errors.New("boom"):       http.StatusInternalServerError,
+	} {
+		v.err = err
+		if rec := serve(h, request(http.MethodPost, "/api/v1/calls/1/callback", `{"sdp": "v=0"}`)); rec.Code != want {
+			t.Errorf("%v: %d, want %d", err, rec.Code, want)
+		}
+	}
+
+	v.err = nil
+
+	for path, want := range map[string]int{
+		"/api/v1/calls/1/callback":  http.StatusBadRequest,
+		"/api/v1/calls/99/callback": http.StatusNotFound,
+	} {
+		body := `{"sdp": ""}`
+		if want == http.StatusNotFound {
+			body = `{"sdp": "v=0"}`
+		}
+
+		if rec := serve(h, request(http.MethodPost, path, body)); rec.Code != want {
+			t.Errorf("%s: %d, want %d", path, rec.Code, want)
+		}
 	}
 }

@@ -32,6 +32,7 @@ func TestRoles(t *testing.T) {
 		"GET /api/v1/calls/{id}/aml":                   all,
 		"POST /api/v1/calls/{id}/answer":               all,
 		"POST /api/v1/calls/{id}/hangup":               all,
+		"POST /api/v1/calls/{id}/callback":             all,
 		"GET /api/v1/calls/counts":                     all,
 		"GET /api/v1/calls/retention":                  admin,
 		"PUT /api/v1/calls/retention":                  admin,

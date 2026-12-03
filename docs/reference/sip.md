@@ -116,6 +116,30 @@ Ella PSAP takes the RTP and RTCP ports from `media.rtp` in the [configuration fi
 
 A call that offers no supported codec still rings and is recorded, but cannot be answered.
 
+## Callbacks
+
+Ella PSAP calls a caller back through the [SIP trunk](api/sip_trunks.md) the call came through, when the trunk has a `callback_uri` and the callback number is in international format.
+
+| Element | Value |
+| ------- | ----- |
+| Request-URI and To | `sip:` followed by the callback number, `@` and the host and port of `callback_uri`, with `user=phone` and the other parameters of `callback_uri`. |
+| Destination | The host of `callback_uri`, resolved by RFC 3263. |
+| From | `sip:` followed by the trunk's `callback_number`, `@` and the SIP address, with `user=phone`, or `sip:psap@` and the SIP address when the trunk has no `callback_number`. |
+| `P-Asserted-Identity` | `tel:` followed by the trunk's `callback_number`, when the trunk has one. |
+| `Priority` | `psap-callback` |
+| `Resource-Priority` | `esnet.0` |
+| Body | An SDP offer (see [Media](#media)). |
+
+How a callback ends.
+
+| Case | State |
+| ---- | ----- |
+| `200 OK`, then BYE from either side | `ended` |
+| `408`, `480`, `486`, `487`, `600` or `603` | `unanswered` |
+| No answer within 60 seconds | Ella PSAP sends CANCEL. `unanswered` |
+| The call taker hangs up before an answer | Ella PSAP sends CANCEL. `unanswered` |
+| Another final response, or no response | `failed` |
+
 ## OPTIONS
 
 Ella PSAP answers OPTIONS from a trunk with `200 OK`, and from any other address with `403 Forbidden`.

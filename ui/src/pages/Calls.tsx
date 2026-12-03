@@ -20,8 +20,11 @@ export const CALLS_REFRESH_MS = 2000;
 
 export const STATE_COLORS: Record<CallState, ChipProps["color"]> = {
   ringing: "error",
+  calling: "info",
   answered: "success",
   abandoned: "warning",
+  unanswered: "warning",
+  failed: "error",
   ended: "default",
 };
 
@@ -42,6 +45,13 @@ const columns: GridColDef<Call>[] = [
       </Link>
     ),
   },
+  {
+    field: "direction",
+    headerName: "Direction",
+    width: 120,
+    valueFormatter: (v: Call["direction"]) =>
+      v === "out" ? "Callback" : "Emergency",
+  },
   { field: "service", headerName: "Service", flex: 1, minWidth: 160 },
   {
     field: "state",
@@ -58,7 +68,7 @@ const columns: GridColDef<Call>[] = [
   },
   {
     field: "created_at",
-    headerName: "Received",
+    headerName: "Started",
     width: 150,
     valueFormatter: (v: string) => formatDateTime(v),
   },
@@ -78,7 +88,7 @@ export default function Calls() {
         id="calls"
         title="Calls"
         count={calls.data?.length}
-        description="Emergency calls received by this PSAP."
+        description="Emergency calls received by this PSAP, and their callbacks."
       />
       {admin && (
         <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>

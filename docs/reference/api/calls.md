@@ -29,6 +29,10 @@ Returns the emergency calls, with their callback number, locations and state.
 | ----- | ---- | ----------- |
 | `items` | array | The calls. |
 | `items[].id` | integer | ID of the call. |
+| `items[].direction` | string | `in` for an emergency call, `out` for a callback. |
+| `items[].callback_of` | integer | The emergency call that a callback calls back. `null` for an emergency call. |
+| `items[].placed_by` | string | Email of the call taker who placed a callback. `null` for an emergency call. |
+| `items[].end_code` | integer | The SIP status code that ended an unanswered or failed callback. `null` otherwise. |
 | `items[].trunk` | string | The [SIP trunk](sip_trunks.md) the call came through. |
 | `items[].service` | string | The Request-URI of the INVITE, such as `urn:service:sos`. |
 | `items[].callback` | string | The callback number, or SIP URI, from `P-Asserted-Identity`. Empty when there is none. |
@@ -47,8 +51,11 @@ The state of a call.
 | State | Meaning |
 | ----- | ------- |
 | `ringing` | The call waits for a call taker. |
-| `answered` | A call taker answered, and the call is in progress. |
+| `calling` | The callback rings at the caller. |
+| `answered` | A call taker answered the call, or the caller answered the callback, and the call is in progress. |
 | `abandoned` | A CANCEL or a BYE ended the call while it rang. |
+| `unanswered` | The caller did not answer the callback, was busy, declined it, or the call taker hung up first. |
+| `failed` | The network refused the callback, or Ella PSAP restarted while it rang. |
 | `ended` | The call ended after an answer, or for another reason, such as a restart of Ella PSAP. |
 
 ### Locations
@@ -226,6 +233,27 @@ Answers a ringing call and connects the caller's audio to the call taker's brows
 | Field | Type   | Description |
 | ----- | ------ | ----------- |
 | `sdp` | string | The WebRTC SDP answer of Ella PSAP, with all its ICE candidates. |
+
+## Call Back
+
+Calls the caller of an ended call back, and connects them to the call taker's browser.
+
+| Method | Path                          |
+| ------ | ----------------------------- |
+| POST   | `/api/v1/calls/{id}/callback` |
+
+### Request Body
+
+| Field | Type   | Required | Description |
+| ----- | ------ | -------- | ----------- |
+| `sdp` | string | Yes      | A WebRTC SDP offer with an audio stream in PCMU, with all its ICE candidates. |
+
+### Response Fields
+
+| Field | Type    | Description |
+| ----- | ------- | ----------- |
+| `id`  | integer | ID of the callback, a call of direction `out`. |
+| `sdp` | string  | The WebRTC SDP answer of Ella PSAP, with all its ICE candidates. |
 
 ## Hang Up a Call
 

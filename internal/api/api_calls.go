@@ -14,6 +14,7 @@ import (
 	"github.com/ellanetworks/psap/internal/db"
 	"github.com/ellanetworks/psap/internal/emergency"
 	"github.com/ellanetworks/psap/internal/media"
+	"github.com/ellanetworks/psap/internal/sipua"
 )
 
 const maxSDPBody = 64 << 10
@@ -21,9 +22,15 @@ const maxSDPBody = 64 << 10
 type Voice interface {
 	Answer(ctx context.Context, id int64, by, offer string) (string, error)
 	HangUp(ctx context.Context, id int64, by string) error
+	Callback(ctx context.Context, id int64, by, offer string) (int64, string, error)
 }
 
 type SessionDescription struct {
+	SDP string `json:"sdp"`
+}
+
+type Callback struct {
+	ID  int64  `json:"id"`
 	SDP string `json:"sdp"`
 }
 
@@ -44,6 +51,10 @@ type CallCounts struct {
 
 type Call struct {
 	ID         int64                      `json:"id"`
+	Direction  string                     `json:"direction"`
+	CallbackOf *int64                     `json:"callback_of"`
+	PlacedBy   *string                    `json:"placed_by"`
+	EndCode    *int                       `json:"end_code"`
 	Trunk      string                     `json:"trunk"`
 	Service    string                     `json:"service"`
 	Callback   string                     `json:"callback"`
@@ -65,12 +76,20 @@ func callResponse(c db.Call) Call {
 	_ = json.Unmarshal([]byte(c.Locations), &locations)
 
 	out := Call{
-		ID: c.ID, Trunk: c.Trunk, Service: c.Service, Callback: c.Callback, State: c.State, Locations: locations,
+		ID: c.ID, Direction: c.Direction, CallbackOf: c.CallbackOf, Trunk: c.Trunk, Service: c.Service, Callback: c.Callback, State: c.State, Locations: locations,
 		AnsweredAt: c.AnsweredAt, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, EndedAt: c.EndedAt,
 	}
 
 	if c.AnsweredBy != "" {
 		out.AnsweredBy = &c.AnsweredBy
+	}
+
+	if c.PlacedBy != "" {
+		out.PlacedBy = &c.PlacedBy
+	}
+
+	if c.EndCode > 0 {
+		out.EndCode = &c.EndCode
 	}
 
 	return out
@@ -282,6 +301,16 @@ func voiceError(w http.ResponseWriter, r *http.Request, cfg Config, err error) {
 		status, msg = http.StatusConflict, "The call is not answered"
 	case errors.Is(err, calls.ErrNoVoice):
 		status, msg = http.StatusConflict, "The call has no audio stream the PSAP supports"
+	case errors.Is(err, calls.ErrNotOver):
+		status, msg = http.StatusConflict, "The call is still in progress"
+	case errors.Is(err, calls.ErrNoCallback):
+		status, msg = http.StatusConflict, "The call has no number to call back"
+	case errors.Is(err, sipua.ErrNoCallbackTrunk):
+		status, msg = http.StatusConflict, "The SIP trunk of the call is gone or disabled"
+	case errors.Is(err, sipua.ErrNoCallbackURI):
+		status, msg = http.StatusConflict, "The SIP trunk of the call has no callback URI"
+	case errors.Is(err, db.ErrNotFound):
+		status, msg = http.StatusNotFound, "Call not found"
 	case errors.Is(err, media.ErrBrowserOffer):
 		status, msg = http.StatusBadRequest, "sdp must be a WebRTC audio offer with PCMU"
 	}
@@ -407,5 +436,42 @@ func listCallAML(cfg Config) http.Handler {
 		}
 
 		writeResponse(r.Context(), w, ListAMLReportsResponse{Items: items}, http.StatusOK, cfg.Logger)
+	})
+}
+
+func callBack(a *auth) http.Handler {
+	cfg := a.cfg
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, ok := callOf(w, r, cfg)
+		if !ok {
+			return
+		}
+
+		var p SessionDescription
+		if !decodeBody(w, r, &p, cfg, maxSDPBody) {
+			return
+		}
+
+		if p.SDP == "" {
+			writeError(r.Context(), w, http.StatusBadRequest, "sdp is required", nil, cfg.Logger)
+			return
+		}
+
+		if cfg.Voice == nil {
+			voiceError(w, r, cfg, calls.ErrNoVoice)
+			return
+		}
+
+		by := principalEmail(r)
+
+		id, answer, err := cfg.Voice.Callback(r.Context(), c.ID, by, p.SDP)
+		if err != nil {
+			voiceError(w, r, cfg, err)
+			return
+		}
+
+		a.audit(r, "call_back", by, fmt.Sprintf("Call %d called back as call %d", c.ID, id))
+		writeResponse(r.Context(), w, Callback{ID: id, SDP: answer}, http.StatusCreated, cfg.Logger)
 	})
 }

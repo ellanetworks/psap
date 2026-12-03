@@ -48,6 +48,7 @@ The values of `action`.
 | `update_call_retention` | A change to the call retention. |
 | `answer_call` | A call answered, or reconnected, by a call taker: the call's ID. |
 | `hang_up_call` | A call hung up by a call taker: the call's ID. |
+| `call_back` | A callback placed by a call taker: the call's ID and the callback's ID. |
 | `delete_texts` | All texts and AML reports deleted. |
 | `send_text` | A text sent to a caller: its ID and the caller's number. |
 
@@ -63,6 +64,7 @@ Served at [`GET /api/v1/metrics`](api/metrics.md), with the Go runtime (`go_*`) 
 | `ellapsap_database_query_errors_total` | counter | `pool` (`read`, `write`) | Database calls that failed. |
 | `ellapsap_database_storage_bytes` | gauge | `file` (`main`, `wal`) | Size of the database on disk. |
 | `ellapsap_calls_total` | counter | `trunk`, `outcome` (`abandoned`, `ended`) | Emergency calls received, counted when they end. |
+| `ellapsap_callbacks_total` | counter | `trunk`, `outcome` (`ended`, `unanswered`, `failed`) | Callbacks placed, counted when they end. |
 | `ellapsap_texts_total` | counter | `smsc`, `direction` (`in`, `out`) | Texts received and sent. A concatenated text counts once. |
 | `ellapsap_oidc_logins_total` | counter | `outcome` (`success`, or a [login error](api/auth.md#errors)) | Logins through the identity provider. |
 | `ellapsap_aml_reports_total` | counter | `smsc`, `method` (`G`, `W`, `C`, `N`, `other`, or empty when missing) | AML reports received. |

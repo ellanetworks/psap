@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Stack, Typography } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import CallIcon from "@mui/icons-material/Call";
+import PhoneCallbackIcon from "@mui/icons-material/PhoneCallback";
 import CallEndIcon from "@mui/icons-material/CallEnd";
 import MicIcon from "@mui/icons-material/Mic";
 import MicOffIcon from "@mui/icons-material/MicOff";
 import { useAuth } from "@/contexts/AuthContext";
 import { errorMessage } from "@/contexts/SnackbarContext";
 import { useVoice, type VoiceStatus } from "@/contexts/VoiceContext";
-import { hangUpCall, type Call } from "@/queries/calls";
+import { hangUpCall, isLive, type Call } from "@/queries/calls";
 
 const STATUS_TEXT: Record<VoiceStatus, string> = {
   connecting: "Connecting the audio…",
@@ -36,12 +38,15 @@ export default function CallControls({ call }: { call: Call }) {
   const { email } = useAuth();
   const voice = useVoice();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const here = voice.callId === call.id;
-  const mine = call.answered_by === email;
-  const live = call.state === "ringing" || call.state === "answered";
+  const taker = call.answered_by ?? call.placed_by;
+  const mine = taker === email;
+  const live = isLive(call);
+  const calling = call.state === "calling";
   const now = useNow(call.state === "answered");
   const { release } = voice;
 
@@ -75,14 +80,16 @@ export default function CallControls({ call }: { call: Call }) {
         Answer
       </Button>
     );
-  } else if (call.state === "answered" && mine) {
+  } else if ((call.state === "answered" || calling) && mine) {
     const connected = here && voice.status !== null && voice.status !== "lost";
     content = (
       <>
         <Typography variant="body2" aria-live="polite">
-          {here && voice.status
-            ? STATUS_TEXT[voice.status]
-            : "Answered by you, with no audio in this browser."}{" "}
+          {calling && here
+            ? `Calling ${call.callback}…`
+            : here && voice.status
+              ? STATUS_TEXT[voice.status]
+              : "Yours, with no audio in this browser."}{" "}
           {elapsed(call.answered_at, now)}
         </Typography>
         {connected ? (
@@ -121,12 +128,36 @@ export default function CallControls({ call }: { call: Call }) {
         </Button>
       </>
     );
-  } else if (call.answered_by) {
+  } else if (live && taker) {
     content = (
       <Typography variant="body2" color="textSecondary">
-        Answered by {mine ? "you" : call.answered_by}
+        {calling ? "Called back" : "Answered"} by {taker}
         {call.state === "answered" && ` · ${elapsed(call.answered_at, now)}`}
       </Typography>
+    );
+  } else if (!live && (call.callback.startsWith("+") || taker)) {
+    content = (
+      <>
+        {call.callback.startsWith("+") && (
+          <Button
+            variant="contained"
+            startIcon={<PhoneCallbackIcon />}
+            disabled={busy}
+            onClick={run(async () => {
+              const id = await voice.callBack(call.id);
+              void navigate(`/calls/${id}`);
+            })}
+          >
+            Call back
+          </Button>
+        )}
+        {taker && (
+          <Typography variant="body2" color="textSecondary">
+            {call.direction === "out" ? "Called back" : "Answered"} by{" "}
+            {mine ? "you" : taker}
+          </Typography>
+        )}
+      </>
     );
   }
 

@@ -168,6 +168,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 
 		trunks.agent = agent
 		trunks.sync(ctx)
+		callService.SetDialer(agent)
 
 		if err := agent.Start(ctx); err != nil {
 			return fmt.Errorf("start SIP: %w", err)

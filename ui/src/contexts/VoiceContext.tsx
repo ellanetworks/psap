@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { answerCall, hangUpCall } from "@/queries/calls";
+import { answerCall, callBack, hangUpCall } from "@/queries/calls";
 
 export type VoiceStatus = "connecting" | "connected" | "lost";
 
@@ -18,6 +18,7 @@ export interface Voice {
   status: VoiceStatus | null;
   muted: boolean;
   answer: (callId: number) => Promise<void>;
+  callBack: (callId: number) => Promise<number>;
   hangUp: () => Promise<void>;
   release: () => void;
   toggleMute: () => void;
@@ -96,8 +97,11 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     return release;
   }, [release]);
 
-  const answer = useCallback(
-    async (id: number) => {
+  const connect = useCallback(
+    async (
+      id: number,
+      request: (sdp: string) => Promise<{ id: number; sdp: string }>,
+    ): Promise<number> => {
       release();
       const stream = await microphone();
       const pc = new RTCPeerConnection();
@@ -121,17 +125,37 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       try {
         await pc.setLocalDescription(await pc.createOffer());
         await gathered(pc);
-        const sdp = await answerCall(id, pc.localDescription?.sdp ?? "");
-        if (conn.current?.pc !== pc) return;
-        await pc.setRemoteDescription({ type: "answer", sdp });
+        const result = await request(pc.localDescription?.sdp ?? "");
+        if (conn.current?.pc !== pc) return result.id;
+        conn.current.callId = result.id;
+        setCallId(result.id);
+        await pc.setRemoteDescription({ type: "answer", sdp: result.sdp });
+        return result.id;
       } catch (err) {
         if (conn.current?.pc === pc) release();
         throw err;
-      } finally {
-        void queryClient.invalidateQueries({ queryKey: ["calls"] });
       }
     },
-    [queryClient, release],
+    [release],
+  );
+
+  const refresh = useCallback(
+    () => void queryClient.invalidateQueries({ queryKey: ["calls"] }),
+    [queryClient],
+  );
+
+  const answer = useCallback(
+    async (id: number) => {
+      await connect(id, (sdp) =>
+        answerCall(id, sdp).then((reply) => ({ id, sdp: reply })),
+      ).finally(refresh);
+    },
+    [connect, refresh],
+  );
+
+  const placeCallback = useCallback(
+    (id: number) => connect(id, (sdp) => callBack(id, sdp)).finally(refresh),
+    [connect, refresh],
   );
 
   const hangUp = useCallback(async () => {
@@ -154,8 +178,17 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   }, [muted]);
 
   const value = useMemo(
-    () => ({ callId, status, muted, answer, hangUp, release, toggleMute }),
-    [callId, status, muted, answer, hangUp, release, toggleMute],
+    () => ({
+      callId,
+      status,
+      muted,
+      answer,
+      callBack: placeCallback,
+      hangUp,
+      release,
+      toggleMute,
+    }),
+    [callId, status, muted, answer, placeCallback, hangUp, release, toggleMute],
   );
 
   return (

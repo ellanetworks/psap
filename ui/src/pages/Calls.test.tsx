@@ -13,6 +13,10 @@ vi.mock("@/components/CallMap", () => ({
 
 const call = {
   id: 7,
+  direction: "in",
+  callback_of: null,
+  placed_by: null,
+  end_code: null,
   trunk: "ims",
   service: "urn:service:sos",
   callback: "+15555550100",
@@ -59,7 +63,7 @@ describe("Calls", () => {
     expect(screen.getByText("Ringing")).toBeInTheDocument();
     expect(
       screen.getAllByRole("columnheader").map((h) => h.textContent),
-    ).toEqual(["Callback number", "Service", "State", "Received"]);
+    ).toEqual(["Callback number", "Direction", "Service", "State", "Started"]);
     expect(
       screen.queryByRole("button", { name: "Edit call retention" }),
     ).not.toBeInTheDocument();

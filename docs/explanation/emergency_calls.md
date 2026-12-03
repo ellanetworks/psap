@@ -28,3 +28,14 @@ The codecs Ella PSAP supports on each leg.
 | G.711 A-law (PCMA) | Yes | No |
 | AMR-WB | No | No |
 | EVS | No | No |
+
+## Callbacks
+
+A call taker can call the caller back once a call is over.
+
+| | Callback |
+| --- | --- |
+| Goes through | The SIP trunk the call came through, to the trunk's callback address |
+| Shows the caller | The trunk's callback number |
+| Marked as | A PSAP callback |
+| Audio | The same two legs and codecs as an emergency call |

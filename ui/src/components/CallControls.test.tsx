@@ -1,12 +1,17 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { Route, Routes } from "react-router-dom";
 import CallControls from "@/components/CallControls";
 import type { Call } from "@/queries/calls";
 import { callTakerAuth, json, renderWithClient, stubApi } from "@/test/render";
 
 const ringing: Call = {
   id: 7,
+  direction: "in",
+  callback_of: null,
+  placed_by: null,
+  end_code: null,
   trunk: "ims",
   service: "urn:service:sos",
   callback: "+15555550100",
@@ -119,7 +124,7 @@ describe("CallControls", () => {
       }),
     );
 
-    renderWithClient(<Harness />, undefined, callTakerAuth);
+    renderWithClient(<Harness />, "/", callTakerAuth);
 
     fireEvent.click(screen.getByRole("button", { name: "Answer" }));
 
@@ -146,7 +151,7 @@ describe("CallControls", () => {
     const answer = vi.fn(() => json(200, { result: { sdp: "v=0" } }));
     vi.stubGlobal("fetch", stubApi({ "/api/v1/calls/7/answer": answer }));
 
-    renderWithClient(<CallControls call={ringing} />, undefined, callTakerAuth);
+    renderWithClient(<CallControls call={ringing} />, "/", callTakerAuth);
 
     fireEvent.click(screen.getByRole("button", { name: "Answer" }));
 
@@ -166,7 +171,7 @@ describe("CallControls", () => {
       }),
     );
 
-    renderWithClient(<CallControls call={ringing} />, undefined, callTakerAuth);
+    renderWithClient(<CallControls call={ringing} />, "/", callTakerAuth);
 
     fireEvent.click(screen.getByRole("button", { name: "Answer" }));
 
@@ -181,11 +186,7 @@ describe("CallControls", () => {
     const hangup = vi.fn(() => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", stubApi({ "/api/v1/calls/7/hangup": hangup }));
 
-    renderWithClient(
-      <CallControls call={answered} />,
-      undefined,
-      callTakerAuth,
-    );
+    renderWithClient(<CallControls call={answered} />, "/", callTakerAuth);
 
     expect(
       screen.getByText(/with no audio in this browser/),
@@ -202,7 +203,7 @@ describe("CallControls", () => {
   it("names the call taker who answered", () => {
     renderWithClient(
       <CallControls call={{ ...answered, answered_by: "other@example.com" }} />,
-      undefined,
+      "/",
       callTakerAuth,
     );
 
@@ -212,13 +213,116 @@ describe("CallControls", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("shows nothing for an abandoned call", () => {
+  it("shows nothing for an abandoned call without a number", () => {
     renderWithClient(
-      <CallControls call={{ ...ringing, state: "abandoned" }} />,
-      undefined,
+      <CallControls call={{ ...ringing, state: "abandoned", callback: "" }} />,
+      "/",
       callTakerAuth,
     );
 
     expect(screen.queryByLabelText("Call controls")).not.toBeInTheDocument();
+  });
+
+  it("calls the caller back and opens the callback", async () => {
+    stubMedia();
+    const placed = vi.fn(() =>
+      json(201, { result: { id: 9, sdp: "v=0 psap answer" } }),
+    );
+    vi.stubGlobal(
+      "fetch",
+      stubApi({
+        "/api/v1/calls/7/callback": (_, init) => {
+          expect(JSON.parse(String(init?.body))).toEqual({
+            sdp: "v=0 browser offer",
+          });
+          return placed();
+        },
+      }),
+    );
+
+    renderWithClient(
+      <Routes>
+        <Route
+          path="/calls/7"
+          element={<CallControls call={{ ...ringing, state: "abandoned" }} />}
+        />
+        <Route path="/calls/9" element={<p>Callback page</p>} />
+      </Routes>,
+      "/calls/7",
+      callTakerAuth,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Call back" }));
+
+    expect(await screen.findByText("Callback page")).toBeInTheDocument();
+    expect(placed).toHaveBeenCalled();
+    expect(FakePeer.last?.remote).toEqual({
+      type: "answer",
+      sdp: "v=0 psap answer",
+    });
+  });
+
+  it("offers no callback without a number to call", () => {
+    renderWithClient(
+      <CallControls
+        call={{
+          ...ringing,
+          state: "ended",
+          callback: "sip:ue@ims.example.com",
+        }}
+      />,
+      "/",
+      callTakerAuth,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Call back" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lets the call taker hang up a callback that rings", async () => {
+    stubMedia();
+    const hangup = vi.fn(() => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", stubApi({ "/api/v1/calls/9/hangup": hangup }));
+
+    renderWithClient(
+      <CallControls
+        call={{
+          ...ringing,
+          id: 9,
+          direction: "out",
+          callback_of: 7,
+          state: "calling",
+          placed_by: "taker@example.com",
+        }}
+      />,
+      "/",
+      callTakerAuth,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Hang up" }));
+
+    await waitFor(() => expect(hangup).toHaveBeenCalled());
+  });
+
+  it("names the call taker who placed a callback", () => {
+    renderWithClient(
+      <CallControls
+        call={{
+          ...ringing,
+          id: 9,
+          direction: "out",
+          state: "calling",
+          placed_by: "other@example.com",
+        }}
+      />,
+      "/",
+      callTakerAuth,
+    );
+
+    expect(
+      screen.getByText(/Called back by other@example.com/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });
