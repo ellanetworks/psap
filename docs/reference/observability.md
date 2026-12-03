@@ -27,35 +27,6 @@ Audit events are logs at level `info` with `msg` set to `audit event`.
 | `ip` | Address the request came from. |
 | `details` | What was done, in words. |
 
-### Actions
-
-The values of `action`.
-
-| `action` | Event |
-| --- | --- |
-| `initialize` | The first user was created. |
-| `auth_login` | A login with a password, successful or not. |
-| `auth_oidc_login` | A login through the identity provider, successful or not. |
-| `auth_logout` | A logout. |
-| `user_authentication` | A request with an invalid token. |
-| `create_user`, `update_user`, `update_user_password`, `delete_user_password`, `delete_user` | A change to a user. |
-| `link_user_oidc`, `delete_user_oidc_link` | A user linked to, or unlinked from, their account at the identity provider. |
-| `update_oidc` | A change to the single sign-on settings. |
-| `create_api_token`, `delete_api_token` | A change to an API token. |
-| `create_smsc`, `update_smsc`, `delete_smsc` | A change to an SMSC. |
-| `create_sip_trunk`, `update_sip_trunk`, `delete_sip_trunk` | A change to a SIP trunk. |
-| `update_retention` | A change to the retention. |
-| `create_incident` | An incident created by a call taker: the incident's ID. |
-| `close_incident` | An incident closed by a call taker: the incident's ID. |
-| `reopen_incident` | An incident reopened by a call taker: the incident's ID. |
-| `merge_incident` | An incident merged by a call taker: its ID and the ID of the incident it was merged into. |
-| `delete_incidents` | All incidents without a call in progress, and all AML reports, deleted. |
-| `answer_call` | A call answered, or reconnected, by a call taker: the call's ID. |
-| `hang_up_call` | A call hung up by a call taker: the call's ID. |
-| `call_back` | A callback placed by a call taker: the call's ID and the callback's ID. |
-| `place_call` | A call placed by a call taker from an incident: the call's ID, the number and the incident's ID. |
-| `send_text` | A text sent to a caller: its ID, the caller's number and the incident's ID. |
-
 ## Metrics
 
 Served at [`GET /api/v1/metrics`](api/metrics.md), with the Go runtime (`go_*`) and process (`process_*`) metrics.

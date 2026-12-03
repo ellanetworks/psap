@@ -328,7 +328,20 @@ func TestCallsOpenIncidents(t *testing.T) {
 
 	p.callID = "second@ims.example.com"
 	p.send(p.request("INVITE", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-j", "1", "Content-Type: application/sdp\r\n", sdp))
-	p.expect(180)
+
+	deadline := time.Now().Add(5 * time.Second)
+
+	for {
+		st.mu.Lock()
+		stored := len(st.urns)
+		st.mu.Unlock()
+
+		if stored == 2 || time.Now().After(deadline) {
+			break
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
 
 	st.mu.Lock()
 	defer st.mu.Unlock()

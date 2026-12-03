@@ -10,7 +10,7 @@ A YAML file, passed with `--config`. Unknown keys are rejected. Changes take eff
 
 Every key of the configuration file.
 
-- `element_id` (string, optional): The element identifier of Ella PSAP, a fully qualified domain name such as `psap.example.org`, unique to this PSAP. It ends the ID of each [incident](api/incidents.md) Ella PSAP opens. Default: the host name, when it is fully qualified; required otherwise.
+- `element_id` (string, optional): The domain name of this PSAP, such as `psap.example.org`. It ends the ID of each [incident](api/incidents.md). Default: the host name, if fully qualified.
 - `logging` (object, optional): The logging configuration.
     - `level` (string, optional): The log level: `debug`, `info`, `warn`, or `error`. Default `info`.
 - `db` (object): The database configuration.
