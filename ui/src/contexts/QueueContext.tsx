@@ -12,6 +12,13 @@ import { getQueue, type Queue } from "@/queries/queue";
 export const QUEUE_WAIT_SECONDS = 25;
 export const LOST_AFTER_MS = 10_000;
 const BACKOFF_MS = [1000, 2000, 5000];
+const REQUEST_SLACK_SECONDS = 10;
+const CHANGED_KEYS = [
+  ["incidents"],
+  ["calls"],
+  ["call-takers"],
+  ["users", "me"],
+];
 
 export interface QueueState {
   enabled: boolean;
@@ -41,19 +48,31 @@ export function QueueProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!enabled) return;
-    const loop = { stopped: false };
+    const stop = new AbortController();
+
+    const request = (version?: number) => {
+      const wait = version === undefined ? undefined : QUEUE_WAIT_SECONDS;
+      const each = new AbortController();
+      const timer = setTimeout(
+        () => each.abort(),
+        ((wait ?? 0) + REQUEST_SLACK_SECONDS) * 1000,
+      );
+      const abort = () => each.abort();
+      stop.signal.addEventListener("abort", abort);
+      return getQueue(version, wait, each.signal).finally(() => {
+        clearTimeout(timer);
+        stop.signal.removeEventListener("abort", abort);
+      });
+    };
 
     const run = async () => {
       let version: number | undefined;
       let failingSince: number | null = null;
       let failures = 0;
-      while (!loop.stopped) {
+      while (!stop.signal.aborted) {
         try {
-          const q = await getQueue(
-            version,
-            version === undefined ? undefined : QUEUE_WAIT_SECONDS,
-          );
-          if (loop.stopped) return;
+          const q = await request(version);
+          if (stop.signal.aborted) return;
           const changed = q.version !== version;
           version = q.version;
           failingSince = null;
@@ -65,12 +84,12 @@ export function QueueProvider({ children }: { children: ReactNode }) {
             offset: Date.parse(q.now) - Date.now(),
           });
           if (changed) {
-            void client.invalidateQueries({ queryKey: ["incidents"] });
-            void client.invalidateQueries({ queryKey: ["calls"] });
-            void client.invalidateQueries({ queryKey: ["call-takers"] });
+            for (const queryKey of CHANGED_KEYS) {
+              void client.invalidateQueries({ queryKey });
+            }
           }
         } catch {
-          if (loop.stopped) return;
+          if (stop.signal.aborted) return;
           failingSince ??= Date.now();
           if (Date.now() - failingSince >= LOST_AFTER_MS) {
             setState((s) => ({ ...s, connected: false }));
@@ -83,9 +102,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     };
 
     void run();
-    return () => {
-      loop.stopped = true;
-    };
+    return () => stop.abort();
   }, [enabled, client]);
 
   return (

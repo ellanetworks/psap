@@ -36,8 +36,11 @@ export interface CallTaker {
   call: { id: number; incident_id: string; number: string } | null;
 }
 
-export const getQueue = (version?: number, wait?: number) =>
-  apiFetch<Queue>(withQuery("/api/v1/queue", { version, wait }));
+export const getQueue = (
+  version?: number,
+  wait?: number,
+  signal?: AbortSignal,
+) => apiFetch<Queue>(withQuery("/api/v1/queue", { version, wait }), { signal });
 
 export const getQueueSettings = () =>
   apiFetch<QueueSettings>("/api/v1/queue/settings");

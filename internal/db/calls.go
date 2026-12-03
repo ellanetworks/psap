@@ -209,9 +209,9 @@ func (d *DB) EndActiveCalls(ctx context.Context) (_ int64, err error) {
 	now := time.Now().UnixMilli()
 
 	return write(ctx, d, "end active calls", func(tx querier) (int64, error) {
-		res, err := tx.ExecContext(ctx, `UPDATE calls SET state = CASE state WHEN ? THEN ? ELSE ? END, updated_at = ?,
-			ended_at = ? WHERE state IN (?, ?, ?)`, CallCalling, CallFailed, CallEnded, now, now, CallRinging, CallCalling,
-			CallAnswered)
+		res, err := tx.ExecContext(ctx, `UPDATE calls SET state = CASE state WHEN ? THEN ? WHEN ? THEN ? ELSE ? END,
+			updated_at = ?, ended_at = ? WHERE state IN (?, ?, ?)`, CallCalling, CallFailed, CallRinging, CallAbandoned,
+			CallEnded, now, now, CallRinging, CallCalling, CallAnswered)
 		if err != nil {
 			return 0, err
 		}

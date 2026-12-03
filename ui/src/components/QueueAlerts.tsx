@@ -10,11 +10,11 @@ import {
 import { useVoice } from "@/contexts/VoiceContext";
 import { useAlertSound, type Tone } from "@/hooks/useAlertSound";
 import { useAvailability } from "@/hooks/useAvailability";
-import { useTakeQueueItem } from "@/hooks/useTakeQueueItem";
 import {
   useDesktopNotifications,
   type DesktopAlert,
 } from "@/hooks/useDesktopNotifications";
+import { useTakeQueueItem } from "@/hooks/useTakeQueueItem";
 import { incidentPath } from "@/queries/incidents";
 import { queueKey } from "@/queries/queue";
 import { setWaitingCount } from "@/utils/title";
@@ -40,32 +40,40 @@ function useVisible() {
 
 export function useAlertTone(): Tone | null {
   const { enabled, queue, connected, offset } = useQueue();
-  const { available } = useAvailability();
+  const { available, loaded } = useAvailability();
   const voice = useVoice();
   const waiting = queue?.items ?? [];
   const now = useNow(waiting.length > 0);
 
-  if (!enabled || !available) return null;
-  if (!connected) return "soft";
+  if (!enabled || !loaded || !available) return null;
+  if (!connected) return "chime";
   if (waiting.length === 0) return null;
-  if (voice.callId !== null) return "soft";
   const oldest = waitedSeconds(waiting[0].waiting_since, offset, now);
   if (oldest >= (queue?.warning_after_seconds ?? Infinity)) return "urgent";
+  if (voice.callId !== null) return "soft";
   return waiting.some((i) => i.kind === "call") ? "ring" : "chime";
 }
+
+const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
 
 export default function QueueAlerts() {
   const { enabled, queue, connected, offset } = useQueue();
   const availability = useAvailability();
   const { available } = availability;
   const navigate = useNavigate();
-  const take = useTakeQueueItem();
+  const { take, label } = useTakeQueueItem();
   const visible = useVisible();
   const tone = useAlertTone();
   const sound = useAlertSound(tone);
   const [taking, setTaking] = useState(false);
 
   const waiting = queue?.items;
+  const abandoned = queue?.abandoned ?? [];
   const count = waiting?.length ?? 0;
   const now = useNow(count > 0);
 
@@ -75,23 +83,18 @@ export default function QueueAlerts() {
   }, [count]);
 
   const alerts = useMemo<DesktopAlert[]>(() => {
-    if (!waiting || visible || !available) return [];
+    if (!waiting || !available) return [];
     return waiting.map((item) => ({
       key: queueKey(item),
       title:
         item.kind === "call"
-          ? `Emergency call from ${item.number || "an unknown caller"}`
-          : `Emergency text from ${item.number}`,
-      body:
-        item.kind === "call"
-          ? item.located
-            ? "With a location"
-            : "Without a location"
-          : item.text,
+          ? "Emergency call waiting"
+          : "Emergency text waiting",
+      body: `From ${item.number || "an unknown caller"}. Open Ella PSAP to handle it.`,
       onClick: () => void navigate(incidentPath(item.incident_id)),
     }));
-  }, [waiting, visible, available, navigate]);
-  useDesktopNotifications(alerts);
+  }, [waiting, available, navigate]);
+  useDesktopNotifications(alerts, !visible);
 
   if (!enabled) return null;
 
@@ -132,15 +135,36 @@ export default function QueueAlerts() {
                   void take(oldest).finally(() => setTaking(false));
                 }}
               >
-                {oldest.kind === "call" ? "Answer" : "Open"}
+                {label(oldest)}
               </Button>
             }
           >
             {count === 1
               ? `Emergency ${oldest.kind === "call" ? "call" : "text"} waiting`
               : `${count} emergencies waiting`}
-            {` · longest ${formatWait(longest)}`}
             {late && " · Waiting too long"}
+            {!connected &&
+              ` · As of ${clock(queue?.now ?? oldest.waiting_since)}`}
+            <span aria-hidden="true">{` · longest ${formatWait(longest)}`}</span>
+          </Alert>
+        )}
+        {abandoned.length > 0 && (
+          <Alert
+            severity="warning"
+            square
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() => void take(abandoned[0])}
+              >
+                Open
+              </Button>
+            }
+          >
+            {abandoned.length === 1
+              ? "An abandoned call is not called back yet"
+              : `${abandoned.length} abandoned calls are not called back yet`}
           </Alert>
         )}
         {unstaffed && (
@@ -155,7 +179,7 @@ export default function QueueAlerts() {
                   variant="outlined"
                   size="small"
                   disabled={availability.pending}
-                  onClick={() => void availability.set(true)}
+                  onClick={() => availability.set(true)}
                 >
                   Make me available
                 </Button>
@@ -166,8 +190,9 @@ export default function QueueAlerts() {
           </Alert>
         )}
         {available && sound.blocked && (
-          <Alert severity="info" square>
-            Sound is off. Click anywhere to turn it on.
+          <Alert severity="warning" variant="filled" square>
+            Sound is off, so emergencies do not ring. Click anywhere to turn it
+            on.
           </Alert>
         )}
       </Stack>

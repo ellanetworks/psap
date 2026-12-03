@@ -113,6 +113,7 @@ describe("queue alerts", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     document.title = "";
   });
 
@@ -151,11 +152,52 @@ describe("queue alerts", () => {
       await screen.findByRole("button", { name: "Waiting emergencies: 1" }),
     );
     const list = await screen.findByRole("list", {
-      name: "Waiting emergencies",
+      name: "Waiting and abandoned emergencies",
     });
     expect(within(list).getByText("15555550100")).toBeInTheDocument();
     expect(within(list).getByText("+15555550199")).toBeInTheDocument();
     expect(within(list).getByText("Abandoned call")).toBeInTheDocument();
+    expect(
+      screen.getByText("An abandoned call is not called back yet"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows one desktop alert per emergency while the page is not in front", async () => {
+    const shown: { title: string; body: string }[] = [];
+    const closed: string[] = [];
+    class FakeNotification {
+      static permission = "granted";
+      onclick: (() => void) | null = null;
+      constructor(
+        public title: string,
+        public options: { body: string; tag: string },
+      ) {
+        shown.push({ title, body: options.body });
+      }
+      close() {
+        closed.push(this.options.tag);
+      }
+    }
+    vi.stubGlobal("Notification", FakeNotification);
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    serve(queue());
+    renderAlerts();
+
+    await waitFor(() =>
+      expect(shown).toEqual([
+        {
+          title: "Emergency text waiting",
+          body: "From 15555550100. Open Ella PSAP to handle it.",
+        },
+      ]),
+    );
+    fireEvent.focus(window);
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    fireEvent.focus(window);
+    await waitFor(() => expect(closed).toEqual(["text:7"]));
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    fireEvent.blur(window);
+    expect(shown).toHaveLength(1);
   });
 
   it("marks an emergency waiting too long", async () => {
@@ -206,6 +248,23 @@ describe("queue alerts", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Make me available" }));
     await waitFor(() => expect(puts).toEqual([{ available: true }]));
+  });
+
+  it("reports a failed change of availability", async () => {
+    serve(queue({ items: [] }));
+    renderAlerts();
+    await screen.findByRole("button", { name: /^Available/ });
+    vi.mocked(fetch).mockImplementation(async () =>
+      json(500, { error: "database down" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Available/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Become not available" }),
+    );
+    expect(
+      await screen.findByText(/Could not change your availability/),
+    ).toBeInTheDocument();
   });
 
   it("asks before the last available call taker becomes not available", async () => {

@@ -32,13 +32,22 @@ const ICONS = {
   abandoned: <PhoneMissedIcon color="warning" />,
 };
 
+const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+
 function Row({
   item,
   now,
+  label,
   onTake,
 }: {
   item: QueueItem;
   now: number;
+  label: string;
   onTake: (item: QueueItem) => void;
 }) {
   const { queue, offset } = useQueue();
@@ -59,11 +68,11 @@ function Row({
       secondaryAction={
         <Button
           size="small"
-          variant={item.kind === "call" ? "contained" : "outlined"}
-          color={item.kind === "call" ? "success" : "primary"}
+          variant={label === "Answer" ? "contained" : "outlined"}
+          color={label === "Answer" ? "success" : "primary"}
           onClick={() => onTake(item)}
         >
-          {item.kind === "call" ? "Answer" : "Open"}
+          {label}
         </Button>
       }
       sx={{ pr: 12 }}
@@ -87,7 +96,9 @@ function Row({
             >
               {what}
             </Box>
-            <span>{formatWait(waited)}</span>
+            <span>
+              {formatWait(waited)} · since {clock(item.waiting_since)}
+            </span>
             {late && (
               <Chip
                 size="small"
@@ -105,7 +116,7 @@ function Row({
 
 export default function QueueButton() {
   const { enabled, queue } = useQueue();
-  const take = useTakeQueueItem();
+  const { take, label } = useTakeQueueItem();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const now = useNow(anchor !== null);
   if (!enabled) return null;
@@ -123,6 +134,8 @@ export default function QueueButton() {
         color="inherit"
         aria-label={`Waiting emergencies: ${items.length}`}
         aria-haspopup="dialog"
+        aria-expanded={anchor !== null}
+        aria-controls={anchor !== null ? "queue-list" : undefined}
         onClick={(e) => setAnchor(e.currentTarget)}
         sx={{ mr: 1 }}
       >
@@ -136,12 +149,25 @@ export default function QueueButton() {
         onClose={() => setAnchor(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
-        slotProps={{ paper: { sx: { width: 420, maxWidth: "100vw" } } }}
+        slotProps={{
+          paper: {
+            id: "queue-list",
+            role: "dialog",
+            "aria-label": "Waiting emergencies",
+            sx: { width: 460, maxWidth: "100vw" },
+          },
+        }}
       >
-        <List dense aria-label="Waiting emergencies">
+        <List dense aria-label="Waiting and abandoned emergencies">
           <ListSubheader>Waiting</ListSubheader>
           {items.map((item) => (
-            <Row key={queueKey(item)} item={item} now={now} onTake={onTake} />
+            <Row
+              key={queueKey(item)}
+              item={item}
+              now={now}
+              label={label(item)}
+              onTake={onTake}
+            />
           ))}
           {items.length === 0 && (
             <Typography variant="body2" color="textSecondary" sx={{ px: 2 }}>
@@ -150,7 +176,13 @@ export default function QueueButton() {
           )}
           <ListSubheader>Abandoned, not called back</ListSubheader>
           {abandoned.map((item) => (
-            <Row key={queueKey(item)} item={item} now={now} onTake={onTake} />
+            <Row
+              key={queueKey(item)}
+              item={item}
+              now={now}
+              label={label(item)}
+              onTake={onTake}
+            />
           ))}
           {abandoned.length === 0 && (
             <Typography variant="body2" color="textSecondary" sx={{ px: 2 }}>

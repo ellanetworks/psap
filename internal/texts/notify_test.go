@@ -6,8 +6,8 @@ func TestNotifierVersion(t *testing.T) {
 	n := NewNotifier()
 
 	v, ch := n.Version()
-	if v != 0 {
-		t.Fatalf("version = %d, want 0", v)
+	if v == 0 {
+		t.Fatal("version starts at 0, so a client's version from before a restart can match it")
 	}
 
 	n.Notify()
@@ -15,10 +15,10 @@ func TestNotifierVersion(t *testing.T) {
 	select {
 	case <-ch:
 	default:
-		t.Fatal("the channel of version 0 is still open")
+		t.Fatal("the channel of the first version is still open")
 	}
 
-	if v, _ := n.Version(); v != 1 {
-		t.Fatalf("version = %d, want 1", v)
+	if next, _ := n.Version(); next != v+1 {
+		t.Fatalf("version = %d, want %d", next, v+1)
 	}
 }

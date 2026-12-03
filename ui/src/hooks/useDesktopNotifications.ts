@@ -23,20 +23,25 @@ export function useNotificationPermission() {
   return { permission, request };
 }
 
-export function useDesktopNotifications(alerts: DesktopAlert[]) {
+export function useDesktopNotifications(alerts: DesktopAlert[], show: boolean) {
   const shown = useRef(new Map<string, Notification>());
+  const notified = useRef(new Set<string>());
 
   useEffect(() => {
-    if (!supported() || Notification.permission !== "granted") return;
+    if (!supported()) return;
     const keys = new Set(alerts.map((a) => a.key));
+    for (const key of notified.current) {
+      if (!keys.has(key)) notified.current.delete(key);
+    }
     for (const [key, n] of shown.current) {
-      if (!keys.has(key)) {
+      if (!show || !keys.has(key)) {
         n.close();
         shown.current.delete(key);
       }
     }
+    if (!show || Notification.permission !== "granted") return;
     for (const a of alerts) {
-      if (shown.current.has(a.key)) continue;
+      if (notified.current.has(a.key)) continue;
       const n = new Notification(a.title, {
         body: a.body,
         tag: a.key,
@@ -48,8 +53,9 @@ export function useDesktopNotifications(alerts: DesktopAlert[]) {
         n.close();
       };
       shown.current.set(a.key, n);
+      notified.current.add(a.key);
     }
-  }, [alerts]);
+  }, [alerts, show]);
 
   useEffect(() => {
     const open = shown.current;

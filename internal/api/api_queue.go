@@ -52,7 +52,7 @@ type QueueSettings struct {
 }
 
 type AvailabilityParams struct {
-	Available *bool `json:"available"`
+	Available *bool `json:"available,omitempty"`
 }
 
 type CallTakerCall struct {
@@ -114,6 +114,16 @@ func (p *presence) leave(id int64, now time.Time) {
 	}
 }
 
+func (a *auth) leave(id int64) {
+	a.presence.leave(id, a.cfg.Now())
+
+	time.AfterFunc(onlineGrace+time.Second, func() {
+		if !a.presence.online(id, a.cfg.Now()) {
+			a.cfg.notify()
+		}
+	})
+}
+
 func (p *presence) online(id int64, now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -123,7 +133,6 @@ func (p *presence) online(id int64, now time.Time) bool {
 	return ok && (s.active > 0 || now.Sub(s.last) < onlineGrace)
 }
 
-// NENA-STA-010.3e section 10.12
 func (a *auth) availableCallTakers(ctx context.Context) (int, error) {
 	users, err := a.cfg.Queue.ListAllUsers(ctx)
 	if err != nil {
@@ -166,7 +175,6 @@ func queueParams(r *http.Request) (version uint64, known bool, wait time.Duratio
 	return version, known, wait, ""
 }
 
-// NENA-STA-020.2 section 4.1
 // NENA 57-750 section 3.1
 func getQueue(a *auth) http.Handler {
 	cfg := a.cfg
@@ -178,12 +186,13 @@ func getQueue(a *auth) http.Handler {
 			return
 		}
 
-		p, _ := principalFrom(r.Context())
-		if a.presence.enter(p.UserID, cfg.Now()) {
-			cfg.notify()
-		}
+		if p, _ := principalFrom(r.Context()); !p.APIToken {
+			if a.presence.enter(p.UserID, cfg.Now()) {
+				cfg.notify()
+			}
 
-		defer a.presence.leave(p.UserID, cfg.Now())
+			defer a.leave(p.UserID)
+		}
 
 		var (
 			current uint64
@@ -306,7 +315,6 @@ func updateQueueSettings(a *auth) http.Handler {
 	})
 }
 
-// NENA-STA-010.3e section 10.36
 // NENA-REQ-001.1.2 section 2.6.1.4
 func listCallTakers(a *auth) http.Handler {
 	cfg := a.cfg
@@ -356,9 +364,7 @@ func listCallTakers(a *auth) http.Handler {
 }
 
 func updateMyAvailability(a *auth) http.Handler {
-	return updateAvailability(a, func(w http.ResponseWriter, r *http.Request) (db.User, bool) {
-		return myself(a.cfg)(w, r)
-	})
+	return updateAvailability(a, myself(a.cfg))
 }
 
 func updateUserAvailability(a *auth) http.Handler {

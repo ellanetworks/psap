@@ -31,8 +31,7 @@ type QueueSettings struct {
 }
 
 // NENA-STA-020.2 section 4.1
-// NENA-STA-020.2 section 5.4.1
-// NENA-STA-010.3e section 4.2.1.2
+// NENA-STA-020.2 section 5.4
 func (d *DB) ListQueue(ctx context.Context) (_ []QueueItem, err error) {
 	ctx, done := d.observe(ctx, "ListQueue", poolRead)
 	defer done(&err)
@@ -50,7 +49,8 @@ func (d *DB) ListQueue(ctx context.Context) (_ []QueueItem, err error) {
 			FROM incidents i JOIN texts t ON t.id = (SELECT min(f.id) FROM texts f WHERE f.incident_id = i.id
 				AND f.direction = 'in')
 			WHERE i.state = 'open'
-				AND NOT EXISTS (SELECT 1 FROM texts o WHERE o.incident_id = i.id AND o.direction = 'out')
+				AND NOT EXISTS (SELECT 1 FROM texts o WHERE o.incident_id = i.id AND o.direction = 'out'
+					AND o.status != 'failed')
 				AND NOT EXISTS (SELECT 1 FROM calls a WHERE a.incident_id = i.id AND a.answered_at IS NOT NULL)
 			UNION ALL
 			SELECT 'abandoned', i.id, i.urn, c.id, NULL, c.number, c.service, '', json_array_length(c.locations) > 0,
@@ -58,11 +58,12 @@ func (d *DB) ListQueue(ctx context.Context) (_ []QueueItem, err error) {
 			FROM calls c JOIN incidents i ON i.id = c.incident_id
 			WHERE c.state = 'abandoned' AND c.direction = 'in' AND i.state = 'open'
 				AND c.id = (SELECT max(l.id) FROM calls l WHERE l.incident_id = i.id AND l.direction = 'in'
-					AND l.state = 'abandoned')
+					AND l.state = 'abandoned' AND l.number = c.number)
 				AND NOT EXISTS (SELECT 1 FROM calls l WHERE l.incident_id = i.id AND l.id > c.id
+					AND ltrim(l.number, '+') = ltrim(c.number, '+')
 					AND (l.direction = 'out' OR l.answered_at IS NOT NULL))
 				AND NOT EXISTS (SELECT 1 FROM texts o WHERE o.incident_id = i.id AND o.direction = 'out'
-					AND o.created_at >= c.created_at)
+					AND ltrim(o.number, '+') = ltrim(c.number, '+') AND o.created_at >= c.ended_at)
 		)
 		ORDER BY since, kind, incident_id`, func(row scanner) error {
 		var (

@@ -9,10 +9,11 @@ export function useTakeQueueItem() {
   const voice = useVoice();
   const navigate = useNavigate();
   const { showSnackbar } = useSnackbar();
+  const onCall = voice.callId !== null;
 
-  return useCallback(
+  const take = useCallback(
     async (item: QueueItem) => {
-      if (item.kind === "call" && item.call_id !== null) {
+      if (item.kind === "call" && item.call_id !== null && !onCall) {
         try {
           await voice.answer(item.call_id);
         } catch (err) {
@@ -22,6 +23,11 @@ export function useTakeQueueItem() {
       }
       void navigate(incidentPath(item.incident_id));
     },
-    [voice, navigate, showSnackbar],
+    [voice, onCall, navigate, showSnackbar],
   );
+
+  const label = (item: QueueItem) =>
+    item.kind === "call" && !onCall ? "Answer" : "Open";
+
+  return { take, label };
 }

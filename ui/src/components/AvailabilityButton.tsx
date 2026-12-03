@@ -28,9 +28,9 @@ export default function AvailabilityButton() {
             : "Not available: emergencies do not ring for you. Click to become available."
         }
         onClick={() => {
-          if (!available) void set(true);
+          if (!available) set(true);
           else if (last) setConfirming(true);
-          else void set(false);
+          else set(false);
         }}
         sx={{ mr: 1, whiteSpace: "nowrap" }}
       >
@@ -43,7 +43,7 @@ export default function AvailabilityButton() {
           confirmLabel="Become not available"
           pendingLabel="Updating…"
           pending={pending}
-          onConfirm={() => void set(false).finally(() => setConfirming(false))}
+          onConfirm={() => set(false, () => setConfirming(false))}
           onClose={() => setConfirming(false)}
         />
       )}

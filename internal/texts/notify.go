@@ -1,6 +1,9 @@
 package texts
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 type Notifier struct {
 	mu      sync.Mutex
@@ -9,7 +12,7 @@ type Notifier struct {
 }
 
 func NewNotifier() *Notifier {
-	return &Notifier{ch: make(chan struct{})}
+	return &Notifier{ch: make(chan struct{}), version: uint64(time.Now().UnixMilli())}
 }
 
 func (n *Notifier) Changed() <-chan struct{} {
