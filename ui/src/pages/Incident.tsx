@@ -104,7 +104,7 @@ function Actions({
                 startIcon={<MergeIcon />}
                 onClick={() => setMerging(true)}
               >
-                Merge into…
+                Merge with…
               </Button>
               <Button
                 variant="outlined"

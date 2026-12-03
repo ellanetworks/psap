@@ -31,7 +31,7 @@ type incidentStore interface {
 	ListIncidents(ctx context.Context, f db.IncidentFilter) ([]db.Incident, error)
 	CloseIncident(ctx context.Context, id int64, by string) error
 	ReopenIncident(ctx context.Context, id int64) error
-	MergeIncident(ctx context.Context, id, into int64, by string) error
+	MergeIncident(ctx context.Context, id, with int64, by string) (int64, error)
 	CountIncidents(ctx context.Context) (db.IncidentCounts, error)
 	DeleteIncidents(ctx context.Context, before time.Time) (int64, error)
 	GetRetention(ctx context.Context) (db.Retention, error)
@@ -74,7 +74,7 @@ type CallParams struct {
 }
 
 type MergeIncidentParams struct {
-	Into string `json:"into"`
+	With string `json:"with"`
 }
 
 type Retention struct {
@@ -435,14 +435,14 @@ func mergeIncident(a *auth) http.Handler {
 			return
 		}
 
-		if p.Into == "" {
-			writeError(r.Context(), w, http.StatusBadRequest, "into must be an incident ID", nil, cfg.Logger)
+		if p.With == "" {
+			writeError(r.Context(), w, http.StatusBadRequest, "with must be an incident ID", nil, cfg.Logger)
 			return
 		}
 
-		target, err := cfg.Incidents.GetIncidentByURN(r.Context(), p.Into)
+		other, err := cfg.Incidents.GetIncidentByURN(r.Context(), p.With)
 		if errors.Is(err, db.ErrNotFound) {
-			writeError(r.Context(), w, http.StatusBadRequest, "into must be an incident ID", err, cfg.Logger)
+			writeError(r.Context(), w, http.StatusBadRequest, "with must be an incident ID", err, cfg.Logger)
 			return
 		}
 
@@ -453,15 +453,21 @@ func mergeIncident(a *auth) http.Handler {
 
 		by := principalEmail(r)
 
-		if err := cfg.Incidents.MergeIncident(r.Context(), i.ID, target.ID, by); err != nil {
+		kept, err := cfg.Incidents.MergeIncident(r.Context(), i.ID, other.ID, by)
+		if err != nil {
 			incidentError(w, r, cfg, "merge", err)
 			return
 		}
 
-		a.audit(r, "merge_incident", by, fmt.Sprintf("Incident %s merged into incident %s", i.URN, target.URN))
+		from, to := i, other
+		if kept == i.ID {
+			from, to = other, i
+		}
+
+		a.audit(r, "merge_incident", by, fmt.Sprintf("Incident %s merged into incident %s", from.URN, to.URN))
 		cfg.notify()
 
-		into, err := cfg.Incidents.GetIncident(r.Context(), target.ID)
+		into, err := cfg.Incidents.GetIncident(r.Context(), kept)
 		if err != nil {
 			incidentError(w, r, cfg, "get", err)
 			return

@@ -80,11 +80,16 @@ export const reopenIncident = (id: string) =>
     method: "POST",
   });
 
-export const mergeIncident = (id: string, into: string) =>
+export const mergeIncident = (id: string, other: string) =>
   apiFetch<Incident>(`/api/v1/incidents/${encodeURIComponent(id)}/merge`, {
     method: "POST",
-    body: { into },
+    body: { with: other },
   });
+
+export const olderIncident = (a: Incident, b: Incident): Incident => {
+  const t = Date.parse(a.created_at) - Date.parse(b.created_at);
+  return t < 0 || (t === 0 && a.id < b.id) ? a : b;
+};
 
 export const countIncidents = () =>
   apiFetch<IncidentCounts>("/api/v1/incidents/counts");

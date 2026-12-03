@@ -157,9 +157,9 @@ Opens a closed incident that was not merged, and returns it.
 | ------ | ------------------------------- |
 | POST   | `/api/v1/incidents/{id}/reopen` |
 
-## Merge an Incident
+## Merge Incidents
 
-Moves the calls and texts of an open incident into another open incident, closes it, and returns the other incident.
+Merges two open incidents into the older one, and returns it.
 
 | Method | Path                           |
 | ------ | ------------------------------ |
@@ -169,7 +169,7 @@ Moves the calls and texts of an open incident into another open incident, closes
 
 | Field  | Type    | Required | Description |
 | ------ | ------- | -------- | ----------- |
-| `into` | string  | Yes      | The ID of the open incident that receives the calls and texts. |
+| `with` | string  | Yes      | The ID of the other open incident. |
 
 ## Delete Incidents
 

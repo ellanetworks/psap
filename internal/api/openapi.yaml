@@ -951,7 +951,7 @@ paths:
     post:
       tags: [Incidents]
       operationId: mergeIncident
-      summary: Merge an incident into another
+      summary: Merge two incidents
       requestBody:
         required: true
         content:
@@ -2079,12 +2079,12 @@ components:
           description: A WebRTC SDP offer with an audio stream in PCMU, with all its ICE candidates.
     MergeIncidentParams:
       type: object
-      required: [into]
+      required: [with]
       additionalProperties: false
       properties:
-        into:
+        with:
           type: string
-          description: The ID of the open incident that receives the calls and texts.
+          description: The ID of the other open incident. The older of the two keeps its ID and receives the calls and texts.
     Call:
       type: object
       required: [id, incident_id, direction, callback_of, placed_by, end_code, trunk, service, number, state, locations,

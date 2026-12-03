@@ -162,11 +162,11 @@ func TestMergeIncident(t *testing.T) {
 		t.Fatal("a text joined the incident of a call")
 	}
 
-	if err := d.MergeIncident(ctx, text.IncidentID, source.IncidentID, "taker@example.com"); err != nil {
+	if _, err := d.MergeIncident(ctx, text.IncidentID, source.IncidentID, "taker@example.com"); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := d.MergeIncident(ctx, source.IncidentID, target.IncidentID, "taker@example.com"); err != nil {
+	if _, err := d.MergeIncident(ctx, source.IncidentID, target.IncidentID, "taker@example.com"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -203,11 +203,11 @@ func TestMergeIncident(t *testing.T) {
 		t.Fatalf("an unknown URN = %v", err)
 	}
 
-	if err := d.MergeIncident(ctx, target.IncidentID, target.IncidentID, "x"); !errors.Is(err, ErrSameIncident) {
+	if _, err := d.MergeIncident(ctx, target.IncidentID, target.IncidentID, "x"); !errors.Is(err, ErrSameIncident) {
 		t.Fatalf("merging into itself = %v", err)
 	}
 
-	if err := d.MergeIncident(ctx, target.IncidentID, source.IncidentID, "x"); !errors.Is(err, ErrIncidentClosed) {
+	if _, err := d.MergeIncident(ctx, target.IncidentID, source.IncidentID, "x"); !errors.Is(err, ErrIncidentClosed) {
 		t.Fatalf("merging into a merged incident = %v", err)
 	}
 
@@ -274,7 +274,7 @@ func TestCloseIncident(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := d.MergeIncident(ctx, other.IncidentID, c.IncidentID, "taker@example.com"); err != nil {
+	if _, err := d.MergeIncident(ctx, other.IncidentID, c.IncidentID, "taker@example.com"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -447,7 +447,7 @@ func TestMergedIncidentsLiveAsLongAsTheirTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := d.MergeIncident(ctx, source.IncidentID, target.IncidentID, "taker@example.com"); err != nil {
+	if _, err := d.MergeIncident(ctx, source.IncidentID, target.IncidentID, "taker@example.com"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -473,5 +473,36 @@ func TestMergedIncidentsLiveAsLongAsTheirTarget(t *testing.T) {
 
 	if _, err := d.GetIncident(ctx, source.IncidentID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("the merged incident after its target was deleted = %v, want %v", err, ErrNotFound)
+	}
+}
+
+func TestMergeIncidentKeepsTheOlder(t *testing.T) {
+	t.Parallel()
+
+	d := openTestDB(t)
+	ctx := t.Context()
+
+	older, err := d.InsertCall(ctx, call("+15555550100"), urn())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	newer, err := d.InsertCall(ctx, call("+15555550101"), urn())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	kept, err := d.MergeIncident(ctx, older.IncidentID, newer.IncidentID, "taker@example.com")
+	if err != nil || kept != older.IncidentID {
+		t.Fatalf("MergeIncident = %d, %v, want %d", kept, err, older.IncidentID)
+	}
+
+	if i, _ := d.GetIncident(ctx, older.IncidentID); i.State != IncidentOpen || i.Calls != 2 {
+		t.Fatalf("older incident = %+v, want it open with both calls", i)
+	}
+
+	if i, _ := d.GetIncident(ctx, newer.IncidentID); i.State != IncidentMerged || i.MergedInto == nil ||
+		*i.MergedInto != older.IncidentID {
+		t.Fatalf("newer incident = %+v, want it merged into %d", i, older.IncidentID)
 	}
 }
