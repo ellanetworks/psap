@@ -343,3 +343,25 @@ func TestMerge(t *testing.T) {
 		t.Fatalf("Merge = %+v", got)
 	}
 }
+
+func TestCallback(t *testing.T) {
+	for name, tc := range map[string]struct{ pai, want string }{
+		"tel":                        {"<tel:+1-555-555-0100>", "+15555550100"},
+		"tel with parameters":        {"<tel:+15555550100;cpc=emergency>", "+15555550100"},
+		"sip number":                 {"<sip:+15555550100@ims.example.com;user=phone>", "+15555550100"},
+		"sip number with parameters": {"<sip:+15555550100;cpc=emergency@ims.example.com;user=phone>", "+15555550100"},
+		"sip number escaped":         {"<sip:+15555550100%3Bcpc%3Demergency@ims.example.com;user=phone>", "+15555550100"},
+		"tel after sip":              {"<sip:+15555550199@ims.example.com;user=phone>, <tel:+15555550100>", "+15555550100"},
+		"sip only":                   {"<sip:alice@ims.example.com>", "sip:alice@ims.example.com"},
+		"none":                       {"", ""},
+	} {
+		h := sip.Header{}
+		if tc.pai != "" {
+			h.Set("P-Asserted-Identity", tc.pai)
+		}
+
+		if got := Callback(h); got != tc.want {
+			t.Errorf("%s: Callback = %q, want %q", name, got, tc.want)
+		}
+	}
+}

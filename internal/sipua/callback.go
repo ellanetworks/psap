@@ -51,13 +51,7 @@ func (a *Agent) Callable(trunk string) error {
 
 // RFC 3966 section 5.1.4
 func GlobalNumber(s string) (string, bool) {
-	n := strings.Map(func(r rune) rune {
-		if strings.ContainsRune("-.()", r) {
-			return -1
-		}
-
-		return r
-	}, s)
+	n := sip.WithoutVisualSeparators(s)
 
 	digits, ok := strings.CutPrefix(n, "+")
 	if !ok || digits == "" || strings.Trim(digits, "0123456789") != "" {
