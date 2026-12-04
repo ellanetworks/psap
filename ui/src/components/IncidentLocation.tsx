@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   Box,
+  Button,
   Paper,
   Stack,
   Table,
@@ -9,17 +11,28 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import EmergencyLocationDialog, {
+  type LocationDraft,
+} from "@/components/EmergencyLocationDialog";
 import { LocationSkeleton } from "@/components/IncidentSkeletons";
 import PanelHeader, { PANEL_SX } from "@/components/PanelHeader";
 import CallMap, {
+  EMERGENCY_COLOR,
   HANDSET_COLOR,
   NETWORK_COLOR,
   type Handset,
 } from "@/components/CallMap";
 import { located, METHOD_LABELS, type AMLReport } from "@/queries/aml";
 import type { Call, CallLocation, Shape } from "@/queries/calls";
-import { listIncidentAML, type Incident } from "@/queries/incidents";
+import {
+  clearIncidentLocation,
+  listIncidentAML,
+  type EmergencyLocation,
+  type Incident,
+} from "@/queries/incidents";
+import { errorMessage } from "@/contexts/SnackbarContext";
 import { civicDetails, formatCivic } from "@/utils/civic";
 import { formatTimestamp } from "@/utils/dates";
 import { centroid, corners } from "@/utils/shapes";
@@ -183,6 +196,142 @@ function rows(l: CallLocation): [string, string][] {
   return out;
 }
 
+function sourceText(l: EmergencyLocation, calls: Call[]): string {
+  switch (l.source.kind) {
+    case "manual":
+      return "Entered by the call taker";
+    case "aml":
+      return "Copied from the handset (AML)";
+    case "call": {
+      const c = calls.find((x) => x.id === l.source.call_id);
+      return `Copied from the call from ${c?.number || "an unknown caller"}`;
+    }
+  }
+}
+
+function EmergencyBlock({
+  incident,
+  calls,
+  onEdit,
+}: {
+  incident: Incident;
+  calls: Call[];
+  onEdit: () => void;
+}) {
+  const client = useQueryClient();
+  const [clearing, setClearing] = useState(false);
+  const clear = useMutation({
+    mutationFn: () => clearIncidentLocation(incident.id),
+    onSuccess: () => {
+      setClearing(false);
+      void client.invalidateQueries({ queryKey: ["incidents"] });
+    },
+  });
+  const l = incident.location;
+  const open = incident.state === "open";
+  const items: [string, string][] = [];
+  if (l) {
+    if (l.civic.length > 0) {
+      items.push(["Address", formatCivic(l.civic)]);
+      const details = civicDetails(l.civic);
+      if (details) items.push(["Address details", details]);
+    }
+    if (l.shape) {
+      items.push(["Position", position(l.shape)]);
+      const alt = altitude(l.shape);
+      if (alt) items.push(["Altitude", alt]);
+    }
+    items.push(
+      [
+        "Confirmed",
+        l.verified ? "Yes, with the caller" : "Not confirmed with the caller",
+      ],
+      ["Source", sourceText(l, calls)],
+      ["Set", `${formatTimestamp(l.set_at)} by ${l.set_by}`],
+    );
+  }
+
+  return (
+    <Box component="section" aria-labelledby="emergency-location">
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 1,
+          mb: 1,
+        }}
+      >
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <Box
+            sx={{
+              width: 10,
+              height: 10,
+              borderRadius: "50%",
+              bgcolor: EMERGENCY_COLOR,
+            }}
+          />
+          <Typography
+            id="emergency-location"
+            variant="subtitle1"
+            component="h3"
+          >
+            Emergency location
+          </Typography>
+        </Stack>
+        {open && (
+          <Stack direction="row" spacing={1}>
+            {l && (
+              <Button
+                size="small"
+                color="inherit"
+                onClick={() => setClearing(true)}
+              >
+                Clear
+              </Button>
+            )}
+            <Button size="small" variant="outlined" onClick={onEdit}>
+              {l ? "Change" : "Set"}
+            </Button>
+          </Stack>
+        )}
+      </Box>
+      {l ? (
+        <Details label="Emergency location" items={items} />
+      ) : (
+        <Typography variant="body2" color="textSecondary">
+          Not set.
+        </Typography>
+      )}
+      {clearing && (
+        <ConfirmDialog
+          title="Clear the emergency location?"
+          description="Responders will have only the caller's location to go on."
+          confirmLabel="Clear"
+          pendingLabel="Clearing…"
+          pending={clear.isPending}
+          onConfirm={() => clear.mutate()}
+          onClose={() => setClearing(false)}
+        >
+          {clear.isError && (
+            <Alert severity="error">{errorMessage(clear.error)}</Alert>
+          )}
+        </ConfirmDialog>
+      )}
+    </Box>
+  );
+}
+
+function CopyLocation({ onClick }: { onClick: () => void }) {
+  return (
+    <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 0.5 }}>
+      <Button size="small" onClick={onClick}>
+        Use as emergency location
+      </Button>
+    </Box>
+  );
+}
+
 export default function IncidentLocation({
   incident,
   calls,
@@ -217,7 +366,16 @@ export default function IncidentLocation({
         : null,
     [report],
   );
-  const mapped = shapes.length > 0 || handset !== null;
+  const [draft, setDraft] = useState<LocationDraft | null>(null);
+  const open = incident.state === "open";
+  const emergency = incident.location?.shape ?? null;
+  const mapped = shapes.length > 0 || handset !== null || emergency !== null;
+  const kinds =
+    Number(shapes.length > 0) +
+    Number(handset !== null) +
+    Number(emergency !== null);
+  const copy = (d: Omit<LocationDraft, "verified">) =>
+    setDraft({ ...d, verified: false });
 
   return (
     <Paper
@@ -227,55 +385,135 @@ export default function IncidentLocation({
     >
       <PanelHeader title="Location" />
       <Box sx={{ p: 2, overflow: "auto", flexGrow: 1 }}>
-        {sent.length === 0 && !report && aml.isPending ? (
-          <LocationSkeleton />
-        ) : sent.length === 0 && !report ? (
-          <Typography variant="body2" color="textSecondary">
-            No location received.
-          </Typography>
-        ) : (
-          <Stack spacing={2}>
-            {mapped && (
-              <CallMap
-                shapes={shapes}
-                handset={handset}
-                fitKey={`${incident.id}-${shapes.length}-${handset ? report?.id : ""}`}
-              />
-            )}
-            {shapes.length > 0 && handset && (
-              <Stack
-                direction="row"
-                spacing={3}
-                useFlexGap
-                sx={{ flexWrap: "wrap" }}
-              >
+        <Stack spacing={2}>
+          <EmergencyBlock
+            incident={incident}
+            calls={calls}
+            onEdit={() =>
+              setDraft({
+                shape: incident.location?.shape ?? null,
+                civic: incident.location?.civic ?? [],
+                verified: incident.location?.verified ?? false,
+                source: incident.location?.source ?? { kind: "manual" },
+              })
+            }
+          />
+          {mapped && (
+            <CallMap
+              shapes={shapes}
+              handset={handset}
+              emergency={emergency}
+              fitKey={`${incident.id}-${shapes.length}-${handset ? report?.id : ""}-${emergency ? incident.location?.set_at : ""}`}
+            />
+          )}
+          {kinds > 1 && (
+            <Stack
+              direction="row"
+              spacing={3}
+              useFlexGap
+              sx={{ flexWrap: "wrap" }}
+            >
+              {emergency && (
+                <Key color={EMERGENCY_COLOR} label="Emergency location" />
+              )}
+              {shapes.length > 0 && (
                 <Key color={NETWORK_COLOR} label="Sent with a call" />
-                <Key color={HANDSET_COLOR} label="Handset (AML)" />
-              </Stack>
-            )}
-            {report && (
-              <Details
-                label="Handset location (AML)"
-                items={[
-                  ["Provided by", "The handset (AML)"],
-                  ...amlRows(report, now),
-                ]}
-              />
-            )}
-            {sent.map(({ call, location, index }) => (
-              <Details
-                key={`${call.id}-${index}`}
-                label={`Location ${index + 1} of the call from ${call.number || "an unknown caller"}`}
-                items={[
-                  [
-                    "Sent with",
-                    `The call from ${call.number || "an unknown caller"}`,
-                  ],
-                  ...rows(location),
-                ]}
-              />
-            ))}
-          </Stack>
+              )}
+              {handset && <Key color={HANDSET_COLOR} label="Handset (AML)" />}
+            </Stack>
+          )}
+          <Typography variant="subtitle1" component="h3">
+            Caller location
+          </Typography>
+          {sent.length === 0 && !report && aml.isPending ? (
+            <LocationSkeleton />
+          ) : sent.length === 0 && !report ? (
+            <Typography variant="body2" color="textSecondary">
+              No location received.
+            </Typography>
+          ) : (
+            <>
+              {report && (
+                <Box>
+                  <Details
+                    label="Handset location (AML)"
+                    items={[
+                      ["Provided by", "The handset (AML)"],
+                      ...amlRows(report, now),
+                    ]}
+                  />
+                  {open && handset && (
+                    <CopyLocation
+                      onClick={() =>
+                        copy({
+                          shape: {
+                            type: handset.radius ? "Circle" : "Point",
+                            positions: [
+                              {
+                                latitude: handset.latitude,
+                                longitude: handset.longitude,
+                              },
+                            ],
+                            ...(handset.radius && { radius: handset.radius }),
+                          },
+                          civic: [],
+                          source: { kind: "aml", aml_id: report.id },
+                        })
+                      }
+                    />
+                  )}
+                </Box>
+              )}
+              {sent.map(({ call, location, index }) => (
+                <Box key={`${call.id}-${index}`}>
+                  <Details
+                    label={`Location ${index + 1} of the call from ${call.number || "an unknown caller"}`}
+                    items={[
+                      [
+                        "Sent with",
+                        `The call from ${call.number || "an unknown caller"}`,
+                      ],
+                      ...rows(location),
+                    ]}
+                  />
+                  {open && (location.shape || location.civic?.length) && (
+                    <CopyLocation
+                      onClick={() =>
+                        copy({
+                          shape: location.shape ?? null,
+                          civic: location.civic ?? [],
+                          source: { kind: "call", call_id: call.id, index },
+                        })
+                      }
+                    />
+                  )}
+                </Box>
+              ))}
+            </>
+          )}
+        </Stack>
+        {draft && (
+          <EmergencyLocationDialog
+            incident={incident}
+            draft={draft}
+            context={[
+              ...shapes,
+              ...(handset
+                ? [
+                    {
+                      type: "Point" as const,
+                      positions: [
+                        {
+                          latitude: handset.latitude,
+                          longitude: handset.longitude,
+                        },
+                      ],
+                    },
+                  ]
+                : []),
+            ]}
+            onClose={() => setDraft(null)}
+          />
         )}
       </Box>
     </Paper>

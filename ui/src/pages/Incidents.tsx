@@ -9,6 +9,7 @@ import {
   Link,
   MenuItem,
   TextField,
+  Tooltip,
 } from "@mui/material";
 import ClearIcon from "@mui/icons-material/Clear";
 import SearchIcon from "@mui/icons-material/Search";
@@ -40,6 +41,7 @@ import {
 } from "@/queries/incidents";
 import { STATE_LABELS } from "@/queries/calls";
 import { formatDateTime } from "@/utils/dates";
+import { summarizeLocation } from "@/utils/locations";
 import { GRID_SX, GRID_LOADING } from "@/utils/layout";
 
 export const INCIDENTS_REFRESH_MS = 2000;
@@ -141,6 +143,33 @@ const columns: GridColDef<Incident>[] = [
     minWidth: 140,
     sortable: false,
     valueGetter: (_, row) => row.numbers.join(", ") || "Unknown",
+  },
+  {
+    field: "location",
+    headerName: "Location",
+    flex: 2,
+    minWidth: 180,
+    sortable: false,
+    valueGetter: (_, row) =>
+      row.location
+        ? summarizeLocation(row.location)
+        : row.caller_location
+          ? summarizeLocation(row.caller_location.location)
+          : "",
+    renderCell: ({ row, value }) =>
+      row.location ? (
+        value
+      ) : value ? (
+        <Tooltip title="Where the caller is. No emergency location yet.">
+          <Box component="span" sx={{ color: "text.secondary" }}>
+            {value}
+          </Box>
+        </Tooltip>
+      ) : (
+        <Box component="span" sx={{ color: "text.secondary" }}>
+          —
+        </Box>
+      ),
   },
   {
     field: "channels",

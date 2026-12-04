@@ -160,6 +160,8 @@ func routes(cfg Config, a *auth) []route {
 		{"PUT /api/v1/incidents/retention", permConfigure, updateRetention(a)},
 		{"GET /api/v1/incidents/{id}", permHandleIncidents, getIncident(cfg)},
 		{"GET /api/v1/incidents/{id}/aml", permHandleIncidents, listIncidentAML(cfg)},
+		{"PUT /api/v1/incidents/{id}/location", permHandleIncidents, setIncidentLocation(a)},
+		{"DELETE /api/v1/incidents/{id}/location", permHandleIncidents, clearIncidentLocation(a)},
 		{"GET /api/v1/incidents/{id}/notes", permHandleIncidents, listIncidentNotes(cfg)},
 		{"POST /api/v1/incidents/{id}/notes", permHandleIncidents, addIncidentNote(a)},
 		{"POST /api/v1/incidents/{id}/close", permHandleIncidents, closeIncident(a)},

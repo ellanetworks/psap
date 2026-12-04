@@ -260,6 +260,14 @@ var migrations = []string{
 		created_at INTEGER NOT NULL
 	);
 	CREATE INDEX incident_notes_incident_id ON incident_notes (incident_id, id);`,
+	`CREATE TABLE incident_locations (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		incident_id INTEGER NOT NULL REFERENCES incidents (id) ON DELETE CASCADE,
+		location TEXT CHECK (location IS NULL OR (json_valid(location) AND json_type(location) = 'object')),
+		set_by TEXT NOT NULL CHECK (set_by != ''),
+		created_at INTEGER NOT NULL
+	);
+	CREATE INDEX incident_locations_incident_id ON incident_locations (incident_id, id);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

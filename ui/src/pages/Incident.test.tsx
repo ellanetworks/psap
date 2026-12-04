@@ -14,6 +14,7 @@ vi.mock("@/components/CallMap", () => ({
   default: () => <section aria-label="Map of the location" />,
   NETWORK_COLOR: "red",
   HANDSET_COLOR: "blue",
+  EMERGENCY_COLOR: "green",
 }));
 
 const abandoned: Call = {
@@ -542,6 +543,145 @@ describe("Incident", () => {
     );
     expect(
       within(summary).queryByRole("button", { name: "Merge" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("sets the emergency location by hand", async () => {
+    const put = vi.fn((_: URL, init?: RequestInit) => {
+      expect(init?.method).toBe("PUT");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        shape: {
+          type: "Point",
+          positions: [{ latitude: 45.42, longitude: -75.69 }],
+        },
+        civic: [
+          { name: "HNO", value: "12" },
+          { name: "RD", value: "Main St" },
+          { name: "A3", value: "Ottawa" },
+          { name: "country", value: "CA" },
+        ],
+        verified: true,
+        source: { kind: "manual" },
+      });
+      return json(200, { result: incident });
+    });
+    serve({ [incidentAPI(incident.id, "/location")]: put });
+
+    renderIncident();
+
+    const block = await screen.findByRole("region", {
+      name: "Emergency location",
+    });
+    expect(within(block).getByText("Not set.")).toBeInTheDocument();
+    fireEvent.click(within(block).getByRole("button", { name: "Set" }));
+
+    const dialog = await screen.findByRole("dialog");
+    const type = (label: string, value: string) =>
+      fireEvent.change(within(dialog).getByLabelText(label), {
+        target: { value },
+      });
+    type("Number", "12");
+    type("Street", "Main St");
+    type("City", "Ottawa");
+    type("Country", "ca");
+    type("Latitude", "45.42, -75.69");
+    expect(within(dialog).getByLabelText("Longitude")).toHaveValue("-75.69");
+    fireEvent.click(within(dialog).getByLabelText("Confirmed with the caller"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(put).toHaveBeenCalled());
+  });
+
+  it("copies a caller location as the emergency location", async () => {
+    const put = vi.fn((_: URL, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({
+        shape: abandoned.locations[0].shape,
+        civic: [],
+        verified: false,
+        source: { kind: "call", call_id: 7, index: 0 },
+      });
+      return json(200, { result: incident });
+    });
+    serve({ [incidentAPI(incident.id, "/location")]: put });
+
+    renderIncident();
+
+    const call = await screen.findByRole("table", {
+      name: "Location 1 of the call from +15555550100",
+    });
+    fireEvent.click(
+      within(call.parentElement as HTMLElement).getByRole("button", {
+        name: "Use as emergency location",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("Latitude")).toHaveValue("45.4");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(put).toHaveBeenCalled());
+  });
+
+  it("shows and clears the emergency location", async () => {
+    const located = {
+      ...incident,
+      location: {
+        shape: null,
+        civic: [
+          { name: "HNO", value: "12" },
+          { name: "RD", value: "Main St" },
+        ],
+        method: "Manual",
+        verified: false,
+        source: { kind: "manual" as const },
+        set_by: "taker@example.com",
+        set_at: "2026-12-01T10:03:00Z",
+      },
+    };
+    const clear = vi.fn(() => json(200, { result: incident }));
+    serve({
+      [incidentAPI(incident.id)]: () => json(200, { result: located }),
+      [incidentAPI(incident.id, "/location")]: clear,
+    });
+
+    renderIncident();
+
+    const block = await screen.findByRole("region", {
+      name: "Emergency location",
+    });
+    expect(await within(block).findByText("12 Main St")).toBeInTheDocument();
+    expect(
+      within(block).getByText("Not confirmed with the caller"),
+    ).toBeInTheDocument();
+    expect(await field("Emergency location")).toBe(
+      "12 Main St (not confirmed)",
+    );
+    fireEvent.click(within(block).getByRole("button", { name: "Clear" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear" }));
+
+    await waitFor(() => expect(clear).toHaveBeenCalled());
+  });
+
+  it("keeps the emergency location of a closed incident read only", async () => {
+    serve({
+      [incidentAPI(incident.id)]: () =>
+        json(200, {
+          result: {
+            ...incident,
+            state: "closed",
+            closed_by: "taker@example.com",
+            closed_at: "2026-12-01T11:00:00Z",
+          },
+        }),
+    });
+
+    renderIncident();
+
+    const block = await screen.findByRole("region", {
+      name: "Emergency location",
+    });
+    expect(within(block).queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Use as emergency location" }),
     ).not.toBeInTheDocument();
   });
 

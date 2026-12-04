@@ -44,6 +44,8 @@ type Incident struct {
 	Live       bool
 	LastCall   string
 	LastAt     time.Time
+	Location   *EmergencyLocation
+	Caller     *CallerLocation
 }
 
 type IncidentFilter struct {
@@ -71,7 +73,10 @@ const incidentColumns = `i.id, i.urn, i.state, i.merged_into,
 	coalesce((SELECT state FROM calls WHERE incident_id = i.id ORDER BY id DESC LIMIT 1), ''),
 	max(i.updated_at, coalesce((SELECT max(updated_at) FROM calls WHERE incident_id = i.id), 0),
 		coalesce((SELECT max(updated_at) FROM texts WHERE incident_id = i.id), 0),
-		coalesce((SELECT max(created_at) FROM incident_notes WHERE incident_id = i.id), 0))`
+		coalesce((SELECT max(created_at) FROM incident_notes WHERE incident_id = i.id), 0)),
+	(SELECT json_object('location', json(location), 'set_by', set_by, 'set_at', created_at) FROM incident_locations
+		WHERE incident_id = i.id ORDER BY id DESC LIMIT 1),
+	` + callerLocation
 
 func scanIncident(row scanner) (Incident, error) {
 	var (
@@ -81,10 +86,11 @@ func scanIncident(row scanner) (Incident, error) {
 		numbers                  string
 		created, updated, lastAt int64
 		ringing, live            bool
+		emergency, caller        sql.NullString
 	)
 
 	if err := row.Scan(&i.ID, &i.URN, &i.State, &merged, &i.MergedURN, &closedBy, &created, &updated, &closed, &numbers, &i.Calls,
-		&i.Texts, &ringing, &live, &i.LastCall, &lastAt); err != nil {
+		&i.Texts, &ringing, &live, &i.LastCall, &lastAt, &emergency, &caller); err != nil {
 		return Incident{}, err
 	}
 
@@ -98,6 +104,10 @@ func scanIncident(row scanner) (Incident, error) {
 
 	i.Numbers = []string{}
 	if err := json.Unmarshal([]byte(numbers), &i.Numbers); err != nil {
+		return Incident{}, err
+	}
+
+	if err := scanLocations(&i, emergency, caller); err != nil {
 		return Incident{}, err
 	}
 
@@ -471,6 +481,10 @@ func (d *DB) MergeIncident(ctx context.Context, id, with int64, by string) (_ in
 			if _, err := tx.ExecContext(ctx, stmt, into, from); err != nil {
 				return 0, err
 			}
+		}
+
+		if err := mergeLocation(ctx, tx, into, from); err != nil {
+			return 0, err
 		}
 
 		_, err := tx.ExecContext(ctx, `UPDATE incidents SET state = ?, merged_into = ?, closed_by = ?, closed_at = ?,

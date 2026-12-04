@@ -46,6 +46,19 @@ Returns the incidents that match a state, a number or a search, with a summary o
 | `items[].updated_at` | string | Time of the last change to the incident. |
 | `items[].last_activity_at` | string | Time of the last change to the incident, its calls or its texts. |
 | `items[].closed_at` | string | Time the incident closed. `null` while it is open. |
+| `items[].location` | object | Where the emergency is, as a call taker set it. `null` until set, or once cleared. |
+| `items[].location.shape` | object | Coordinates. `null` when only an address was given. |
+| `items[].location.civic` | array | The address, as civic address elements. |
+| `items[].location.method` | string | `Manual` when entered, else the method of the copied location. |
+| `items[].location.verified` | boolean | The caller confirmed the location. |
+| `items[].location.source` | object | Where it came from, as in [Set the Emergency Location](#set-the-emergency-location). |
+| `items[].location.set_by` | string | Email of the call taker who set it. |
+| `items[].location.set_at` | string | Time it was set. |
+| `items[].caller_location` | object | Where the caller is: the latest handset (AML) location of the incident's phones, else the first location of its latest call. `null` when none was received. |
+| `items[].caller_location.source` | string | `aml` or `call`. |
+| `items[].caller_location.id` | integer | ID of the AML report or of the call. |
+| `items[].caller_location.at` | string | Time the AML report arrived, or the call last changed. |
+| `items[].caller_location.location` | object | The location, as in a [call's locations](calls.md). |
 
 ### Sample Response
 
@@ -67,7 +80,21 @@ Returns the incidents that match a state, a number or a search, with a summary o
                 "created_at": "2026-12-03T15:11:46.520Z",
                 "updated_at": "2026-12-03T15:11:46.520Z",
                 "last_activity_at": "2026-12-03T15:11:50.611Z",
-                "closed_at": null
+                "closed_at": null,
+                "location": null,
+                "caller_location": {
+                    "source": "call",
+                    "id": 12,
+                    "at": "2026-12-03T15:11:50.611Z",
+                    "location": {
+                        "shape": {
+                            "type": "Circle",
+                            "positions": [{"latitude": 45.4215, "longitude": -75.6972}],
+                            "radius": 50
+                        },
+                        "method": "Cell"
+                    }
+                }
             }
         ]
     }
@@ -118,6 +145,52 @@ Returns the AML locations that the phones of the incident sent while it was open
 | Method | Path                         |
 | ------ | ---------------------------- |
 | GET    | `/api/v1/incidents/{id}/aml` |
+
+## Set the Emergency Location
+
+Sets where the emergency is on an open incident, and returns the incident.
+
+| Method | Path                              |
+| ------ | --------------------------------- |
+| PUT    | `/api/v1/incidents/{id}/location` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| ----- | ---- | -------- | ----------- |
+| `shape` | object | No | Coordinates, as a shape of a [call's locations](calls.md). |
+| `civic` | array | No | The address, as `{name, value}` civic address elements of RFC 5139 and RFC 6848, at most 40. `country` is two upper case letters. |
+| `verified` | boolean | No | The caller confirmed the location. Default: `false`. |
+| `source.kind` | string | Yes | `manual`, `call` or `aml`. |
+| `source.call_id` | integer | For `call` | The call of the incident whose location was copied. |
+| `source.index` | integer | For `call` | The position of the copied location among the call's locations, from 0. |
+| `source.aml_id` | integer | For `aml` | The AML report of the incident whose location was copied. |
+
+A location needs a shape, a civic address, or both.
+
+### Sample Request
+
+```json
+{
+    "civic": [
+        {"name": "HNO", "value": "12"},
+        {"name": "RD", "value": "Main St"},
+        {"name": "A3", "value": "Ottawa"},
+        {"name": "country", "value": "CA"}
+    ],
+    "shape": {"type": "Point", "positions": [{"latitude": 45.4215, "longitude": -75.6972}]},
+    "verified": true,
+    "source": {"kind": "manual"}
+}
+```
+
+## Clear the Emergency Location
+
+Clears the emergency location of an open incident, and returns the incident.
+
+| Method | Path                              |
+| ------ | --------------------------------- |
+| DELETE | `/api/v1/incidents/{id}/location` |
 
 ## List an Incident's Notes
 

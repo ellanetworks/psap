@@ -3,13 +3,21 @@ import { Box } from "@mui/material";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Shape } from "@/queries/calls";
-import { outline } from "@/utils/shapes";
+import { centroid, outline } from "@/utils/shapes";
 
 const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 export const NETWORK_COLOR = "#C62828";
 export const HANDSET_COLOR = "#1565C0";
+export const EMERGENCY_COLOR = "#2E7D32";
+
+const pin = L.divIcon({
+  className: "",
+  html: `<div style="width:22px;height:22px;background:${EMERGENCY_COLOR};border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.5)"></div>`,
+  iconSize: [22, 22],
+  iconAnchor: [11, 26],
+});
 
 export interface Handset {
   latitude: number;
@@ -20,20 +28,34 @@ export interface Handset {
 export default function CallMap({
   shapes,
   handset,
+  emergency,
   fitKey,
+  height = 320,
+  onPick,
 }: {
   shapes: Shape[];
   handset?: Handset | null;
+  emergency?: Shape | null;
   fitKey: string;
+  height?: number;
+  onPick?: (latitude: number, longitude: number) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.FeatureGroup | null>(null);
   const fitted = useRef<string | null>(null);
+  const pick = useRef(onPick);
+
+  useEffect(() => {
+    pick.current = onPick;
+  }, [onPick]);
 
   useEffect(() => {
     if (!container.current) return;
-    const m = L.map(container.current, { zoomControl: true });
+    const m = L.map(container.current, {
+      zoomControl: true,
+      scrollWheelZoom: false,
+    });
     L.tileLayer(TILE_URL, {
       attribution: ATTRIBUTION,
       maxZoom: 19,
@@ -41,6 +63,9 @@ export default function CallMap({
     }).addTo(m);
     L.control.scale().addTo(m);
     layer.current = L.featureGroup().addTo(m);
+    m.on("click", (e: L.LeafletMouseEvent) =>
+      pick.current?.(e.latlng.lat, e.latlng.lng),
+    );
     map.current = m;
     fitted.current = null;
     return () => {
@@ -92,11 +117,42 @@ export default function CallMap({
         fillOpacity: 1,
       }).addTo(group);
     }
+    const target = emergency && outline(emergency);
+    if (target) {
+      const c = centroid(emergency);
+      const at: [number, number] = c
+        ? [c.latitude, c.longitude]
+        : target.kind === "polygon"
+          ? target.points[0]
+          : target.at;
+      if (target.kind === "circle" && target.radius > 0) {
+        L.circle(at, {
+          color: EMERGENCY_COLOR,
+          weight: 2,
+          fillOpacity: 0.1,
+          radius: target.radius,
+        }).addTo(group);
+        bounds.extend(L.latLng(at).toBounds(2 * target.radius));
+      } else if (target.kind === "polygon") {
+        L.polygon(target.points, {
+          color: EMERGENCY_COLOR,
+          weight: 2,
+          fillOpacity: 0.1,
+        }).addTo(group);
+        bounds.extend(L.latLngBounds(target.points));
+      }
+      L.marker(at, {
+        icon: pin,
+        title: "Emergency location",
+        keyboard: false,
+      }).addTo(group);
+      bounds.extend(at);
+    }
     if (fitted.current !== fitKey && bounds.isValid()) {
       fitted.current = fitKey;
       m.fitBounds(bounds.pad(0.5), { maxZoom: 17 });
     }
-  }, [shapes, handset, fitKey]);
+  }, [shapes, handset, emergency, fitKey]);
 
   return (
     <Box
@@ -104,7 +160,9 @@ export default function CallMap({
       component="section"
       aria-label="Map of the location"
       sx={{
-        height: 320,
+        height,
+        cursor: onPick ? "crosshair" : undefined,
+        "& .leaflet-grab": onPick ? { cursor: "crosshair" } : undefined,
         borderRadius: 1,
         bgcolor: "backgroundSubtle",
         "& .leaflet-container": { font: "inherit" },

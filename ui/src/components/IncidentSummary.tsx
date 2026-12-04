@@ -16,6 +16,7 @@ import {
 } from "@/queries/incidents";
 import { formatClock, formatElapsed } from "@/utils/dates";
 import { describeDuration } from "@/utils/durations";
+import { summarizeLocation } from "@/utils/locations";
 
 const digits = (n: string) => n.replace(/\D/g, "");
 
@@ -116,6 +117,12 @@ export function IncidentFacts({
     >
       <Field label="Caller">{incident.numbers.join(", ") || "Unknown"}</Field>
       {service && <Field label="Service">{service}</Field>}
+      {incident.location && (
+        <Field label="Emergency location">
+          {summarizeLocation(incident.location)}
+          {incident.location.verified ? "" : " (not confirmed)"}
+        </Field>
+      )}
       <Field label="Started">{formatClock(incident.created_at)}</Field>
       {incident.closed_at ? (
         <>
