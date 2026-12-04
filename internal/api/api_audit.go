@@ -15,6 +15,7 @@ const maxActionLength = 64
 type auditStore interface {
 	InsertAuditEvent(ctx context.Context, e db.AuditEvent) error
 	ListAuditEvents(ctx context.Context, f db.AuditFilter, page, perPage int) ([]db.AuditEvent, int, error)
+	ListAuditValues(ctx context.Context) ([]string, []string, error)
 	GetAuditRetention(ctx context.Context) (int, error)
 	UpdateAuditRetention(ctx context.Context, days int) error
 }
@@ -33,6 +34,11 @@ type ListAuditLogsResponse struct {
 	Page       int        `json:"page"`
 	PerPage    int        `json:"per_page"`
 	TotalCount int        `json:"total_count"`
+}
+
+type AuditFilters struct {
+	Users   []string `json:"users"`
+	Actions []string `json:"actions"`
 }
 
 type AuditRetention struct {
@@ -117,6 +123,18 @@ func listAuditLogs(cfg Config) http.Handler {
 		}
 
 		writeResponse(r.Context(), w, resp, http.StatusOK, cfg.Logger)
+	})
+}
+
+func listAuditFilters(cfg Config) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		users, actions, err := cfg.Audit.ListAuditValues(r.Context())
+		if err != nil {
+			writeError(r.Context(), w, http.StatusInternalServerError, "Failed to list the audit log filters", err, cfg.Logger)
+			return
+		}
+
+		writeResponse(r.Context(), w, AuditFilters{Users: users, Actions: actions}, http.StatusOK, cfg.Logger)
 	})
 }
 

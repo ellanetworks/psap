@@ -28,6 +28,7 @@ func TestRoles(t *testing.T) {
 		"GET /api/v1/users/me":                         all,
 		"GET /api/v1/map":                              all,
 		"GET /api/v1/logs/audit":                       admin,
+		"GET /api/v1/logs/audit/filters":               admin,
 		"GET /api/v1/logs/audit/retention":             admin,
 		"PUT /api/v1/logs/audit/retention":             admin,
 		"PUT /api/v1/users/me/password":                all,

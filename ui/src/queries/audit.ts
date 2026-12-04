@@ -27,6 +27,11 @@ export const listAuditLogs = ({ page, perPage, ...filters }: AuditQuery) =>
     }),
   );
 
+export const listAuditFilters = () =>
+  apiFetch<{ users: string[]; actions: string[] }>(
+    "/api/v1/logs/audit/filters",
+  );
+
 export const getAuditRetention = () =>
   apiFetch<{ days: number }>("/api/v1/logs/audit/retention");
 

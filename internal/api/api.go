@@ -211,6 +211,7 @@ func routes(cfg Config, a *auth) []route {
 		{"DELETE /api/v1/sip-trunks/{name}", permConfigure, deleteSIPTrunk(a)},
 
 		{"GET /api/v1/logs/audit", permReadAudit, listAuditLogs(cfg)},
+		{"GET /api/v1/logs/audit/filters", permReadAudit, listAuditFilters(cfg)},
 		{"GET /api/v1/logs/audit/retention", permReadAudit, getAuditRetention(cfg)},
 		{"PUT /api/v1/logs/audit/retention", permConfigure, updateAuditRetention(a)},
 

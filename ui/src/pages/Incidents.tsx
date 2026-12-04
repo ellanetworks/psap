@@ -305,7 +305,7 @@ export default function Incidents() {
               onChange={(e) => setSearch(e.target.value)}
               size="small"
               sx={{
-                minWidth: 260,
+                minWidth: 340,
                 '& input[type="search"]::-webkit-search-cancel-button': {
                   display: "none",
                 },

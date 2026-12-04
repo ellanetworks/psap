@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/ellanetworks/psap/internal/api"
@@ -45,6 +46,12 @@ func TestAuditLogs(t *testing.T) {
 		if code, _, msg := a.do(t, tc.method, tc.path, tc.body); code != tc.want {
 			t.Errorf("%s %s %s = %d %q, want %d", tc.method, tc.path, tc.body, code, msg, tc.want)
 		}
+	}
+
+	code, raw, _ = a.do(t, http.MethodGet, "/api/v1/logs/audit/filters", "")
+	if f := decode[api.AuditFilters](t, raw); code != http.StatusOK || !slices.Contains(f.Users, testAdmin) ||
+		!slices.Contains(f.Actions, "create_incident") {
+		t.Fatalf("audit filters = %d %+v", code, f)
 	}
 
 	code, raw, _ = a.do(t, http.MethodGet, "/api/v1/logs/audit/retention", "")

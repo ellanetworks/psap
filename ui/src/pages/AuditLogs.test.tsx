@@ -25,6 +25,13 @@ function serve() {
         queries.push(url.searchParams);
         return json(200, { result: page([log]) });
       },
+      "/api/v1/logs/audit/filters": () =>
+        json(200, {
+          result: {
+            users: ["admin@example.com", "former@example.com"],
+            actions: ["auth_login", "close_incident"],
+          },
+        }),
       "/api/v1/logs/audit/retention": (url, init) =>
         init?.method === "PUT"
           ? put(url, init)
@@ -49,19 +56,25 @@ describe("AuditLogs", () => {
     expect(queries[0].get("page")).toBe("1");
   });
 
-  it("filters by action", async () => {
+  it("filters by an action in the logs, and suggests every user in them", async () => {
     const { queries } = serve();
 
     renderWithClient(<AuditLogs />, "/audit-logs");
 
-    await screen.findByText("close_incident");
-    fireEvent.change(screen.getByLabelText("Action"), {
-      target: { value: "auth_login" },
+    await screen.findByText("close_incident", {
+      selector: ".MuiDataGrid-cell, .MuiDataGrid-cell *",
     });
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Action" }));
+    fireEvent.click(await screen.findByRole("option", { name: "auth_login" }));
 
     await waitFor(() =>
       expect(queries.at(-1)?.get("action")).toBe("auth_login"),
     );
+
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "User" }));
+    expect(
+      await screen.findByRole("option", { name: "former@example.com" }),
+    ).toBeInTheDocument();
   });
 
   it("edits the retention", async () => {

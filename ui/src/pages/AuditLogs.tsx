@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import {
+  Autocomplete,
   Box,
   IconButton,
-  InputAdornment,
+  MenuItem,
   TextField,
   Typography,
 } from "@mui/material";
-import ClearIcon from "@mui/icons-material/Clear";
 import EditIcon from "@mui/icons-material/Edit";
 import {
   DataGrid,
@@ -32,6 +32,7 @@ import { useDebouncedState } from "@/hooks/useDebouncedState";
 import { useTimeRangeSearchParams } from "@/hooks/useTimeRangeSearchParams";
 import {
   getAuditRetention,
+  listAuditFilters,
   listAuditLogs,
   updateAuditRetention,
   type AuditLog,
@@ -69,40 +70,68 @@ const columns: GridColDef<AuditLog>[] = [
   },
 ];
 
-function Filter({
-  label,
+function UserFilter({
   value,
+  options,
   onChange,
 }: {
-  label: string;
   value: string;
+  options: string[];
   onChange: (v: string) => void;
 }) {
   return (
+    <Autocomplete
+      freeSolo
+      options={options}
+      inputValue={value}
+      onInputChange={(_, v) => onChange(v)}
+      sx={{ minWidth: 260 }}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label="User"
+          size="small"
+          slotProps={{
+            ...params.slotProps,
+            htmlInput: {
+              ...params.slotProps.htmlInput,
+              maxLength: MAX_FILTER_LENGTH,
+            },
+          }}
+        />
+      )}
+    />
+  );
+}
+
+function ActionFilter({
+  value,
+  options,
+  onChange,
+}: {
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+}) {
+  const choices =
+    value && !options.includes(value) ? [value, ...options] : options;
+
+  return (
     <TextField
-      label={label}
+      select
+      label="Action"
       value={value}
       onChange={(e) => onChange(e.target.value)}
       size="small"
       sx={{ minWidth: 220 }}
-      slotProps={{
-        htmlInput: { maxLength: MAX_FILTER_LENGTH },
-        input: {
-          endAdornment: value ? (
-            <InputAdornment position="end">
-              <IconButton
-                aria-label={`Clear ${label.toLowerCase()}`}
-                size="small"
-                edge="end"
-                onClick={() => onChange("")}
-              >
-                <ClearIcon fontSize="small" />
-              </IconButton>
-            </InputAdornment>
-          ) : undefined,
-        },
-      }}
-    />
+    >
+      <MenuItem value="">All actions</MenuItem>
+      {choices.map((a) => (
+        <MenuItem key={a} value={a}>
+          {a}
+        </MenuItem>
+      ))}
+    </TextField>
   );
 }
 
@@ -152,9 +181,11 @@ export default function AuditLogs() {
   const [user, appliedUser, setUser] = useDebouncedState(
     params.get("user") ?? "",
   );
-  const [action, appliedAction, setAction] = useDebouncedState(
-    params.get("action") ?? "",
-  );
+  const [action, setAction] = useState(params.get("action") ?? "");
+  const choices = useQuery({
+    queryKey: ["audit", "filters"],
+    queryFn: listAuditFilters,
+  });
   const [timeRange, setTimeRange] = useTimeRangeSearchParams({
     defaultPreset: ANY_RANGE,
   });
@@ -166,7 +197,7 @@ export default function AuditLogs() {
   const firstPage = () => setPagination((p) => ({ ...p, page: 0 }));
   const filters = {
     user: appliedUser.trim() || undefined,
-    action: appliedAction.trim() || undefined,
+    action: action || undefined,
     ...timeRangeParams(timeFilter, { ranges: AUDIT_RANGES }),
   };
   const logs = useQuery({
@@ -199,17 +230,17 @@ export default function AuditLogs() {
               }}
               ranges={AUDIT_RANGES}
             />
-            <Filter
-              label="User"
+            <UserFilter
               value={user}
+              options={choices.data?.users ?? []}
               onChange={(v) => {
                 setUser(v);
                 firstPage();
               }}
             />
-            <Filter
-              label="Action"
+            <ActionFilter
               value={action}
+              options={choices.data?.actions ?? []}
               onChange={(v) => {
                 setAction(v);
                 firstPage();

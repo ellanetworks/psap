@@ -2176,6 +2176,30 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/logs/audit/filters:
+    get:
+      tags: [Audit logs]
+      operationId: listAuditFilters
+      summary: List the users and actions in the audit logs
+      description: The values to filter the audit logs by, at most 1000 of each.
+      responses:
+        "200":
+          description: The users and actions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/AuditFilters"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/logs/audit/retention:
     get:
       tags: [Audit logs]
@@ -2718,6 +2742,19 @@ components:
           type: integer
         total_count:
           type: integer
+    AuditFilters:
+      type: object
+      required: [users, actions]
+      properties:
+        users:
+          type: array
+          items:
+            type: string
+          description: The emails in the audit logs, deleted users included.
+        actions:
+          type: array
+          items:
+            type: string
     AuditRetention:
       type: object
       required: [days]

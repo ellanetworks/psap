@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -42,6 +43,12 @@ func TestAuditEvents(t *testing.T) {
 		if _, n, err := d.ListAuditEvents(ctx, tc.f, 1, 10); err != nil || n != tc.want {
 			t.Errorf("%+v = %d, %v, want %d", tc.f, n, err, tc.want)
 		}
+	}
+
+	users, actions, err := d.ListAuditValues(ctx)
+	if err != nil || !slices.Equal(users, []string{"a@example.com", "b@example.com"}) ||
+		!slices.Equal(actions, []string{"auth_login", "close_incident"}) {
+		t.Fatalf("ListAuditValues = %v, %v, %v", users, actions, err)
 	}
 
 	if n, err := d.DeleteAuditEvents(ctx, t0.Add(90*time.Minute)); err != nil || n != 2 {

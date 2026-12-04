@@ -61,6 +61,21 @@ Returns the audit logs, newest first.
 }
 ```
 
+## List the Audit Log Filters
+
+Returns the users and actions that appear in the audit logs, to filter them by.
+
+| Method | Path                         |
+| ------ | ---------------------------- |
+| GET    | `/api/v1/logs/audit/filters` |
+
+### Response Fields
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `users` | array | The emails in the audit logs, deleted users included, at most 1000. |
+| `actions` | array | The actions in the audit logs, at most 1000. |
+
 ## Get the Audit Log Retention
 
 Returns how many days audit logs are kept.

@@ -88,6 +88,42 @@ func (d *DB) ListAuditEvents(ctx context.Context, f AuditFilter, page, perPage i
 	return out, total, nil
 }
 
+const maxAuditValues = 1000
+
+func (d *DB) ListAuditValues(ctx context.Context) (_, _ []string, err error) {
+	ctx, done := d.observe(ctx, "ListAuditValues", poolRead)
+	defer done(&err)
+
+	values := func(query string) ([]string, error) {
+		out := []string{}
+
+		err := each(ctx, d.reader(), query, func(s scanner) error {
+			var v string
+			if err := s.Scan(&v); err != nil {
+				return err
+			}
+
+			out = append(out, v)
+
+			return nil
+		}, maxAuditValues)
+
+		return out, err
+	}
+
+	users, err := values(`SELECT DISTINCT actor FROM audit_events WHERE actor != '' ORDER BY actor COLLATE NOCASE LIMIT ?`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list audit users: %w", err)
+	}
+
+	actions, err := values(`SELECT DISTINCT action FROM audit_events ORDER BY action LIMIT ?`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list audit actions: %w", err)
+	}
+
+	return users, actions, nil
+}
+
 func (d *DB) DeleteAuditEvents(ctx context.Context, before time.Time) (_ int64, err error) {
 	ctx, done := d.observe(ctx, "DeleteAuditEvents", poolWrite)
 	defer done(&err)
