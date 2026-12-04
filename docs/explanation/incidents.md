@@ -20,7 +20,7 @@ An incident is one emergency, and the call taker works from its page.
 
 ## Notes
 
-Notes record what a call or text does not, such as what the caller said and what the call taker did. NENA asks that a record, once written, be kept, and that every change be logged. A note therefore cannot be changed or deleted; a correction is a new note. Notes can be added after close, because information often arrives then, such as the outcome of a callback.
+Notes hold what calls and texts don't show, such as what the caller said and what was done. As NENA asks, a note is never changed or deleted; a correction is a new note. Notes can be added after close, for example with the outcome of a callback.
 
 ## Where a call or text goes
 
