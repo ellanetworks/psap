@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
 import CallIcon from "@mui/icons-material/Call";
@@ -35,16 +35,25 @@ function useNow(active: boolean): number {
   return now;
 }
 
+export interface CallControlParts {
+  buttons: ReactNode;
+  status: string;
+  hint: string;
+  error: ReactNode;
+}
+
 export default function CallControls({
   call,
   callback,
   dial,
   disabled = false,
+  children,
 }: {
   call?: Call;
   callback?: Call;
   dial?: { incidentId: string; number: string };
   disabled?: boolean;
+  children?: (parts: CallControlParts) => ReactNode;
 }) {
   const { email } = useAuth();
   const voice = useVoice();
@@ -96,106 +105,114 @@ export default function CallControls({
 
   const controlling = mine && live;
 
-  return (
-    <Stack spacing={1}>
-      <Stack
-        direction="row"
-        spacing={1}
-        useFlexGap
-        sx={{ alignItems: "center", flexWrap: "wrap" }}
-        aria-label="Call controls"
-      >
-        {ringing && call ? (
-          <Button
-            variant="contained"
-            color="success"
-            startIcon={<CallIcon />}
-            disabled={busy || disabled}
-            onClick={run(() => voice.answer(call.id))}
-            sx={SLOT}
-          >
-            Answer
-          </Button>
-        ) : callback || !dial ? (
-          <Button
-            variant="contained"
-            startIcon={<PhoneCallbackIcon />}
-            disabled={busy || disabled || live || !callback}
-            onClick={run(() =>
-              callback ? voice.callBack(callback.id) : Promise.resolve(),
-            )}
-            sx={SLOT}
-          >
-            Call back
-          </Button>
-        ) : (
-          <Button
-            variant="contained"
-            startIcon={<CallIcon />}
-            disabled={busy || disabled || live}
-            onClick={run(() => voice.call(dial.incidentId, dial.number))}
-            sx={SLOT}
-          >
-            Call
-          </Button>
-        )}
-        {controlling && !connected && call ? (
-          <Button
-            variant="outlined"
-            startIcon={<CallIcon />}
-            disabled={busy}
-            onClick={run(() => voice.answer(call.id))}
-            sx={SLOT}
-          >
-            Reconnect
-          </Button>
-        ) : (
-          <Button
-            variant="outlined"
-            startIcon={voice.muted && connected ? <MicOffIcon /> : <MicIcon />}
-            disabled={!controlling || !connected}
-            onClick={voice.toggleMute}
-            sx={SLOT}
-          >
-            {voice.muted && connected ? "Unmute" : "Mute"}
-          </Button>
-        )}
+  const hint = disabled
+    ? ""
+    : callback
+      ? `Calls back ${callback.number}`
+      : dial
+        ? `Calls ${dial.number}`
+        : "";
+  const text = status || hint;
+  const buttons = (
+    <Stack
+      direction="row"
+      spacing={1}
+      useFlexGap
+      sx={{ alignItems: "center", flexWrap: "wrap" }}
+      aria-label="Call controls"
+    >
+      {ringing && call ? (
         <Button
           variant="contained"
-          color="error"
-          startIcon={<CallEndIcon />}
-          disabled={busy || !controlling}
-          onClick={run(
-            here
-              ? voice.hangUp
-              : () => (call ? hangUpCall(call.id) : Promise.resolve()),
+          color="success"
+          startIcon={<CallIcon />}
+          disabled={busy || disabled}
+          onClick={run(() => voice.answer(call.id))}
+          sx={SLOT}
+        >
+          Answer
+        </Button>
+      ) : callback || !dial ? (
+        <Button
+          variant="contained"
+          startIcon={<PhoneCallbackIcon />}
+          disabled={busy || disabled || live || !callback}
+          onClick={run(() =>
+            callback ? voice.callBack(callback.id) : Promise.resolve(),
           )}
           sx={SLOT}
         >
-          Hang up
+          Call back
         </Button>
-      </Stack>
+      ) : (
+        <Button
+          variant="contained"
+          startIcon={<CallIcon />}
+          disabled={busy || disabled || live}
+          onClick={run(() => voice.call(dial.incidentId, dial.number))}
+          sx={SLOT}
+        >
+          Call
+        </Button>
+      )}
+      {controlling && !connected && call ? (
+        <Button
+          variant="outlined"
+          startIcon={<CallIcon />}
+          disabled={busy}
+          onClick={run(() => voice.answer(call.id))}
+          sx={SLOT}
+        >
+          Reconnect
+        </Button>
+      ) : (
+        <Button
+          variant="outlined"
+          startIcon={voice.muted && connected ? <MicOffIcon /> : <MicIcon />}
+          disabled={!controlling || !connected}
+          onClick={voice.toggleMute}
+          sx={SLOT}
+        >
+          {voice.muted && connected ? "Unmute" : "Mute"}
+        </Button>
+      )}
+      <Button
+        variant="contained"
+        color="error"
+        startIcon={<CallEndIcon />}
+        disabled={busy || !controlling}
+        onClick={run(
+          here
+            ? voice.hangUp
+            : () => (call ? hangUpCall(call.id) : Promise.resolve()),
+        )}
+        sx={SLOT}
+      >
+        Hang up
+      </Button>
+    </Stack>
+  );
+  const alert = error && (
+    <Alert severity="error" onClose={() => setError(null)}>
+      {error}
+    </Alert>
+  );
+
+  if (children) return children({ buttons, status, hint, error: alert });
+
+  return (
+    <Stack spacing={1}>
+      {buttons}
       <Box sx={{ minHeight: 20 }}>
         <Typography
           variant="body2"
           color={controlling ? "textPrimary" : "textSecondary"}
           aria-live="polite"
         >
-          {status ||
-            (disabled
-              ? ""
-              : callback
-                ? `Calls back ${callback.number}`
-                : dial
-                  ? `Calls ${dial.number}`
-                  : "")}
+          {text}
         </Typography>
       </Box>
-      {error && (
-        <Alert severity="error" onClose={() => setError(null)}>
-          {error}
-        </Alert>
-      )}
+      {alert}
     </Stack>
   );
 }

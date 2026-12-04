@@ -43,6 +43,8 @@ func TestRoles(t *testing.T) {
 		"POST /api/v1/incidents/{id}/close":            all,
 		"POST /api/v1/incidents/{id}/merge":            all,
 		"POST /api/v1/incidents/{id}/reopen":           all,
+		"GET /api/v1/incidents/{id}/notes":             all,
+		"POST /api/v1/incidents/{id}/notes":            all,
 		"POST /api/v1/incidents":                       all,
 		"POST /api/v1/incidents/{id}/call":             all,
 		"GET /api/v1/calls":                            all,

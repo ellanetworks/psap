@@ -129,3 +129,23 @@ export const CALL_COLORS = {
   Ringing: "error",
   "In progress": "success",
 } as const;
+
+export const MAX_NOTE_LENGTH = 4000;
+
+export interface Note {
+  id: number;
+  author: string;
+  text: string;
+  created_at: string;
+}
+
+export const listIncidentNotes = (id: string) =>
+  apiFetch<{ items: Note[] }>(
+    `/api/v1/incidents/${encodeURIComponent(id)}/notes`,
+  ).then((r) => r.items);
+
+export const addIncidentNote = (id: string, text: string) =>
+  apiFetch<Note>(`/api/v1/incidents/${encodeURIComponent(id)}/notes`, {
+    method: "POST",
+    body: { text },
+  });

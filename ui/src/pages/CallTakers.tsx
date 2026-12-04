@@ -1,4 +1,4 @@
-import { Box, Chip, Link, Skeleton, Switch } from "@mui/material";
+import { Box, Chip, Link, Switch } from "@mui/material";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as RouterLink } from "react-router-dom";
@@ -9,7 +9,7 @@ import { errorMessage, useSnackbar } from "@/contexts/SnackbarContext";
 import { incidentPath, shortId } from "@/queries/incidents";
 import { listCallTakers, type CallTaker } from "@/queries/queue";
 import { roleLabels, updateUserAvailability } from "@/queries/users";
-import { GRID_SX } from "@/utils/layout";
+import { GRID_SX, GRID_LOADING } from "@/utils/layout";
 
 const queryKey = ["call-takers"];
 
@@ -126,11 +126,12 @@ export default function CallTakers() {
         <QueueSetting />
       </Box>
       <QueryAlert query={takers} subject="call takers" />
-      {takers.isPending && <Skeleton variant="rounded" height={120} />}
-      {items && (
+      {!takers.isError && (
         <DataGrid
           aria-label="Call takers"
-          rows={items}
+          rows={items ?? []}
+          loading={takers.isPending}
+          slotProps={GRID_LOADING}
           columns={columns}
           getRowId={(row) => row.email}
           disableColumnMenu

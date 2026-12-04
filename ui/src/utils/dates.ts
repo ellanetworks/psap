@@ -30,3 +30,20 @@ export const startOfLocalDay = (daysBack = 0, now: Date = new Date()): Date => {
   at.setHours(0, 0, 0, 0);
   return at;
 };
+
+export const formatClock = (iso: string, now: Date = new Date()): string => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return d.toDateString() === now.toDateString()
+    ? time
+    : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${time}`;
+};
+
+export const formatElapsed = (seconds: number): string => {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h} h ${pad(m)} min`;
+  return m > 0 ? `${m} min ${pad(s % 60)} s` : `${s % 60} s`;
+};

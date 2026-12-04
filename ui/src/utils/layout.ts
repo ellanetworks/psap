@@ -23,3 +23,8 @@ export const TABLE_CONTAINER_SX = {
   borderRadius: 1,
   bgcolor: "background.paper",
 } as const;
+
+export const GRID_LOADING = {
+  loadingOverlay: { variant: "skeleton", noRowsVariant: "skeleton" },
+} as const;
+export const PAGE_PADDING_BOTTOM = 4;

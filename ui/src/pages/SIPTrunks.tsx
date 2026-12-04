@@ -16,7 +16,7 @@ import {
   updateSIPTrunk,
   type SIPTrunk,
 } from "@/queries/sipTrunks";
-import { GRID_SX } from "@/utils/layout";
+import { GRID_SX, GRID_LOADING } from "@/utils/layout";
 
 const gridSx = {
   ...GRID_SX,
@@ -152,6 +152,7 @@ export default function SIPTrunks() {
         columns={columns}
         getRowId={(row) => row.name}
         loading={trunks.isPending}
+        slotProps={GRID_LOADING}
         disableRowSelectionOnClick
         hideFooter
         autoHeight

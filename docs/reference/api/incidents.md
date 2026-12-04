@@ -119,6 +119,45 @@ Returns the AML locations that the phones of the incident sent while it was open
 | ------ | ---------------------------- |
 | GET    | `/api/v1/incidents/{id}/aml` |
 
+## List an Incident's Notes
+
+Returns the notes of an incident, oldest first.
+
+| Method | Path                           |
+| ------ | ------------------------------ |
+| GET    | `/api/v1/incidents/{id}/notes` |
+
+### Response Fields
+
+| Field                | Type    | Description |
+| -------------------- | ------- | ----------- |
+| `items[].id`         | integer | ID of the note. |
+| `items[].author`     | string  | Email of the user who wrote it. |
+| `items[].text`       | string  | The note. |
+| `items[].created_at` | string  | When it was written, in RFC 3339. |
+
+## Add a Note to an Incident
+
+Adds a note to an open or closed incident, and returns it.
+
+| Method | Path                           |
+| ------ | ------------------------------ |
+| POST   | `/api/v1/incidents/{id}/notes` |
+
+### Request Body
+
+| Field  | Type   | Required | Description |
+| ------ | ------ | -------- | ----------- |
+| `text` | string | Yes      | The note, up to 4000 characters. Leading and trailing spaces are removed. |
+
+### Sample Request
+
+```json
+{
+    "text": "Smoke on the second floor"
+}
+```
+
 ## Close an Incident
 
 Closes an open incident without a call in progress, and returns it.

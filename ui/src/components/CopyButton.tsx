@@ -6,9 +6,11 @@ import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 export default function CopyButton({
   value,
   label,
+  tooltip = "Copy",
 }: {
   value: string;
   label: string;
+  tooltip?: string;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -23,7 +25,7 @@ export default function CopyButton({
   };
 
   return (
-    <Tooltip title={copied ? "Copied" : "Copy"} arrow>
+    <Tooltip title={copied ? "Copied" : tooltip} arrow>
       <IconButton size="small" onClick={copy} aria-label={`Copy ${label}`}>
         {copied ? (
           <CheckIcon fontSize="small" color="success" />

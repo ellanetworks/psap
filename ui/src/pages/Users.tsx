@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, Button, Link, Skeleton } from "@mui/material";
+import { Box, Button, Link } from "@mui/material";
 import {
   DataGrid,
   type GridColDef,
@@ -13,7 +13,7 @@ import { signInMethods } from "@/components/UserCards";
 import { CreateUserDialog } from "@/components/UserDialogs";
 import { getOIDC, roleFromGroups, type OIDCSettings } from "@/queries/oidc";
 import { listUsers, roleLabels, type User } from "@/queries/users";
-import { GRID_SX } from "@/utils/layout";
+import { GRID_SX, GRID_LOADING } from "@/utils/layout";
 
 const roleSource = (user: User, oidc?: OIDCSettings) => {
   if (roleFromGroups(user, oidc)) return " (from groups)";
@@ -89,15 +89,16 @@ export default function Users() {
         }
       />
       <QueryAlert query={users} subject="users" />
-      {users.isPending && <Skeleton variant="rounded" height={120} />}
-      {data && (
+      {!users.isError && (
         <DataGrid
           aria-label="Users"
-          rows={data.items}
+          rows={data?.items ?? []}
+          loading={users.isPending}
+          slotProps={GRID_LOADING}
           columns={columns(oidc.data)}
           getRowId={(row) => row.email}
           paginationMode="server"
-          rowCount={data.total_count}
+          rowCount={data?.total_count ?? 0}
           paginationModel={pagination}
           onPaginationModelChange={setPagination}
           pageSizeOptions={[25, 50]}

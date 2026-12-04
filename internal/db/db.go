@@ -252,6 +252,14 @@ var migrations = []string{
 	);
 	INSERT INTO queue_settings VALUES (1, 15);
 	CREATE INDEX calls_state ON calls (state, direction);`,
+	`CREATE TABLE incident_notes (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		incident_id INTEGER NOT NULL REFERENCES incidents (id) ON DELETE CASCADE,
+		author TEXT NOT NULL CHECK (author != ''),
+		text TEXT NOT NULL CHECK (text != '' AND length(text) <= 4000),
+		created_at INTEGER NOT NULL
+	);
+	CREATE INDEX incident_notes_incident_id ON incident_notes (incident_id, id);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

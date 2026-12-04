@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Alert,
   Box,
@@ -6,13 +6,19 @@ import {
   Chip,
   Paper,
   TextField,
+  Tooltip,
   Typography,
   type ChipProps,
 } from "@mui/material";
 import CallIcon from "@mui/icons-material/Call";
 import PhoneCallbackIcon from "@mui/icons-material/PhoneCallback";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { STATE_LABELS, type Call, type CallState } from "@/queries/calls";
+import {
+  serviceLabel,
+  STATE_LABELS,
+  type Call,
+  type CallState,
+} from "@/queries/calls";
 import type { Incident } from "@/queries/incidents";
 import {
   listIncidentTexts,
@@ -20,6 +26,8 @@ import {
   type Text,
   type TextStatus,
 } from "@/queries/texts";
+import { EntriesSkeleton } from "@/components/IncidentSkeletons";
+import PanelHeader, { PANEL_SX } from "@/components/PanelHeader";
 import { formatDateTime, formatTimestamp } from "@/utils/dates";
 
 export const HISTORY_REFRESH_MS = 2000;
@@ -50,9 +58,17 @@ const STATUS_LABELS: Record<TextStatus, string> = {
 export default function IncidentHistory({
   incident,
   calls,
+  controls,
+  status,
+  hint,
+  error,
 }: {
   incident: Incident;
   calls: Call[];
+  controls?: ReactNode;
+  status?: string;
+  hint?: string;
+  error?: ReactNode;
 }) {
   const client = useQueryClient();
   const incidentId = incident.id;
@@ -93,22 +109,19 @@ export default function IncidentHistory({
   const ready = reply.trim() !== "" && !send.isPending;
 
   return (
-    <Paper
-      variant="outlined"
-      aria-label="History"
-      sx={{ display: "flex", flexDirection: "column", maxHeight: 640 }}
-    >
-      <Box sx={{ px: 2, py: 1.5, borderBottom: 1, borderColor: "divider" }}>
-        <Typography variant="h6" component="h2">
-          History
-        </Typography>
-        {lastIn && (
-          <Typography variant="body2" color="textSecondary">
-            {lastIn.number} texted {lastIn.emergency_number} through{" "}
-            {lastIn.smsc}
-          </Typography>
-        )}
-      </Box>
+    <Paper variant="outlined" aria-label="Calls and texts" sx={PANEL_SX}>
+      <PanelHeader
+        title="Calls and texts"
+        subtitle={
+          <span aria-live="polite">
+            {status ||
+              (lastIn
+                ? `${lastIn.number} texted ${lastIn.emergency_number} through ${lastIn.smsc}`
+                : hint)}
+          </span>
+        }
+        action={controls}
+      />
       <Box
         role="log"
         aria-label="Calls and texts"
@@ -122,6 +135,7 @@ export default function IncidentHistory({
           minHeight: 120,
         }}
       >
+        {error}
         {texts.isError && <Alert severity="error">{texts.error.message}</Alert>}
         {entries.map((e) =>
           e.kind === "call" ? (
@@ -130,6 +144,7 @@ export default function IncidentHistory({
             <Bubble key={`text-${e.text.id}`} text={e.text} />
           ),
         )}
+        {texts.isPending && <EntriesSkeleton />}
         {entries.length === 0 && !texts.isPending && (
           <Typography variant="body2" color="textSecondary">
             No call or text yet.
@@ -184,10 +199,19 @@ export default function IncidentHistory({
   );
 }
 
+const END_REASONS: Record<number, string> = {
+  480: "unavailable",
+  486: "busy",
+  600: "busy",
+  603: "declined",
+};
+
 function CallEntry({ call }: { call: Call }) {
   const out = call.direction === "out";
   const by = out ? call.placed_by : call.answered_by;
   const Icon = out ? PhoneCallbackIcon : CallIcon;
+  const service = out ? null : serviceLabel(call.service);
+  const reason = call.end_code !== null ? END_REASONS[call.end_code] : null;
 
   return (
     <Box
@@ -207,34 +231,31 @@ function CallEntry({ call }: { call: Call }) {
       }}
     >
       <Icon fontSize="small" color="action" sx={{ mt: 0.25 }} />
-      <Box sx={{ flexGrow: 1 }}>
-        <Box
-          sx={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 1,
-            alignItems: "center",
-          }}
-        >
-          <Typography variant="subtitle2">
-            {out
-              ? `${call.callback_of !== null ? "Callback" : "Call"} to ${call.number}`
-              : `Emergency call from ${call.number || "an unknown caller"}`}
-          </Typography>
-          <Chip
-            size="small"
-            variant="outlined"
-            label={STATE_LABELS[call.state]}
-            color={STATE_COLORS[call.state]}
-          />
-        </Box>
+      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+        <Typography variant="subtitle2">
+          {out
+            ? `${call.callback_of !== null ? "Callback" : "Call"} to ${call.number}`
+            : `Emergency call from ${call.number || "an unknown caller"}`}
+        </Typography>
         <Typography variant="caption" color="textSecondary">
           {formatTimestamp(call.created_at)}
-          {!out && ` · ${call.service}`}
+          {service && ` · ${service}`}
           {by && ` · ${out ? "placed" : "answered"} by ${by}`}
-          {call.end_code !== null && ` · SIP ${call.end_code}`}
+          {reason && ` · ${reason}`}
         </Typography>
       </Box>
+      <Tooltip
+        title={call.end_code !== null ? `SIP ${call.end_code}` : ""}
+        arrow
+      >
+        <Chip
+          size="small"
+          variant="outlined"
+          label={STATE_LABELS[call.state]}
+          color={STATE_COLORS[call.state]}
+          sx={{ flexShrink: 0 }}
+        />
+      </Tooltip>
     </Box>
   );
 }

@@ -10,6 +10,8 @@ import {
   Typography,
 } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
+import { LocationSkeleton } from "@/components/IncidentSkeletons";
+import PanelHeader, { PANEL_SX } from "@/components/PanelHeader";
 import CallMap, {
   HANDSET_COLOR,
   NETWORK_COLOR,
@@ -218,58 +220,64 @@ export default function IncidentLocation({
   const mapped = shapes.length > 0 || handset !== null;
 
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} aria-label="Location">
-      <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
-        Location
-      </Typography>
-      {sent.length === 0 && !report ? (
-        <Typography variant="body2" color="textSecondary">
-          No location received.
-        </Typography>
-      ) : (
-        <Stack spacing={2}>
-          {mapped && (
-            <CallMap
-              shapes={shapes}
-              handset={handset}
-              fitKey={`${incident.id}-${shapes.length}-${handset ? report?.id : ""}`}
-            />
-          )}
-          {shapes.length > 0 && handset && (
-            <Stack
-              direction="row"
-              spacing={3}
-              useFlexGap
-              sx={{ flexWrap: "wrap" }}
-            >
-              <Key color={NETWORK_COLOR} label="Sent with a call" />
-              <Key color={HANDSET_COLOR} label="Handset (AML)" />
-            </Stack>
-          )}
-          {report && (
-            <Details
-              label="Handset location (AML)"
-              items={[
-                ["Provided by", "The handset (AML)"],
-                ...amlRows(report, now),
-              ]}
-            />
-          )}
-          {sent.map(({ call, location, index }) => (
-            <Details
-              key={`${call.id}-${index}`}
-              label={`Location ${index + 1} of the call from ${call.number || "an unknown caller"}`}
-              items={[
-                [
-                  "Sent with",
-                  `The call from ${call.number || "an unknown caller"}`,
-                ],
-                ...rows(location),
-              ]}
-            />
-          ))}
-        </Stack>
-      )}
+    <Paper
+      variant="outlined"
+      sx={{ ...PANEL_SX, maxHeight: "none" }}
+      aria-label="Location"
+    >
+      <PanelHeader title="Location" />
+      <Box sx={{ p: 2, overflow: "auto", flexGrow: 1 }}>
+        {sent.length === 0 && !report && aml.isPending ? (
+          <LocationSkeleton />
+        ) : sent.length === 0 && !report ? (
+          <Typography variant="body2" color="textSecondary">
+            No location received.
+          </Typography>
+        ) : (
+          <Stack spacing={2}>
+            {mapped && (
+              <CallMap
+                shapes={shapes}
+                handset={handset}
+                fitKey={`${incident.id}-${shapes.length}-${handset ? report?.id : ""}`}
+              />
+            )}
+            {shapes.length > 0 && handset && (
+              <Stack
+                direction="row"
+                spacing={3}
+                useFlexGap
+                sx={{ flexWrap: "wrap" }}
+              >
+                <Key color={NETWORK_COLOR} label="Sent with a call" />
+                <Key color={HANDSET_COLOR} label="Handset (AML)" />
+              </Stack>
+            )}
+            {report && (
+              <Details
+                label="Handset location (AML)"
+                items={[
+                  ["Provided by", "The handset (AML)"],
+                  ...amlRows(report, now),
+                ]}
+              />
+            )}
+            {sent.map(({ call, location, index }) => (
+              <Details
+                key={`${call.id}-${index}`}
+                label={`Location ${index + 1} of the call from ${call.number || "an unknown caller"}`}
+                items={[
+                  [
+                    "Sent with",
+                    `The call from ${call.number || "an unknown caller"}`,
+                  ],
+                  ...rows(location),
+                ]}
+              />
+            ))}
+          </Stack>
+        )}
+      </Box>
     </Paper>
   );
 }

@@ -20,7 +20,7 @@ import SMSCDialog from "@/components/SMSCDialog";
 import SMSCStatusChip from "@/components/SMSCStatusChip";
 import { errorMessage, useSnackbar } from "@/contexts/SnackbarContext";
 import { deleteSMSC, listSMSCs, updateSMSC, type SMSC } from "@/queries/smscs";
-import { GRID_SX } from "@/utils/layout";
+import { GRID_SX, GRID_LOADING } from "@/utils/layout";
 
 export const SMSCS_REFRESH_MS = 3000;
 
@@ -176,6 +176,7 @@ export default function SMSCs() {
         columns={columns}
         getRowId={(row) => row.name}
         loading={smscs.isPending}
+        slotProps={GRID_LOADING}
         disableRowSelectionOnClick
         hideFooter
         autoHeight

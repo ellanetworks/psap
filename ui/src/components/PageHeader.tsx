@@ -6,8 +6,10 @@ import { setPageTitle } from "@/utils/title";
 interface PageHeaderProps {
   id: string;
   title: string;
+  badges?: ReactNode;
   count?: number;
   description?: ReactNode;
+  details?: ReactNode;
   action?: ReactNode;
   filters?: ReactNode;
   parent?: { label: string; to: string };
@@ -17,8 +19,10 @@ interface PageHeaderProps {
 export default function PageHeader({
   id,
   title,
+  badges,
   count,
   description,
+  details,
   action,
   filters,
   parent,
@@ -38,52 +42,64 @@ export default function PageHeader({
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
+          flexWrap: "wrap",
           gap: 2,
         }}
       >
-        {parent ? (
-          <Typography
-            id={id}
-            variant="h4"
-            component="h1"
-            sx={{ display: "flex", alignItems: "baseline", flexWrap: "wrap" }}
-          >
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 1.5,
+            minWidth: 0,
+          }}
+        >
+          {parent ? (
             <Typography
-              component={RouterLink}
-              to={parent.to}
+              id={id}
               variant="h4"
-              sx={{
-                color: "text.secondary",
-                textDecoration: "none",
-                "&:hover": { textDecoration: "underline" },
-              }}
+              component="h1"
+              sx={{ display: "flex", alignItems: "baseline", flexWrap: "wrap" }}
             >
-              {parent.label}
+              <Typography
+                component={RouterLink}
+                to={parent.to}
+                variant="h4"
+                sx={{
+                  color: "text.secondary",
+                  textDecoration: "none",
+                  "&:hover": { textDecoration: "underline" },
+                }}
+              >
+                {parent.label}
+              </Typography>
+              <Typography
+                component="span"
+                variant="h4"
+                sx={{ color: "text.secondary", mx: 1 }}
+              >
+                /
+              </Typography>
+              <Typography
+                component="span"
+                variant="h4"
+                sx={{ overflowWrap: "anywhere" }}
+              >
+                {title}
+              </Typography>
             </Typography>
+          ) : (
             <Typography
-              component="span"
-              variant="h4"
-              sx={{ color: "text.secondary", mx: 1 }}
+              id={id}
+              variant={section ? "h5" : "h4"}
+              component={section ? "h2" : "h1"}
             >
-              /
+              {count === undefined ? title : `${title} (${count})`}
             </Typography>
-            <Typography
-              component="span"
-              variant="h4"
-              sx={{ overflowWrap: "anywhere" }}
-            >
-              {title}
-            </Typography>
-          </Typography>
-        ) : (
-          <Typography
-            id={id}
-            variant={section ? "h5" : "h4"}
-            component={section ? "h2" : "h1"}
-          >
-            {count === undefined ? title : `${title} (${count})`}
-          </Typography>
-        )}
+          )}
+          {badges}
+        </Box>
         {!filters && action}
       </Box>
       {description && (
@@ -95,6 +111,7 @@ export default function PageHeader({
           {description}
         </Typography>
       )}
+      {details && <Box sx={{ mt: 2 }}>{details}</Box>}
       {filters && (
         <Box
           data-testid="list-page-toolbar"
