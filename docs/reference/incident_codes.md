@@ -260,17 +260,17 @@ The incident types are the EIDO-IncidentType-Common registry of NENA-STA-021.1b 
 
 ## Dispositions
 
-The dispositions are Ella PSAP's own, from NENA-STA-020.2 sections 5.3 to 5.5, with the matching code of the EIDO-CommonDispositionCode registry (APCO ANS 1.111.2-2018) where one exists.
+The dispositions are Ella PSAP's own, each with the closest code of the EIDO-CommonDispositionCode registry (APCO ANS 1.111.2-2018).
 
 | Code | Description | APCO |
 | ---- | ----------- | ---- |
-| `responders_requested` | Responders requested | — |
+| `responders_requested` | Responders requested | 15 |
 | `transferred` | Transferred to another PSAP or agency | 15 |
 | `handled` | Handled by the call taker | 05 |
 | `information` | Information or administrative | 13 |
 | `duplicate` | Duplicate of another incident | 22 |
 | `cancelled` | Cancelled by the caller | 10 |
-| `misdial` | Misdial, no emergency | — |
-| `no_contact` | Caller not reached | — |
-| `misuse` | Prank or intentional misuse | — |
-| `test` | Test call | — |
+| `misdial` | Misdial, no emergency | 13 |
+| `no_contact` | Caller not reached | 13 |
+| `misuse` | Prank or intentional misuse | 13 |
+| `test` | Test call | 13 |

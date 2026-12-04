@@ -100,7 +100,7 @@ Returns the incidents that match a state, a number or a search, with a summary o
                     }
                 },
                 "type": "CARDIAC",
-                "type_label": "Cardiac Problems",
+                "type_label": "Cardiac Related Event, Heart Attack, Chest Pain",
                 "disposition": null,
                 "disposition_label": null
             }

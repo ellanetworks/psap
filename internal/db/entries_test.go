@@ -208,7 +208,9 @@ func TestMergeKeepsType(t *testing.T) {
 		t.Fatalf("kept type = %q, want FIRE to win over MVA", got.Type)
 	}
 
-	want := []string{"merged:b@example.com:" + newer.URN, "merged:b@example.com:" + third.URN}
+	want := []string{
+		"type:b@example.com:FIRE", "merged:b@example.com:" + newer.URN, "merged:b@example.com:" + third.URN,
+	}
 	if got := kinds(t, d, older.ID); !slices.Equal(got, want) {
 		t.Fatalf("entries = %v, want %v", got, want)
 	}

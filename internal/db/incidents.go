@@ -349,7 +349,6 @@ func (d *DB) ListIncidents(ctx context.Context, f IncidentFilter) (_ []Incident,
 }
 
 // NENA-STA-020.2 section 5.4.3
-// NENA-REQ-001.1.2 section 2.7.1
 func (d *DB) CloseIncident(ctx context.Context, id int64, by, disposition, note string) (err error) {
 	ctx, done := d.observe(ctx, "CloseIncident", poolWrite)
 	defer done(&err)
@@ -517,9 +516,18 @@ func (d *DB) MergeIncident(ctx context.Context, id, with int64, by string) (_ in
 			return 0, err
 		}
 
-		if _, err := tx.ExecContext(ctx, `UPDATE incidents SET type = coalesce(type, (SELECT type FROM incidents
-			WHERE id = ?)) WHERE id = ?`, from, into); err != nil {
+		var inherited sql.NullString
+
+		if err := tx.QueryRowContext(ctx, `UPDATE incidents SET type = (SELECT type FROM incidents WHERE id = ?)
+			WHERE id = ? AND type IS NULL AND (SELECT type FROM incidents WHERE id = ?) IS NOT NULL RETURNING type`,
+			from, into, from).Scan(&inherited); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return 0, err
+		}
+
+		if inherited.Valid {
+			if err := addEntry(ctx, tx, into, EntryType, &by, inherited.String, now); err != nil {
+				return 0, err
+			}
 		}
 
 		if _, err := tx.ExecContext(ctx, `UPDATE incidents SET state = ?, merged_into = ?, closed_by = ?, closed_at = ?,

@@ -144,7 +144,6 @@ func entryResponse(e db.Entry) Entry {
 }
 
 // NENA 57-750 section 4.3
-// NENA 57-750 section 5.1
 func listIncidentEntries(cfg Config) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		i, ok := incidentOf(w, r, cfg)

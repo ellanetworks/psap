@@ -35,7 +35,6 @@ func checked(err error) error {
 }
 
 // NENA 57-750 section 4.3
-// NENA 57-750 section 5.1
 func addEntry(ctx context.Context, tx querier, id int64, kind string, by *string, value string, now int64) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO incident_entries (incident_id, kind, actor, value, created_at)
 		VALUES (?, ?, ?, ?, ?)`, id, kind, by, value, now)
