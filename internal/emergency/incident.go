@@ -26,7 +26,7 @@ const (
 
 var ErrElementID = errors.New("emergency: the element identifier must be a fully qualified domain name")
 
-// NENA-STA-010.3e section 2.1.3
+// NENA-STA-010.3f section 2.1.3
 func ValidElementID(s string) error {
 	if s == "" || len(s) > maxElementLength || !strings.Contains(s, ".") {
 		return ErrElementID
@@ -47,7 +47,7 @@ func ValidElementID(s string) error {
 	return nil
 }
 
-// NENA-STA-010.3e section 2.1.7
+// NENA-STA-010.3f section 2.1.7
 // ETSI TS 103 479 clause 6.1.2.7
 func NewIncidentURN(element string, now time.Time) string {
 	var random [randomChars]byte
@@ -93,7 +93,7 @@ func LocalCallURN(element string, created time.Time, id int64) string {
 	return s.String()
 }
 
-// NENA-STA-010.3e section 2.1.7
+// NENA-STA-010.3f section 2.1.7
 func ValidIncidentURN(s string) bool {
 	return validUID(s, IncidentPrefix)
 }
@@ -123,7 +123,7 @@ func validUID(s, prefix string) bool {
 	return ValidElementID(element) == nil
 }
 
-// NENA-STA-010.3e section 2.1.7
+// NENA-STA-010.3f section 2.1.7
 // ETSI TS 103 479 clause 6.1.2.7
 func IncidentID(h sip.Header) string {
 	return callInfo(h, incidentPurpose, ValidIncidentURN)

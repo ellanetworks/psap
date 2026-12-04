@@ -14,6 +14,7 @@ import Login from "@/pages/Login";
 import Profile from "@/pages/Profile";
 import SingleSignOn from "@/pages/SingleSignOn";
 import UserDetail from "@/pages/UserDetail";
+import AuditLogs from "@/pages/AuditLogs";
 import Users from "@/pages/Users";
 
 export default function App() {
@@ -72,6 +73,7 @@ const pages: { path: string; element: ReactElement; permission: Permission }[] =
       permission: "user:admin",
     },
     { path: "/users", element: <Users />, permission: "user:admin" },
+    { path: "/audit-logs", element: <AuditLogs />, permission: "audit:read" },
     {
       path: "/single-sign-on",
       element: <SingleSignOn />,

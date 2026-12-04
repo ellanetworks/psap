@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Box, Button, Skeleton } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import PageHeader from "@/components/PageHeader";
 import QueryAlert from "@/components/QueryAlert";
@@ -114,15 +114,25 @@ export default function UserDetail() {
         title={email}
         parent={{ label: "Users", to: "/users" }}
         action={
-          !self && (
+          <Box sx={{ display: "flex", gap: 1 }}>
             <Button
               variant="outlined"
-              color="error"
-              onClick={() => setEditing("delete")}
+              color="inherit"
+              component={RouterLink}
+              to={`/audit-logs?user=${encodeURIComponent(email)}`}
             >
-              Delete
+              Audit Logs
             </Button>
-          )
+            {!self && (
+              <Button
+                variant="outlined"
+                color="error"
+                onClick={() => setEditing("delete")}
+              >
+                Delete
+              </Button>
+            )}
+          </Box>
         }
       />
       <QueryAlert query={user} subject="this user" />

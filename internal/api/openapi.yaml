@@ -30,6 +30,7 @@ tags:
   - name: AML
   - name: SIP trunks
   - name: SMSCs
+  - name: Audit logs
   - name: Status
   - name: Metrics
   - name: Profiling
@@ -2142,6 +2143,91 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /api/v1/logs/audit:
+    get:
+      tags: [Audit logs]
+      operationId: listAuditLogs
+      summary: List the audit logs
+      description: Who did what, newest first.
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {name: user, in: query, schema: {type: string}, description: The user's email, ignoring case.}
+        - {name: action, in: query, schema: {type: string}}
+        - {name: start, in: query, schema: {type: string, format: date-time}, description: Inclusive.}
+        - {name: end, in: query, schema: {type: string, format: date-time}, description: Exclusive.}
+      responses:
+        "200":
+          description: The audit logs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListAuditLogsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/logs/audit/retention:
+    get:
+      tags: [Audit logs]
+      operationId: getAuditRetention
+      summary: Get the audit log retention
+      responses:
+        "200":
+          description: The retention
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/AuditRetention"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [Audit logs]
+      operationId: updateAuditRetention
+      summary: Update the audit log retention
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuditRetention"
+      responses:
+        "200":
+          description: The retention
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/AuditRetention"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/livez:
     get:
       tags: [Status]
@@ -2599,6 +2685,48 @@ components:
           description: HTML shown on the map, as the tile provider requires.
         max_zoom:
           type: integer
+    AuditLog:
+      type: object
+      required: [id, timestamp, user, action, ip, details]
+      properties:
+        id:
+          type: integer
+          format: int64
+        timestamp:
+          type: string
+          format: date-time
+        user:
+          type: string
+          description: The email of the user. Empty when unknown, such as for a rejected token.
+        action:
+          type: string
+        ip:
+          type: string
+        details:
+          type: string
+    ListAuditLogsResponse:
+      type: object
+      required: [items, page, per_page, total_count]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditLog"
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total_count:
+          type: integer
+    AuditRetention:
+      type: object
+      required: [days]
+      additionalProperties: false
+      properties:
+        days:
+          type: integer
+          minimum: 1
+          maximum: 3650
     ServiceVersions:
       type: object
       required: [fingerprint, versions]

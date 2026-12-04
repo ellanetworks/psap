@@ -274,7 +274,7 @@ func updateUser(ctx context.Context, tx querier, query string, args ...any) erro
 	return checkAffected(res)
 }
 
-// NENA-STA-010.3e section 4.12.3.7
+// NENA-STA-010.3f section 4.12.3.7
 func (d *DB) UpdateUserAvailability(ctx context.Context, id int64, available bool) (err error) {
 	ctx, done := d.observe(ctx, "UpdateUserAvailability", poolWrite)
 	defer done(&err)

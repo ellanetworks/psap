@@ -30,6 +30,7 @@ nav = [
       { "Users" = "reference/api/users.md" },
       { "Single Sign-On" = "reference/api/oidc.md" },
       { "AML" = "reference/api/aml.md" },
+      { "Audit Logs" = "reference/api/audit_logs.md" },
       { "Call Takers" = "reference/api/call_takers.md" },
       { "Calls" = "reference/api/calls.md" },
       { "Incidents" = "reference/api/incidents.md" },

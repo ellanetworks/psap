@@ -292,6 +292,18 @@ var migrations = []string{
 	DROP TABLE migrated;`,
 	`ALTER TABLE calls ADD COLUMN caller_uris TEXT NOT NULL DEFAULT '[]'
 		CHECK (json_valid(caller_uris) AND json_type(caller_uris) = 'array');`,
+	`CREATE TABLE audit_events (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		created_at INTEGER NOT NULL,
+		actor TEXT NOT NULL,
+		action TEXT NOT NULL CHECK (action != ''),
+		ip TEXT NOT NULL,
+		details TEXT NOT NULL
+	);
+	CREATE INDEX audit_events_created_at ON audit_events (created_at, id);
+	CREATE INDEX audit_events_actor ON audit_events (actor, created_at);
+	CREATE INDEX audit_events_action ON audit_events (action, created_at);
+	ALTER TABLE retention ADD COLUMN audit_days INTEGER NOT NULL DEFAULT 31 CHECK (audit_days BETWEEN 1 AND 3650);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

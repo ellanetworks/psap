@@ -119,8 +119,8 @@ func scanIncident(row scanner) (Incident, error) {
 	return i, nil
 }
 
-// NENA-STA-010.3e section 4.6.20
-// NENA-STA-010.3e section 4.12.3.7
+// NENA-STA-010.3f section 4.6.20
+// NENA-STA-010.3f section 4.12.3.7
 func openIncident(ctx context.Context, tx querier, urns []string, now int64) (int64, bool, error) {
 	for _, urn := range urns {
 		if urn == "" {
@@ -394,7 +394,7 @@ func reopen(ctx context.Context, tx querier, id int64, by *string, now int64) er
 	return addEntry(ctx, tx, id, EntryReopened, by, "", now)
 }
 
-// NENA-STA-010.3e section 4.12.3.7
+// NENA-STA-010.3f section 4.12.3.7
 func (d *DB) ReopenIncident(ctx context.Context, id int64, by string) (err error) {
 	ctx, done := d.observe(ctx, "ReopenIncident", poolWrite)
 	defer done(&err)
@@ -468,8 +468,8 @@ func hasLiveCall(ctx context.Context, tx querier, id int64) (bool, error) {
 	return live, err
 }
 
-// NENA-STA-010.3e section 4.6.20
-// NENA-STA-010.3e section 4.12.3.7
+// NENA-STA-010.3f section 4.6.20
+// NENA-STA-010.3f section 4.12.3.7
 func (d *DB) MergeIncident(ctx context.Context, id, with int64, by string) (_ int64, err error) {
 	ctx, done := d.observe(ctx, "MergeIncident", poolWrite)
 	defer done(&err)

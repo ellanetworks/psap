@@ -54,13 +54,14 @@ const (
 	permReadProfiles    permission = "pprof:read"
 	permReadOIDC        permission = "oidc:read"
 	permUpdateOIDC      permission = "oidc:update"
+	permReadAudit       permission = "audit:read"
 )
 
 var callTakerPermissions = []permission{permSelf, permHandleIncidents, permReadIncidents}
 
 var permissions = map[db.Role][]permission{
 	db.RoleAdmin: slices.Concat(callTakerPermissions, []permission{
-		permConfigure, permManageUsers, permReadProfiles, permReadOIDC, permUpdateOIDC,
+		permConfigure, permManageUsers, permReadProfiles, permReadOIDC, permUpdateOIDC, permReadAudit,
 	}),
 	db.RoleCallTaker:      callTakerPermissions,
 	db.RoleDispatchSystem: {permReadIncidents},
@@ -464,15 +465,6 @@ func (a *auth) cookieSession(r *http.Request) (db.Session, error) {
 	}
 
 	return s, nil
-}
-
-func (a *auth) audit(r *http.Request, action, actor, details string) {
-	if len(actor) > maxActorLength {
-		actor = actor[:maxActorLength]
-	}
-
-	a.cfg.Logger.InfoContext(r.Context(), "audit event", slog.String("action", action), slog.String("actor", actor),
-		slog.String("ip", clientIP(r)), slog.String("details", details))
 }
 
 func principalEmail(r *http.Request) string {

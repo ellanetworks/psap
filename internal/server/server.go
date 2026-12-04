@@ -214,6 +214,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			Voice:           voice(callService, browsers),
 			Sessions:        esmes,
 			Auth:            database,
+			Audit:           database,
 			OIDC:            oidc.NewLive(database, oidcSettings),
 			OIDCCookieKey:   func() []byte { return secrets.OIDCCookieKey },
 			JWTSecret:       func() []byte { return secrets.JWT },
@@ -453,6 +454,12 @@ func maintain(ctx context.Context, database *db.DB, messaging *texts.Service, lo
 			logger.WarnContext(ctx, "failed to delete old incidents", slog.Any("error", err))
 		} else if n > 0 {
 			logger.InfoContext(ctx, "old incidents deleted", slog.Int64("incidents", n))
+		}
+
+		if days, err := database.GetAuditRetention(ctx); err != nil {
+			logger.WarnContext(ctx, "failed to read the audit retention", slog.Any("error", err))
+		} else if _, err := database.DeleteAuditEvents(ctx, time.Now().Add(-time.Duration(days)*24*time.Hour)); err != nil {
+			logger.WarnContext(ctx, "failed to delete old audit events", slog.Any("error", err))
 		}
 
 		select {

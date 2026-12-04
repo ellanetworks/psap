@@ -36,6 +36,7 @@ type Config struct {
 	Voice           Voice
 	Sessions        SessionView
 	Auth            authStore
+	Audit           auditStore
 	OIDC            oidcProvider
 	OIDCCookieKey   func() []byte
 	JWTSecret       func() []byte
@@ -208,6 +209,10 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/sip-trunks/{name}", permConfigure, getSIPTrunk(cfg)},
 		{"PUT /api/v1/sip-trunks/{name}", permConfigure, updateSIPTrunk(a)},
 		{"DELETE /api/v1/sip-trunks/{name}", permConfigure, deleteSIPTrunk(a)},
+
+		{"GET /api/v1/logs/audit", permReadAudit, listAuditLogs(cfg)},
+		{"GET /api/v1/logs/audit/retention", permReadAudit, getAuditRetention(cfg)},
+		{"PUT /api/v1/logs/audit/retention", permConfigure, updateAuditRetention(a)},
 
 		{"GET /api/v1/users", permManageUsers, a.needsLogin(listUsers(a))},
 		{"POST /api/v1/users", permManageUsers, a.needsLogin(createUser(a))},

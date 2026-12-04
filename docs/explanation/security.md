@@ -45,4 +45,6 @@ Ella PSAP can bind to an SMSC over TLS, with a client certificate for mutual TLS
 
 ## Audit Logging
 
-Ella PSAP writes an audit event to its log for every login, every change to its settings and users, and every action a user takes on an incident, call or text. Each records who did what, and when. A reply's event names the user and the caller's number, not the message.
+Ella PSAP records an audit event for every login, every change to its settings and users, and every action a user takes on an incident, call or text. Each records who did what, when, and from which address. A reply's event names the user and the caller's number, not the message.
+
+Admins read the events in Ella PSAP or through the [audit logs API](../reference/api/audit_logs.md). They are also written to the log output. Ella PSAP keeps them for the audit log retention, 31 days by default, which is set apart from the incidents' retention, so an agency can keep its audit trail longer than its incidents.
