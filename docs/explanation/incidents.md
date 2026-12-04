@@ -87,6 +87,19 @@ Each incident has one ID, which other agencies can use too.
 | Form | `urn:emergency:uid:incidentid:<unique>:<element ID>`, where the element ID is [`element_id`](../reference/config_file.md). |
 | Shown | The last 8 characters of the unique part. The copy button copies the whole ID. |
 
+## Sharing with other agencies
+
+Dispatch systems and other agencies read an incident from Ella PSAP in NENA's Emergency Incident Data Object (EIDO), the format NG9-1-1 uses to hand an incident from one system to another.
+
+| | Why |
+| --- | --- |
+| Current state only | NENA defines an EIDO as the incident as it stands now. The history of changes stays in Ella PSAP. |
+| Type required | An EIDO carries its incident details only with an incident type, so an incident without one is shared without its type, status and disposition. |
+| Dispositions | Each disposition carries the closest common disposition code, so that other agencies read the same code. |
+| Texts | An EIDO has no place for a text conversation. Each phone that texted is shared as a caller, with its number, but not the messages. |
+| Agency and call takers | Other agencies identify the agency by its domain name, and each call taker as a user of that domain. |
+| Who can read it | A dispatch system reads incidents with the API token of a user that can handle incidents. |
+
 ## Retention
 
 Ella PSAP deletes closed incidents after the retention, with their calls and texts, and keeps open incidents.

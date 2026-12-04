@@ -12,8 +12,9 @@ import (
 type Role int
 
 const (
-	RoleAdmin     Role = 1
-	RoleCallTaker Role = 2
+	RoleAdmin          Role = 1
+	RoleCallTaker      Role = 2
+	RoleDispatchSystem Role = 3
 )
 
 type User struct {

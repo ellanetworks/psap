@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -47,6 +48,7 @@ const (
 
 type Config struct {
 	ElementID      string
+	AgencyID       string
 	Listener       net.Listener
 	TLS            *tls.Config
 	DBPath         string
@@ -198,6 +200,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 				slices.Concat(esmes.Collectors(), messaging.Collectors(), callService.Collectors())...),
 			Requests:        requests,
 			ElementID:       cfg.ElementID,
+			AgencyID:        cmp.Or(cfg.AgencyID, cfg.ElementID),
 			Incidents:       database,
 			Queue:           database,
 			Texts:           database,

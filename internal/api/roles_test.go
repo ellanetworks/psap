@@ -18,7 +18,9 @@ func TestRoles(t *testing.T) {
 	const (
 		admin = 1 << iota
 		callTaker
-		all = admin | callTaker
+		dispatch
+		all     = admin | callTaker
+		readers = all | dispatch
 	)
 
 	want := map[string]int{
@@ -27,7 +29,7 @@ func TestRoles(t *testing.T) {
 		"GET /api/v1/users/me/api-tokens":              admin,
 		"POST /api/v1/users/me/api-tokens":             admin,
 		"DELETE /api/v1/users/me/api-tokens/{id}":      admin,
-		"GET /api/v1/incidents":                        all,
+		"GET /api/v1/incidents":                        readers,
 		"GET /api/v1/queue":                            all,
 		"GET /api/v1/queue/settings":                   admin,
 		"PUT /api/v1/queue/settings":                   admin,
@@ -49,6 +51,7 @@ func TestRoles(t *testing.T) {
 		"PUT /api/v1/incidents/{id}/location":          all,
 		"DELETE /api/v1/incidents/{id}/location":       all,
 		"GET /api/v1/incidents/{id}/notes":             all,
+		"GET /IncidentData/v1/incidents/{id}":          readers,
 		"POST /api/v1/incidents/{id}/notes":            all,
 		"POST /api/v1/incidents":                       all,
 		"POST /api/v1/incidents/{id}/call":             all,
@@ -127,7 +130,7 @@ func TestRoles(t *testing.T) {
 		t.Fatalf("the test covers %d routes, but %d need a token", len(want), protected)
 	}
 
-	bits := map[db.Role]int{db.RoleAdmin: admin, db.RoleCallTaker: callTaker}
+	bits := map[db.Role]int{db.RoleAdmin: admin, db.RoleCallTaker: callTaker, db.RoleDispatchSystem: dispatch}
 	tokens := map[db.Role]string{}
 
 	for role := range bits {

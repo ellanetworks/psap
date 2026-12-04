@@ -323,7 +323,9 @@ func TestCallsOpenIncidents(t *testing.T) {
 	network := "urn:emergency:uid:incidentid:56f3a91bc2:bcf.example.org"
 
 	p.send(p.request("INVITE", "urn:service:sos", "<urn:service:sos>", "z9hG4bK-i", "1",
-		"Call-Info: <"+network+">;purpose=emergency-IncidentId\r\nContent-Type: application/sdp\r\n", sdp))
+		"Call-Info: <"+network+">;purpose=emergency-IncidentId, "+
+			"<urn:emergency:uid:callid:a56e556d871:bcf.example.org>;purpose=emergency-CallId\r\n"+
+			"Content-Type: application/sdp\r\n", sdp))
 	p.expect(180)
 
 	p.callID = "second@ims.example.com"
@@ -349,6 +351,10 @@ func TestCallsOpenIncidents(t *testing.T) {
 	if len(st.urns) != 2 || len(st.urns[0]) != 2 || st.urns[0][0] != network || st.urns[1][0] != "" ||
 		!emergency.ValidIncidentURN(st.urns[0][1]) || !strings.HasSuffix(st.urns[1][1], ":psap.test") {
 		t.Fatalf("incident URNs = %v", st.urns)
+	}
+
+	if got := st.calls[1].EmergencyID; got != "urn:emergency:uid:callid:a56e556d871:bcf.example.org" {
+		t.Fatalf("the network's call identifier = %q", got)
 	}
 }
 

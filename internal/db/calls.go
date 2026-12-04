@@ -40,6 +40,8 @@ type Call struct {
 	EndedAt     *time.Time
 	CutOffBy    string
 	CutOffAt    *time.Time
+	EmergencyID string
+	Contact     string
 	Reopened    bool
 }
 
@@ -55,7 +57,8 @@ type CallFilter struct {
 }
 
 const callColumns = `id, incident_id, (SELECT urn FROM incidents WHERE incidents.id = calls.incident_id), call_id, direction, callback_of, trunk, service, number, state, locations, placed_by,
-	answered_by, answered_at, end_code, created_at, updated_at, ended_at, cut_off_by, cut_off_at`
+	answered_by, answered_at, end_code, created_at, updated_at, ended_at, cut_off_by, cut_off_at,
+	coalesce(emergency_call_id, ''), coalesce(contact, '')`
 
 func scanCall(row scanner) (Call, error) {
 	var (
@@ -67,7 +70,7 @@ func scanCall(row scanner) (Call, error) {
 	)
 
 	if err := row.Scan(&c.ID, &c.IncidentID, &c.IncidentURN, &c.CallID, &c.Direction, &of, &c.Trunk, &c.Service, &c.Number, &c.State, &c.Locations,
-		&placed, &by, &answered, &ec, &created, &updated, &ended, &cutBy, &cutAt); err != nil {
+		&placed, &by, &answered, &ec, &created, &updated, &ended, &cutBy, &cutAt, &c.EmergencyID, &c.Contact); err != nil {
 		return Call{}, err
 	}
 
@@ -126,8 +129,9 @@ func (d *DB) InsertCall(ctx context.Context, c Call, urns ...string) (_ Call, er
 		}
 
 		res, err := tx.ExecContext(ctx, `INSERT INTO calls (incident_id, call_id, direction, callback_of, trunk, service, number, state,
-			locations, placed_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.IncidentID, c.CallID,
-			c.Direction, c.CallbackOf, c.Trunk, c.Service, c.Number, c.State, c.Locations, placed, now.UnixMilli(), now.UnixMilli())
+			locations, placed_by, created_at, updated_at, emergency_call_id, contact) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			c.IncidentID, c.CallID, c.Direction, c.CallbackOf, c.Trunk, c.Service, c.Number, c.State, c.Locations, placed,
+			now.UnixMilli(), now.UnixMilli(), nullableString(c.EmergencyID), nullableString(c.Contact))
 		if err != nil {
 			return Call{}, err
 		}

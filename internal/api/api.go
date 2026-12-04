@@ -19,6 +19,7 @@ import (
 
 type Config struct {
 	ElementID       string
+	AgencyID        string
 	Frontend        fs.FS
 	Ready           func(ctx context.Context) []Check
 	Metrics         prometheus.Gatherer
@@ -51,6 +52,10 @@ func NewHandler(cfg Config) http.Handler {
 
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+
+	if cfg.AgencyID == "" {
+		cfg.AgencyID = cfg.ElementID
 	}
 
 	a := newAuth(cfg)
@@ -152,7 +157,7 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/call-takers", permManageUsers, listCallTakers(a)},
 		{"PUT /api/v1/users/me/availability", permHandleIncidents, updateMyAvailability(a)},
 		{"PUT /api/v1/users/{email}/availability", permManageUsers, updateUserAvailability(a)},
-		{"GET /api/v1/incidents", permHandleIncidents, listIncidents(cfg)},
+		{"GET /api/v1/incidents", permReadIncidents, listIncidents(cfg)},
 		{"POST /api/v1/incidents", permHandleIncidents, createIncident(a)},
 		{"DELETE /api/v1/incidents", permConfigure, deleteIncidents(a)},
 		{"GET /api/v1/incidents/counts", permHandleIncidents, countIncidents(cfg)},
@@ -166,6 +171,8 @@ func routes(cfg Config, a *auth) []route {
 		{"PUT /api/v1/incidents/{id}/type", permHandleIncidents, setIncidentType(a)},
 		{"GET /api/v1/incidents/{id}/entries", permHandleIncidents, listIncidentEntries(cfg)},
 		{"GET /api/v1/incidents/{id}/notes", permHandleIncidents, listIncidentNotes(cfg)},
+		{"GET /IncidentData/v1/incidents/{id}", permReadIncidents, retrieveEIDO(a)},
+		{"GET /IncidentData/Versions", public, incidentDataVersions()},
 		{"POST /api/v1/incidents/{id}/notes", permHandleIncidents, addIncidentNote(a)},
 		{"POST /api/v1/incidents/{id}/close", permHandleIncidents, closeIncident(a)},
 		{"POST /api/v1/incidents/{id}/merge", permHandleIncidents, mergeIncident(a)},

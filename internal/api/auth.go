@@ -48,6 +48,7 @@ const public permission = ""
 const (
 	permSelf            permission = "user:self"
 	permHandleIncidents permission = "incidents:handle"
+	permReadIncidents   permission = "incidents:read"
 	permConfigure       permission = "settings:update"
 	permManageUsers     permission = "user:admin"
 	permReadProfiles    permission = "pprof:read"
@@ -55,14 +56,17 @@ const (
 	permUpdateOIDC      permission = "oidc:update"
 )
 
-var callTakerPermissions = []permission{permSelf, permHandleIncidents}
+var callTakerPermissions = []permission{permSelf, permHandleIncidents, permReadIncidents}
 
 var permissions = map[db.Role][]permission{
 	db.RoleAdmin: slices.Concat(callTakerPermissions, []permission{
 		permConfigure, permManageUsers, permReadProfiles, permReadOIDC, permUpdateOIDC,
 	}),
-	db.RoleCallTaker: callTakerPermissions,
+	db.RoleCallTaker:      callTakerPermissions,
+	db.RoleDispatchSystem: {permReadIncidents},
 }
+
+const dispatchNoLogin = "A dispatch system uses an API token, and has no password"
 
 func allowed(role db.Role, perm permission) bool {
 	return slices.Contains(permissions[role], perm)

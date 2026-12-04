@@ -281,6 +281,12 @@ var migrations = []string{
 		created_at INTEGER NOT NULL
 	);
 	CREATE INDEX incident_entries_incident_id ON incident_entries (incident_id, id);`,
+	`ALTER TABLE calls ADD COLUMN emergency_call_id TEXT;
+	ALTER TABLE calls ADD COLUMN contact TEXT;`,
+	`PRAGMA writable_schema = ON;
+	UPDATE sqlite_schema SET sql = replace(sql, 'CHECK (role_id IN (1, 2))', 'CHECK (role_id IN (1, 2, 3))')
+		WHERE type = 'table' AND name = 'users';
+	PRAGMA writable_schema = RESET;`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

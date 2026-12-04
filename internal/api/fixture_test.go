@@ -40,7 +40,7 @@ func testConfig(t *testing.T, store *db.DB) api.Config {
 
 	return api.Config{
 		Incidents: store, Queue: store, Texts: store, SMSCs: store, SIPTrunks: store, Calls: store, AML: store, Auth: store, Requests: api.NewRequestMetrics(),
-		Logger: slog.New(slog.DiscardHandler),
+		Logger: slog.New(slog.DiscardHandler), ElementID: "psap.test",
 	}
 }
 

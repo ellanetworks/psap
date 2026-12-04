@@ -26,6 +26,7 @@ const (
 
 type Config struct {
 	ElementID string    `yaml:"element_id"`
+	AgencyID  string    `yaml:"agency_id"`
 	Logging   Logging   `yaml:"logging"`
 	DB        DB        `yaml:"db"`
 	API       API       `yaml:"api"`
@@ -180,6 +181,12 @@ func Load(path string) (Config, error) {
 
 	cfg.ElementID = strings.ToLower(cfg.ElementID)
 
+	if cfg.AgencyID == "" {
+		cfg.AgencyID = cfg.ElementID
+	}
+
+	cfg.AgencyID = strings.ToLower(strings.TrimSuffix(cfg.AgencyID, "."))
+
 	if s := cfg.SIP; s != nil {
 		if err := s.resolveInterface(); err != nil {
 			return Config{}, err
@@ -210,6 +217,10 @@ func Load(path string) (Config, error) {
 func (c Config) validate() error {
 	if err := emergency.ValidElementID(c.ElementID); err != nil {
 		return fmt.Errorf("element_id %q must be a fully qualified domain name, such as psap.example.org", c.ElementID)
+	}
+
+	if err := emergency.ValidElementID(c.AgencyID); err != nil {
+		return fmt.Errorf("agency_id %q must be a fully qualified domain name, such as psap.example.org", c.AgencyID)
 	}
 
 	switch {

@@ -24,6 +24,7 @@ tags:
   - name: Queue
   - name: Call takers
   - name: Incidents
+  - name: Incident data
   - name: Calls
   - name: Texts
   - name: AML
@@ -2058,6 +2059,67 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /IncidentData/v1/incidents/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The incident tracking identifier, URL-encoded.
+    get:
+      tags: [Incident data]
+      operationId: retrieveEIDO
+      summary: Retrieve the EIDO of an incident
+      description: >-
+        Returns the incident as a NENA Emergency Incident Data Object (EIDO) 1.0, the EIDO Retrieval Service of
+        NENA-STA-024.1.1. The body is the EIDO itself, not wrapped in `result`.
+      parameters:
+        - name: Accept
+          in: header
+          required: false
+          schema:
+            type: string
+            example: 'application/emergency.eido+json; version="1"'
+          description: The EIDO major versions the client supports. Default version 1.
+      responses:
+        "200":
+          description: The EIDO
+          content:
+            application/emergency.eido+json:
+              schema:
+                type: object
+                description: An EIDO as defined by NENA-STA-021.1b.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "406":
+          description: None of the requested EIDO versions is supported.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /IncidentData/Versions:
+    get:
+      tags: [Incident data]
+      operationId: getIncidentDataVersions
+      security: []
+      summary: List the versions of the incident data service
+      description: The NENA i3 Versions entry point. The body is not wrapped in `result`.
+      responses:
+        "200":
+          description: The versions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceVersions"
+
   /api/v1/livez:
     get:
       tags: [Status]
@@ -2503,6 +2565,25 @@ components:
       type: string
       enum: [responders_requested, transferred, handled, information, duplicate, cancelled, misdial, no_contact,
         misuse, test]
+    ServiceVersions:
+      type: object
+      required: [fingerprint, versions]
+      properties:
+        fingerprint:
+          type: string
+          description: The Ella PSAP release.
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceVersion"
+    ServiceVersion:
+      type: object
+      required: [major, minor]
+      properties:
+        major:
+          type: integer
+        minor:
+          type: integer
     IncidentCode:
       type: object
       required: [code, label]
