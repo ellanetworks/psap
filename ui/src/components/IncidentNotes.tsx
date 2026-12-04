@@ -3,16 +3,19 @@ import {
   Alert,
   Box,
   Button,
+  FormHelperText,
   Paper,
   TextField,
   Typography,
 } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import ChangeEntry from "@/components/ChangeEntry";
 import { EntriesSkeleton } from "@/components/IncidentSkeletons";
 import PanelHeader, { PANEL_SX } from "@/components/PanelHeader";
 import { errorMessage } from "@/contexts/SnackbarContext";
 import {
   addIncidentNote,
+  listIncidentEntries,
   listIncidentNotes,
   MAX_NOTE_LENGTH,
   type Incident,
@@ -31,10 +34,20 @@ export default function IncidentNotes({ incident }: { incident: Incident }) {
     queryFn: () => listIncidentNotes(incidentId),
     refetchInterval: merged ? false : NOTES_REFRESH_MS,
   });
+  const changes = useQuery({
+    queryKey: ["incidents", incidentId, "entries"],
+    queryFn: () => listIncidentEntries(incidentId),
+    refetchInterval: merged ? false : NOTES_REFRESH_MS,
+  });
   const [draft, setDraft] = useState("");
   const end = useRef<HTMLDivElement>(null);
-  const list = notes.data ?? [];
+  const list = [
+    ...(notes.data ?? []).map((n) => ({ at: n.created_at, note: n })),
+    ...(changes.data ?? []).map((c, i) => ({ at: c.created_at, change: c, i })),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const count = list.length;
+  const pending = notes.isPending || changes.isPending;
+  const error = notes.error ?? changes.error;
 
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
@@ -55,8 +68,8 @@ export default function IncidentNotes({ incident }: { incident: Incident }) {
   };
 
   return (
-    <Paper variant="outlined" aria-label="Notes" sx={PANEL_SX}>
-      <PanelHeader title="Notes" />
+    <Paper variant="outlined" aria-label="Notes and history" sx={PANEL_SX}>
+      <PanelHeader title="Notes and history" />
       <Box
         role="log"
         aria-label="Notes of the incident"
@@ -70,12 +83,16 @@ export default function IncidentNotes({ incident }: { incident: Incident }) {
           minHeight: 120,
         }}
       >
-        {notes.isError && <Alert severity="error">{notes.error.message}</Alert>}
-        {list.map((n) => (
-          <NoteEntry key={n.id} note={n} />
-        ))}
-        {notes.isPending && <EntriesSkeleton rows={2} />}
-        {count === 0 && !notes.isPending && (
+        {error && <Alert severity="error">{error.message}</Alert>}
+        {list.map((e) =>
+          "note" in e ? (
+            <NoteEntry key={`note-${e.note.id}`} note={e.note} />
+          ) : (
+            <ChangeEntry key={`change-${e.i}`} change={e.change} />
+          ),
+        )}
+        {pending && <EntriesSkeleton rows={2} />}
+        {count === 0 && !pending && (
           <Typography variant="body2" color="textSecondary">
             No note yet.
           </Typography>
@@ -95,7 +112,8 @@ export default function IncidentNotes({ incident }: { incident: Incident }) {
             p: 2,
             borderTop: 1,
             borderColor: "divider",
-            alignItems: "flex-start",
+            alignItems: "stretch",
+            flexWrap: "wrap",
           }}
         >
           <TextField
@@ -104,9 +122,8 @@ export default function IncidentNotes({ incident }: { incident: Incident }) {
             onChange={(e) => setDraft(e.target.value)}
             multiline
             maxRows={6}
-            fullWidth
+            sx={{ flex: "1 1 0", minWidth: 0 }}
             error={add.isError}
-            helperText={add.isError ? errorMessage(add.error) : undefined}
             slotProps={{ htmlInput: { maxLength: MAX_NOTE_LENGTH } }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
@@ -119,10 +136,15 @@ export default function IncidentNotes({ incident }: { incident: Incident }) {
             type="submit"
             variant="contained"
             disabled={!ready}
-            sx={{ mt: 1, flexShrink: 0 }}
+            sx={{ flexShrink: 0 }}
           >
             Add
           </Button>
+          {add.isError && (
+            <FormHelperText error sx={{ flexBasis: "100%", mt: 0, mx: 1.75 }}>
+              {errorMessage(add.error)}
+            </FormHelperText>
+          )}
         </Box>
       )}
     </Paper>

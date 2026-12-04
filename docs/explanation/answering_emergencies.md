@@ -14,9 +14,11 @@ Every available call taker hears every waiting emergency, and the first to answe
 
 The ring cannot be muted, because a muted ring is how an emergency gets missed. A call taker who cannot answer becomes not available instead. Unlike a mute, that state is shared: admins see who is available, and when nobody online is. The last available call taker is asked before becoming not available.
 
-## Abandoned calls stay listed
+## Abandoned and cut-off calls stay listed
 
-NENA-STA-020.2 requires an attempt to reach every caller who hung up before an answer. An abandoned call therefore stays listed until someone calls or texts that caller back, a later call from them is answered, or the incident is closed. It does not ring, because the caller is no longer waiting on the line.
+NENA-STA-020.2 requires an attempt to reach every caller who hung up before an answer, or whose call was cut off. An abandoned or cut-off call therefore stays listed until someone calls or texts that caller back, a later call from them is answered, or the incident is closed. It does not ring, because the caller is no longer waiting on the line.
+
+Only the call taker can tell a call that was cut off from one that was over, so the call taker marks it.
 
 ## Why a browser can miss an emergency
 

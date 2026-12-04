@@ -43,6 +43,8 @@ const abandoned: Call = {
   created_at: "2026-12-01T10:00:00Z",
   updated_at: "2026-12-01T10:00:10Z",
   ended_at: "2026-12-01T10:00:10Z",
+  cut_off_by: null,
+  cut_off_at: null,
 };
 
 const callback: Call = {
@@ -84,6 +86,17 @@ const report: AMLReport = {
   method: "G",
 };
 
+const codes = {
+  types: [
+    { code: "CARDIAC", label: "Cardiac Problems" },
+    { code: "FSTRU", label: "Includes Sheds, Attached Garages, House Fires" },
+  ],
+  dispositions: [
+    { code: "handled", label: "Handled by the call taker" },
+    { code: "misdial", label: "Misdial, no emergency" },
+  ],
+};
+
 function serve(
   overrides: Record<string, (url: URL, init?: RequestInit) => Response> = {},
   calls: Call[] = [abandoned, callback],
@@ -99,6 +112,9 @@ function serve(
         json(200, { result: { items: aml } }),
       [incidentAPI(incident.id, "/notes")]: () =>
         json(200, { result: { items: [] } }),
+      [incidentAPI(incident.id, "/entries")]: () =>
+        json(200, { result: { items: [] } }),
+      "/api/v1/incidents/codes": () => json(200, { result: codes }),
       "/api/v1/incidents": () => json(200, { result: { items: [incident] } }),
       ...overrides,
     }),
@@ -493,9 +509,11 @@ describe("Incident", () => {
     );
     expect(await field("Caller")).toBe("+15555550100");
     expect(await field("Service")).toBe("Police");
-    expect(await field("Open for")).toMatch(
+    expect(await field("Duration")).toMatch(
       /^(\d+ h \d\d min|(\d+ min )?\d+ s)$/,
     );
+    expect(await field("Closed")).toBe("—");
+    expect(await field("Disposition")).toBe("—");
     expect(screen.getByText("Open")).toBeInTheDocument();
   });
 
@@ -514,11 +532,9 @@ describe("Incident", () => {
 
     renderIncident();
 
-    expect(await field("Lasted")).toBe("32 minutes");
+    expect(await field("Duration")).toBe("32 minutes");
     expect(await field("Closed")).toMatch(/ by taker@example\.com$/);
-    expect(
-      screen.queryByText("Open for", { selector: "dt" }),
-    ).not.toBeInTheDocument();
+    expect(await field("On the call")).toBe("—");
   });
 
   it("links to another open incident of the caller", async () => {
@@ -604,7 +620,7 @@ describe("Incident", () => {
       name: "Emergency location",
     });
     expect(within(block).getByText("Not set.")).toBeInTheDocument();
-    fireEvent.click(within(block).getByRole("button", { name: "Set" }));
+    fireEvent.click(within(block).getByRole("button", { name: "Change" }));
 
     const dialog = await screen.findByRole("dialog");
     const type = (label: string, value: string) =>
@@ -640,7 +656,7 @@ describe("Incident", () => {
     const block = await screen.findByRole("region", {
       name: "Emergency location",
     });
-    fireEvent.click(within(block).getByRole("button", { name: "Set" }));
+    fireEvent.click(within(block).getByRole("button", { name: "Change" }));
     const picker = await screen.findByRole("combobox", {
       name: "Start from a caller location",
     });
@@ -760,11 +776,56 @@ describe("Incident", () => {
     const block = await screen.findByRole("region", {
       name: "Emergency location",
     });
-    expect(within(block).queryByRole("button")).not.toBeInTheDocument();
+    for (const name of ["Verify", "Clear", "Change"])
+      expect(within(block).getByRole("button", { name })).toBeDisabled();
   });
 
-  it("closes the incident", async () => {
-    const close = vi.fn(() =>
+  it("marks an answered call as cut off", async () => {
+    const answered: Call = {
+      ...abandoned,
+      state: "ended",
+      answered_by: "taker@example.com",
+      answered_at: "2026-12-01T10:00:05Z",
+    };
+    const cut = vi.fn(() =>
+      json(200, {
+        result: { ...answered, cut_off_by: "taker@example.com" },
+      }),
+    );
+    serve({ "/api/v1/calls/7/cut-off": cut }, [answered]);
+
+    renderIncident();
+
+    const row = await screen.findByRole("article", { name: "Call 7" });
+    fireEvent.click(within(row).getByRole("button", { name: "Cut off" }));
+
+    await waitFor(() => expect(cut).toHaveBeenCalled());
+  });
+
+  it("shows a call marked cut off", async () => {
+    serve({}, [
+      {
+        ...abandoned,
+        state: "ended",
+        answered_by: "taker@example.com",
+        answered_at: "2026-12-01T10:00:05Z",
+        cut_off_by: "taker@example.com",
+        cut_off_at: "2026-12-01T10:01:00Z",
+      },
+    ]);
+
+    renderIncident();
+
+    const row = await screen.findByRole("article", { name: "Call 7" });
+    expect(within(row).getByText("Cut off")).toBeInTheDocument();
+    expect(
+      within(row).getByText(/marked cut off by taker@example\.com/),
+    ).toBeInTheDocument();
+    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("closes the incident with a disposition", async () => {
+    const close = vi.fn((_url: URL, _init?: RequestInit) =>
       json(200, { result: { ...incident, state: "closed" } }),
     );
     serve({ [incidentAPI(incident.id, "/close")]: close });
@@ -774,9 +835,121 @@ describe("Incident", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Close incident" }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "Close" });
+    expect(confirm).toBeDisabled();
+
+    fireEvent.mouseDown(within(dialog).getByRole("combobox"));
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Misdial, no emergency" }),
+    );
+    fireEvent.change(within(dialog).getByLabelText("Closing note"), {
+      target: { value: " Wrong number " },
+    });
+    fireEvent.click(confirm);
 
     await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(JSON.parse(String(close.mock.calls[0][1]?.body))).toEqual({
+      disposition: "misdial",
+      note: "Wrong number",
+    });
+  });
+
+  it("sets the type", async () => {
+    const put = vi.fn((_url: URL, _init?: RequestInit) =>
+      json(200, { result: incident }),
+    );
+    serve({ [incidentAPI(incident.id, "/type")]: put });
+
+    renderIncident();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Change type" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Type"), {
+      target: { value: "fstru" },
+    });
+    fireEvent.click(await screen.findByRole("option", { name: /House Fires/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    expect(JSON.parse(String(put.mock.calls[0][1]?.body))).toEqual({
+      type: "FSTRU",
+    });
+  });
+
+  it("shows the type, the disposition and the history", async () => {
+    serve({
+      [incidentAPI(incident.id)]: () =>
+        json(200, {
+          result: {
+            ...incident,
+            state: "closed",
+            closed_at: "2026-12-01T10:10:00Z",
+            closed_by: "taker@example.com",
+            type: "CARDIAC",
+            type_label: "Cardiac Problems",
+            disposition: "handled",
+            disposition_label: "Handled by the call taker",
+          },
+        }),
+      [incidentAPI(incident.id, "/entries")]: () =>
+        json(200, {
+          result: {
+            items: [
+              {
+                kind: "type",
+                actor: "taker@example.com",
+                code: "CARDIAC",
+                label: "Cardiac Problems",
+                incident: null,
+                location: null,
+                created_at: "2026-12-01T10:03:00Z",
+              },
+              {
+                kind: "closed",
+                actor: "taker@example.com",
+                code: "handled",
+                label: "Handled by the call taker",
+                incident: null,
+                location: null,
+                created_at: "2026-12-01T10:10:00Z",
+              },
+              {
+                kind: "reopened",
+                actor: null,
+                code: null,
+                label: null,
+                incident: null,
+                location: null,
+                created_at: "2026-12-01T10:11:00Z",
+              },
+            ],
+          },
+        }),
+    });
+
+    renderIncident();
+
+    expect(await field("Type")).toBe("Cardiac Problems");
+    expect(await field("Disposition")).toBe("Handled by the call taker");
+    expect(screen.getByRole("button", { name: "Change type" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Merge with…" })).toBeDisabled();
+    expect(screen.getByLabelText("Reply")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    const log = screen.getByRole("log", { name: "Notes of the incident" });
+    expect(
+      await within(log).findByText(
+        /^Type set to Cardiac Problems by taker@example\.com/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(log).getByText(
+        /^Closed by taker@example\.com: Handled by the call taker/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(log).getByText(/^Reopened by a new call or text/),
+    ).toBeInTheDocument();
   });
 
   it("reopens a closed incident", async () => {
@@ -799,6 +972,8 @@ describe("Incident", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Reopen incident" }),
     );
+    expect(reopen).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Reopen" }));
 
     await waitFor(() => expect(reopen).toHaveBeenCalled());
     expect(

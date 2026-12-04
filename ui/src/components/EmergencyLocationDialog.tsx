@@ -172,11 +172,7 @@ export default function EmergencyLocationDialog({
 
   return (
     <EditDialog
-      title={
-        incident.location
-          ? "Change emergency location"
-          : "Set emergency location"
-      }
+      title="Change emergency location"
       valid={valid}
       pending={save.isPending}
       error={save.error}

@@ -2,14 +2,17 @@ import { useState } from "react";
 import { Alert, Box, Button, Skeleton, Stack } from "@mui/material";
 import ReplayIcon from "@mui/icons-material/Replay";
 import MergeIcon from "@mui/icons-material/CallMerge";
+import LabelIcon from "@mui/icons-material/LabelOutlined";
 import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import CallControls from "@/components/CallControls";
+import CloseIncidentDialog from "@/components/CloseIncidentDialog";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import IncidentHistory from "@/components/IncidentHistory";
 import IncidentLocation from "@/components/IncidentLocation";
 import IncidentNotes from "@/components/IncidentNotes";
+import IncidentTypeDialog from "@/components/IncidentTypeDialog";
 import {
   EntriesSkeleton,
   LocationSkeleton,
@@ -19,10 +22,9 @@ import {
 import MergeDialog from "@/components/MergeDialog";
 import PageHeader from "@/components/PageHeader";
 import { IncidentBadges, IncidentFacts } from "@/components/IncidentSummary";
-import { errorMessage, useSnackbar } from "@/contexts/SnackbarContext";
+import { errorMessage } from "@/contexts/SnackbarContext";
 import { isLive, listIncidentCalls, type Call } from "@/queries/calls";
 import {
-  closeIncident,
   getIncident,
   incidentPath,
   reopenIncident,
@@ -33,6 +35,12 @@ import {
 export const INCIDENT_REFRESH_MS = 2000;
 
 const MIN_PANEL_HEIGHT = 480;
+
+const HIDDEN = {
+  "aria-hidden": true,
+  tabIndex: -1,
+  sx: { visibility: "hidden" },
+} as const;
 
 const dialable = (c: Call) => c.direction === "in" && /^\+[0-9]/.test(c.number);
 
@@ -45,24 +53,17 @@ function IncidentActions({
 }) {
   const client = useQueryClient();
   const navigate = useNavigate();
-  const { showSnackbar } = useSnackbar();
   const [closing, setClosing] = useState(false);
   const [merging, setMerging] = useState(false);
-
-  const close = useMutation({
-    mutationFn: () => closeIncident(incident.id),
-    onSuccess: () => {
-      setClosing(false);
-      void client.invalidateQueries({ queryKey: ["incidents"] });
-    },
-  });
+  const [typing, setTyping] = useState(false);
+  const [reopening, setReopening] = useState(false);
 
   const reopen = useMutation({
     mutationFn: () => reopenIncident(incident.id),
     onSuccess: () => {
+      setReopening(false);
       void client.invalidateQueries({ queryKey: ["incidents"] });
     },
-    onError: (err) => showSnackbar(errorMessage(err), "error"),
   });
 
   if (incident.state === "merged") return null;
@@ -78,39 +79,70 @@ function IncidentActions({
         aria-label="Incident actions"
         sx={{ flexWrap: "wrap" }}
       >
-        {open ? (
-          <>
-            <Button
-              variant="outlined"
-              color="inherit"
-              startIcon={<MergeIcon />}
-              onClick={() => setMerging(true)}
-            >
-              Merge with…
-            </Button>
-            <Button
-              variant="outlined"
-              color="inherit"
-              startIcon={<TaskAltIcon />}
-              disabled={live !== undefined}
-              title={live ? "End the call in progress first." : undefined}
-              onClick={() => setClosing(true)}
-            >
-              Close incident
-            </Button>
-          </>
-        ) : (
+        <Button
+          variant="outlined"
+          color="inherit"
+          startIcon={<LabelIcon />}
+          disabled={!open}
+          onClick={() => setTyping(true)}
+        >
+          Change type
+        </Button>
+        <Button
+          variant="outlined"
+          color="inherit"
+          startIcon={<MergeIcon />}
+          disabled={!open}
+          onClick={() => setMerging(true)}
+        >
+          Merge with…
+        </Button>
+        <Box sx={{ display: "grid", "& > *": { gridArea: "1 / 1" } }}>
+          <Button
+            variant="outlined"
+            color="inherit"
+            startIcon={<TaskAltIcon />}
+            disabled={!open || live !== undefined}
+            title={open && live ? "End the call in progress first." : undefined}
+            onClick={() => setClosing(true)}
+            {...(!open && HIDDEN)}
+          >
+            Close incident
+          </Button>
           <Button
             variant="outlined"
             color="inherit"
             startIcon={<ReplayIcon />}
-            disabled={reopen.isPending}
-            onClick={() => reopen.mutate()}
+            disabled={open}
+            onClick={() => setReopening(true)}
+            {...(open && HIDDEN)}
           >
             Reopen incident
           </Button>
-        )}
+        </Box>
       </Stack>
+      {reopening && (
+        <ConfirmDialog
+          title={`Reopen incident ${shortId(incident.id)}?`}
+          description="Reopen it when the emergency is not over."
+          confirmLabel="Reopen"
+          pendingLabel="Reopening…"
+          confirmColor="success"
+          pending={reopen.isPending}
+          onConfirm={() => reopen.mutate()}
+          onClose={() => setReopening(false)}
+        >
+          {reopen.isError && (
+            <Alert severity="error">{errorMessage(reopen.error)}</Alert>
+          )}
+        </ConfirmDialog>
+      )}
+      {typing && (
+        <IncidentTypeDialog
+          incident={incident}
+          onClose={() => setTyping(false)}
+        />
+      )}
       {merging && (
         <MergeDialog
           incident={incident}
@@ -123,19 +155,10 @@ function IncidentActions({
         />
       )}
       {closing && (
-        <ConfirmDialog
-          title={`Close incident ${shortId(incident.id)}?`}
-          description="A call or text from this caller after closing opens a new incident."
-          confirmLabel="Close"
-          pendingLabel="Closing…"
-          pending={close.isPending}
-          onConfirm={() => close.mutate()}
+        <CloseIncidentDialog
+          incident={incident}
           onClose={() => setClosing(false)}
-        >
-          {close.isError && (
-            <Alert severity="error">{errorMessage(close.error)}</Alert>
-          )}
-        </ConfirmDialog>
+        />
       )}
     </>
   );
@@ -262,7 +285,7 @@ export default function Incident() {
             {i ? (
               <IncidentNotes incident={i} />
             ) : (
-              <PanelSkeleton title="Notes">
+              <PanelSkeleton title="Notes and history">
                 <EntriesSkeleton rows={2} />
               </PanelSkeleton>
             )}

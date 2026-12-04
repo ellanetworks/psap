@@ -100,7 +100,7 @@ export default function PageHeader({
           )}
           {badges}
         </Box>
-        {!filters && action}
+        {action}
       </Box>
       {description && (
         <Typography
@@ -134,7 +134,6 @@ export default function PageHeader({
           >
             {filters}
           </Box>
-          {action}
         </Box>
       )}
     </Box>

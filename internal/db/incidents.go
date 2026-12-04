@@ -46,6 +46,8 @@ type Incident struct {
 	LastAt     time.Time
 	Location   *EmergencyLocation
 	Caller     *CallerLocation
+	Type       string
+	Dispose    string
 }
 
 type IncidentFilter struct {
@@ -76,7 +78,7 @@ const incidentColumns = `i.id, i.urn, i.state, i.merged_into,
 		coalesce((SELECT max(created_at) FROM incident_notes WHERE incident_id = i.id), 0)),
 	(SELECT json_object('location', json(location), 'set_by', set_by, 'set_at', created_at) FROM incident_locations
 		WHERE incident_id = i.id ORDER BY id DESC LIMIT 1),
-	` + callerLocation
+	` + callerLocation + `, coalesce(i.type, ''), coalesce(i.disposition, '')`
 
 func scanIncident(row scanner) (Incident, error) {
 	var (
@@ -90,7 +92,7 @@ func scanIncident(row scanner) (Incident, error) {
 	)
 
 	if err := row.Scan(&i.ID, &i.URN, &i.State, &merged, &i.MergedURN, &closedBy, &created, &updated, &closed, &numbers, &i.Calls,
-		&i.Texts, &ringing, &live, &i.LastCall, &lastAt, &emergency, &caller); err != nil {
+		&i.Texts, &ringing, &live, &i.LastCall, &lastAt, &emergency, &caller, &i.Type, &i.Dispose); err != nil {
 		return Incident{}, err
 	}
 
@@ -157,10 +159,11 @@ func openIncident(ctx context.Context, tx querier, urns []string, now int64) (in
 			return id, false, touch(ctx, tx, id, now)
 		}
 
-		_, err = tx.ExecContext(ctx, `UPDATE incidents SET state = ?, closed_by = NULL, closed_at = NULL, updated_at = ?
-			WHERE id = ?`, IncidentOpen, now, id)
+		if err := reopen(ctx, tx, id, nil, now); err != nil {
+			return 0, false, err
+		}
 
-		return id, true, err
+		return id, true, nil
 	}
 
 	return 0, false, ErrNoIncidentURN
@@ -310,6 +313,9 @@ func (d *DB) ListIncidents(ctx context.Context, f IncidentFilter) (_ []Incident,
 			args = append(args, numLike, numLike, numLike)
 		}
 
+		cond = append(cond, `i.type = ? COLLATE NOCASE`)
+		args = append(args, q)
+
 		where = append(where, "("+strings.Join(cond, " OR ")+")")
 	}
 
@@ -342,7 +348,8 @@ func (d *DB) ListIncidents(ctx context.Context, f IncidentFilter) (_ []Incident,
 	return out, nil
 }
 
-func (d *DB) CloseIncident(ctx context.Context, id int64, by string) (err error) {
+// NENA-STA-020.2 section 5.4.3
+func (d *DB) CloseIncident(ctx context.Context, id int64, by, disposition, note string) (err error) {
 	ctx, done := d.observe(ctx, "CloseIncident", poolWrite)
 	defer done(&err)
 
@@ -362,14 +369,33 @@ func (d *DB) CloseIncident(ctx context.Context, id int64, by string) (err error)
 			return ErrIncidentLive
 		}
 
-		_, err = tx.ExecContext(ctx, `UPDATE incidents SET state = ?, closed_by = ?, closed_at = ?, updated_at = ?
-			WHERE id = ?`, IncidentClosed, by, now, now, id)
+		if note != "" {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO incident_notes (incident_id, author, text, created_at)
+				VALUES (?, ?, ?, ?)`, id, by, note, now); err != nil {
+				return checked(err)
+			}
+		}
 
-		return err
+		if _, err := tx.ExecContext(ctx, `UPDATE incidents SET state = ?, closed_by = ?, closed_at = ?, disposition = ?,
+			updated_at = ? WHERE id = ?`, IncidentClosed, by, now, disposition, now, id); err != nil {
+			return checked(err)
+		}
+
+		return addEntry(ctx, tx, id, EntryClosed, &by, disposition, now)
 	})
 }
 
-func (d *DB) ReopenIncident(ctx context.Context, id int64) (err error) {
+func reopen(ctx context.Context, tx querier, id int64, by *string, now int64) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE incidents SET state = ?, closed_by = NULL, closed_at = NULL, updated_at = ?
+		WHERE id = ?`, IncidentOpen, now, id); err != nil {
+		return err
+	}
+
+	return addEntry(ctx, tx, id, EntryReopened, by, "", now)
+}
+
+// NENA-STA-010.3e section 4.12.3.7
+func (d *DB) ReopenIncident(ctx context.Context, id int64, by string) (err error) {
 	ctx, done := d.observe(ctx, "ReopenIncident", poolWrite)
 	defer done(&err)
 
@@ -391,10 +417,7 @@ func (d *DB) ReopenIncident(ctx context.Context, id int64) (err error) {
 			return ErrIncidentMerged
 		}
 
-		_, err = tx.ExecContext(ctx, `UPDATE incidents SET state = ?, closed_by = NULL, closed_at = NULL, updated_at = ?
-			WHERE id = ?`, IncidentOpen, now, id)
-
-		return err
+		return reopen(ctx, tx, id, &by, now)
 	})
 }
 
@@ -487,10 +510,32 @@ func (d *DB) MergeIncident(ctx context.Context, id, with int64, by string) (_ in
 			return 0, err
 		}
 
-		_, err := tx.ExecContext(ctx, `UPDATE incidents SET state = ?, merged_into = ?, closed_by = ?, closed_at = ?,
-			updated_at = ? WHERE id = ?`, IncidentMerged, into, by, now, now, from)
+		var urn string
 
-		return into, err
+		if err := tx.QueryRowContext(ctx, `SELECT urn FROM incidents WHERE id = ?`, from).Scan(&urn); err != nil {
+			return 0, err
+		}
+
+		var inherited sql.NullString
+
+		if err := tx.QueryRowContext(ctx, `UPDATE incidents SET type = (SELECT type FROM incidents WHERE id = ?)
+			WHERE id = ? AND type IS NULL AND (SELECT type FROM incidents WHERE id = ?) IS NOT NULL RETURNING type`,
+			from, into, from).Scan(&inherited); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return 0, err
+		}
+
+		if inherited.Valid {
+			if err := addEntry(ctx, tx, into, EntryType, &by, inherited.String, now); err != nil {
+				return 0, err
+			}
+		}
+
+		if _, err := tx.ExecContext(ctx, `UPDATE incidents SET state = ?, merged_into = ?, closed_by = ?, closed_at = ?,
+			updated_at = ? WHERE id = ?`, IncidentMerged, into, by, now, now, from); err != nil {
+			return 0, err
+		}
+
+		return into, addEntry(ctx, tx, into, EntryMerged, &by, urn, now)
 	})
 }
 

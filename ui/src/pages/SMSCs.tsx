@@ -191,7 +191,7 @@ export default function SMSCs() {
       {deleting && (
         <ConfirmDialog
           title={`Delete ${deleting}?`}
-          description="Ella PSAP unbinds from the SMSC and deletes it."
+          description="Texts and handset locations from this SMSC stop arriving."
           confirmLabel="Delete"
           pendingLabel="Deleting…"
           pending={remove.isPending}

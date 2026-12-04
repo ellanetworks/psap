@@ -159,7 +159,7 @@ describe("queue alerts", () => {
     renderAlerts();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "1 abandoned, not called back",
+      "1 not called back",
     );
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
@@ -259,7 +259,7 @@ describe("queue alerts", () => {
     renderAlerts();
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "An abandoned call is not called back yet.",
+      "A caller is not called back yet.",
     );
   });
 

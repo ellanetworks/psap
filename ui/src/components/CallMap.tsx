@@ -5,8 +5,8 @@ import "leaflet/dist/leaflet.css";
 import type { Shape } from "@/queries/calls";
 import { centroid, outline } from "@/utils/shapes";
 
-const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const ATTRIBUTION =
+export const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+export const ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 export const NETWORK_COLOR = "#C62828";
 export const HANDSET_COLOR = "#1565C0";

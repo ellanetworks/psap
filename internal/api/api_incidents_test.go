@@ -13,6 +13,8 @@ import (
 	"github.com/ellanetworks/psap/internal/db"
 )
 
+const closeBody = `{"disposition": "handled"}`
+
 func TestIncidents(t *testing.T) {
 	t.Parallel()
 
@@ -79,7 +81,7 @@ func TestIncidents(t *testing.T) {
 		t.Fatalf("search by URN = %+v", found)
 	}
 
-	callError(t, h, http.MethodPost, path(firstURN, "/close"), "", http.StatusConflict)
+	callError(t, h, http.MethodPost, path(firstURN, "/close"), closeBody, http.StatusConflict)
 
 	merged := call[api.Incident](t, h, http.MethodPost, path(firstURN, "/merge"),
 		`{"with": "`+secondURN+`"}`, http.StatusOK)
@@ -109,7 +111,7 @@ func TestIncidents(t *testing.T) {
 		}
 	}
 
-	closed := call[api.Incident](t, h, http.MethodPost, path(firstURN, "/close"), "", http.StatusOK)
+	closed := call[api.Incident](t, h, http.MethodPost, path(firstURN, "/close"), closeBody, http.StatusOK)
 	if closed.State != "closed" || closed.ClosedAt == nil || closed.Live {
 		t.Fatalf("closed = %+v", closed)
 	}
@@ -121,7 +123,7 @@ func TestIncidents(t *testing.T) {
 
 	callError(t, h, http.MethodPost, path(firstURN, "/reopen"), "", http.StatusConflict)
 	callError(t, h, http.MethodPost, path(secondURN, "/reopen"), "", http.StatusConflict)
-	call[api.Incident](t, h, http.MethodPost, path(firstURN, "/close"), "", http.StatusOK)
+	call[api.Incident](t, h, http.MethodPost, path(firstURN, "/close"), closeBody, http.StatusOK)
 
 	if counts := call[api.IncidentCounts](t, h, http.MethodGet, "/api/v1/incidents/counts", "", http.StatusOK); counts !=
 		(api.IncidentCounts{}) {
@@ -132,12 +134,12 @@ func TestIncidents(t *testing.T) {
 		method, path, body string
 		want               int
 	}{
-		{http.MethodPost, path(firstURN, "/close"), "", http.StatusConflict},
+		{http.MethodPost, path(firstURN, "/close"), closeBody, http.StatusConflict},
 		{http.MethodPost, path(firstURN, "/merge"), `{"with": "` + secondURN + `"}`, http.StatusConflict},
 		{http.MethodPost, path(firstURN, "/merge"), `{"with": "urn:emergency:uid:incidentid:0000000000:x"}`, http.StatusBadRequest},
 		{http.MethodPost, path(firstURN, "/merge"), `{"with": 2}`, http.StatusBadRequest},
 		{http.MethodPost, path(firstURN, "/merge"), `{}`, http.StatusBadRequest},
-		{http.MethodPost, path("urn:emergency:uid:incidentid:0000000000:x", "/close"), "", http.StatusNotFound},
+		{http.MethodPost, path("urn:emergency:uid:incidentid:0000000000:x", "/close"), closeBody, http.StatusNotFound},
 		{http.MethodGet, path("urn:emergency:uid:incidentid:0000000000:x", ""), "", http.StatusNotFound},
 		{http.MethodGet, "/api/v1/incidents/x", "", http.StatusNotFound},
 		{http.MethodGet, "/api/v1/incidents?state=lost", "", http.StatusBadRequest},

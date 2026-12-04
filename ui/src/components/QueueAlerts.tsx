@@ -124,8 +124,7 @@ export default function QueueAlerts() {
             aria-hidden="true"
             sx={{ fontWeight: late ? 700 : undefined }}
           >{` · ${count > 1 ? "oldest " : ""}${formatWait(longest)}`}</Box>
-          {abandoned.length > 0 &&
-            ` · ${abandoned.length} abandoned, not called back`}
+          {abandoned.length > 0 && ` · ${abandoned.length} not called back`}
           {soundOff && ` · ${soundOff}`}
         </>
       ),
@@ -133,7 +132,7 @@ export default function QueueAlerts() {
   } else if (abandoned.length > 0) {
     banner = {
       severity: "warning",
-      text: `${abandoned.length === 1 ? "An abandoned call is" : `${abandoned.length} abandoned calls are`} not called back yet.${soundOff && ` ${soundOff}`}`,
+      text: `${abandoned.length === 1 ? "A caller is" : `${abandoned.length} callers are`} not called back yet.${soundOff && ` ${soundOff}`}`,
     };
   } else if (soundOff) {
     banner = { severity: "warning", text: soundOff };

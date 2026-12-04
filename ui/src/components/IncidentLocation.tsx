@@ -18,6 +18,7 @@ import EmergencyLocationDialog, {
   type StartOption,
 } from "@/components/EmergencyLocationDialog";
 import { LocationSkeleton } from "@/components/IncidentSkeletons";
+import MapKey from "@/components/MapKey";
 import PanelHeader, { PANEL_SX } from "@/components/PanelHeader";
 import CallMap, {
   EMERGENCY_COLOR,
@@ -149,19 +150,6 @@ function Details({
   );
 }
 
-function Key({ color, label }: { color: string; label: string }) {
-  return (
-    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-      <Box
-        sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: color }}
-      />
-      <Typography variant="body2" color="textSecondary">
-        {label}
-      </Typography>
-    </Stack>
-  );
-}
-
 function rows(l: CallLocation, now: number): [string, string][] {
   const out: [string, string][] = [];
   if (l.shape) {
@@ -238,38 +226,45 @@ function EmergencyBlock({
           Emergency location
         </Typography>
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-          {l && (
-            <Button
-              size="small"
-              variant="outlined"
-              color={l.verified ? "success" : "inherit"}
-              aria-pressed={l.verified}
-              disabled={!open || verify.isPending}
-              onClick={() => verify.mutate(!l.verified)}
-            >
-              {l.verified ? "Verified" : "Verify"}
-            </Button>
-          )}
-          {open && l && (
-            <Button
-              size="small"
-              variant="outlined"
-              color="inherit"
-              onClick={() => setClearing(true)}
-            >
-              Clear
-            </Button>
-          )}
-          {open && (
-            <Button
-              size="small"
-              variant="outlined"
-              color="inherit"
-              onClick={onEdit}
-            >
-              {l ? "Change" : "Set"}
-            </Button>
-          )}
+          <Button
+            size="small"
+            variant="outlined"
+            color={l?.verified ? "success" : "inherit"}
+            aria-pressed={l?.verified ?? false}
+            disabled={!open || !l || verify.isPending}
+            onClick={() => verify.mutate(!l?.verified)}
+          >
+            <Box component="span" sx={{ display: "grid" }}>
+              <Box component="span" sx={{ gridArea: "1 / 1" }}>
+                {l?.verified ? "Verified" : "Verify"}
+              </Box>
+              <Box
+                component="span"
+                aria-hidden
+                sx={{ gridArea: "1 / 1", visibility: "hidden" }}
+              >
+                Verified
+              </Box>
+            </Box>
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            color="inherit"
+            disabled={!open || !l}
+            onClick={() => setClearing(true)}
+          >
+            Clear
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            color="inherit"
+            disabled={!open}
+            onClick={onEdit}
+          >
+            Change
+          </Button>
         </Stack>
       </Box>
       {l ? (
@@ -453,12 +448,14 @@ export default function IncidentLocation({
               sx={{ flexWrap: "wrap" }}
             >
               {emergency && (
-                <Key color={EMERGENCY_COLOR} label="Emergency location" />
+                <MapKey color={EMERGENCY_COLOR} label="Emergency location" />
               )}
               {shapes.length > 0 && (
-                <Key color={NETWORK_COLOR} label="Sent with a call" />
+                <MapKey color={NETWORK_COLOR} label="Sent with a call" />
               )}
-              {handset && <Key color={HANDSET_COLOR} label="Handset (AML)" />}
+              {handset && (
+                <MapKey color={HANDSET_COLOR} label="Handset (AML)" />
+              )}
             </Stack>
           )}
           <Typography variant="subtitle1" component="h3">

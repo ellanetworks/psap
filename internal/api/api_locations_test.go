@@ -122,7 +122,7 @@ func TestIncidentLocation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/incidents/"+incident.URN+"/close", ""); code != http.StatusOK {
+	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/incidents/"+incident.URN+"/close", `{"disposition":"misdial"}`); code != http.StatusOK {
 		t.Fatalf("close = %d %q", code, msg)
 	}
 

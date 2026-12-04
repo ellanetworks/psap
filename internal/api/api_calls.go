@@ -37,6 +37,7 @@ type Callback struct {
 type callStore interface {
 	ListCalls(ctx context.Context, f db.CallFilter) ([]db.Call, error)
 	GetCall(ctx context.Context, id int64) (db.Call, error)
+	MarkCallCutOff(ctx context.Context, id int64, by string) error
 	CountCalls(ctx context.Context, start, end time.Time) (db.CallCounts, error)
 }
 
@@ -69,6 +70,8 @@ type Call struct {
 	CreatedAt  time.Time                  `json:"created_at"`
 	UpdatedAt  time.Time                  `json:"updated_at"`
 	EndedAt    *time.Time                 `json:"ended_at"`
+	CutOffBy   *string                    `json:"cut_off_by"`
+	CutOffAt   *time.Time                 `json:"cut_off_at"`
 }
 
 type ListCallsResponse struct {
@@ -94,6 +97,10 @@ func callResponse(c db.Call) Call {
 
 	if c.EndCode > 0 {
 		out.EndCode = &c.EndCode
+	}
+
+	if c.CutOffBy != "" {
+		out.CutOffBy, out.CutOffAt = &c.CutOffBy, c.CutOffAt
 	}
 
 	return out
@@ -330,6 +337,7 @@ func answerCall(a *auth) http.Handler {
 		}
 
 		by := principalEmail(r)
+		queue := a.waiting(r)
 
 		answer, err := cfg.Voice.Answer(r.Context(), c.ID, by, p.SDP)
 		if err != nil {
@@ -338,6 +346,8 @@ func answerCall(a *auth) http.Handler {
 		}
 
 		a.audit(r, "answer_call", by, fmt.Sprintf("Call %d answered", c.ID))
+		a.auditOutOfOrder(r, by, queue, func(it db.QueueItem) bool { return it.CallID != nil && *it.CallID == c.ID },
+			fmt.Sprintf("Call %d answered", c.ID))
 		writeResponse(r.Context(), w, SessionDescription{SDP: answer}, http.StatusOK, cfg.Logger)
 	})
 }
@@ -402,5 +412,39 @@ func callBack(a *auth) http.Handler {
 
 		a.audit(r, "call_back", by, fmt.Sprintf("Call %d called back as call %d", c.ID, id))
 		writeResponse(r.Context(), w, Callback{ID: id, SDP: answer}, http.StatusCreated, cfg.Logger)
+	})
+}
+
+// NENA-STA-020.2 section 5.4.2
+func markCallCutOff(a *auth) http.Handler {
+	cfg := a.cfg
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, ok := callOf(w, r, cfg)
+		if !ok {
+			return
+		}
+
+		by := principalEmail(r)
+
+		err := cfg.Calls.MarkCallCutOff(r.Context(), c.ID, by)
+
+		switch {
+		case errors.Is(err, db.ErrNotCutOff):
+			writeError(r.Context(), w, http.StatusConflict, "Only an answered emergency call that ended can be cut off", err,
+				cfg.Logger)
+
+			return
+		case err != nil:
+			voiceError(w, r, cfg, err)
+			return
+		}
+
+		a.audit(r, "mark_call_cut_off", by, fmt.Sprintf("Call %d in incident %s marked cut off", c.ID, c.IncidentURN))
+		cfg.notify()
+
+		if c, ok = callOf(w, r, cfg); ok {
+			writeResponse(r.Context(), w, callResponse(c), http.StatusOK, cfg.Logger)
+		}
 	})
 }

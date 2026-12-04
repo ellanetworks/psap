@@ -30,8 +30,10 @@ type incidentStore interface {
 	GetIncidentTrunk(ctx context.Context, id int64) (db.IncidentTrunk, error)
 	GetIncidentByURN(ctx context.Context, urn string) (db.Incident, error)
 	ListIncidents(ctx context.Context, f db.IncidentFilter) ([]db.Incident, error)
-	CloseIncident(ctx context.Context, id int64, by string) error
-	ReopenIncident(ctx context.Context, id int64) error
+	CloseIncident(ctx context.Context, id int64, by, disposition, note string) error
+	ReopenIncident(ctx context.Context, id int64, by string) error
+	SetIncidentType(ctx context.Context, id int64, code, by string) error
+	ListIncidentEntries(ctx context.Context, id int64) ([]db.Entry, error)
 	MergeIncident(ctx context.Context, id, with int64, by string) (int64, error)
 	AddIncidentNote(ctx context.Context, incident int64, author, text string) (db.Note, error)
 	SetIncidentLocation(ctx context.Context, id int64, location json.RawMessage, by string) error
@@ -59,6 +61,10 @@ type Incident struct {
 	ClosedAt       *time.Time         `json:"closed_at"`
 	Location       *EmergencyLocation `json:"location"`
 	CallerLocation *CallerLocation    `json:"caller_location"`
+	Type           *string            `json:"type"`
+	TypeLabel      *string            `json:"type_label"`
+	Disposition    *string            `json:"disposition"`
+	DispLabel      *string            `json:"disposition_label"`
 }
 
 type ListIncidentsResponse struct {
@@ -112,6 +118,14 @@ func incidentResponse(i db.Incident) Incident {
 
 	if i.LastCall != "" {
 		out.LastCall = &i.LastCall
+	}
+
+	if label, ok := emergency.TypeLabel(i.Type); ok {
+		out.Type, out.TypeLabel = &i.Type, &label
+	}
+
+	if label, ok := emergency.DispositionLabel(i.Dispose); ok {
+		out.Disposition, out.DispLabel = &i.Dispose, &label
 	}
 
 	return out
@@ -297,14 +311,26 @@ func closeIncident(a *auth) http.Handler {
 			return
 		}
 
+		var p CloseIncidentParams
+		if !decodeBody(w, r, &p, cfg, maxNoteBody) {
+			return
+		}
+
+		note := strings.TrimSpace(p.Note)
+
+		if msg := p.invalid(note); msg != "" {
+			writeError(r.Context(), w, http.StatusBadRequest, msg, nil, cfg.Logger)
+			return
+		}
+
 		by := principalEmail(r)
 
-		if err := cfg.Incidents.CloseIncident(r.Context(), i.ID, by); err != nil {
+		if err := cfg.Incidents.CloseIncident(r.Context(), i.ID, by, p.Disposition, note); err != nil {
 			incidentError(w, r, cfg, "close", err)
 			return
 		}
 
-		a.audit(r, "close_incident", by, fmt.Sprintf("Incident %s closed", i.URN))
+		a.audit(r, "close_incident", by, fmt.Sprintf("Incident %s closed: %s", i.URN, p.Disposition))
 		cfg.notify()
 
 		if i, ok = incidentOf(w, r, cfg); ok {
@@ -413,12 +439,14 @@ func reopenIncident(a *auth) http.Handler {
 			return
 		}
 
-		if err := cfg.Incidents.ReopenIncident(r.Context(), i.ID); err != nil {
+		by := principalEmail(r)
+
+		if err := cfg.Incidents.ReopenIncident(r.Context(), i.ID, by); err != nil {
 			incidentError(w, r, cfg, "reopen", err)
 			return
 		}
 
-		a.audit(r, "reopen_incident", principalEmail(r), fmt.Sprintf("Incident %s reopened", i.URN))
+		a.audit(r, "reopen_incident", by, fmt.Sprintf("Incident %s reopened", i.URN))
 		cfg.notify()
 
 		if i, ok = incidentOf(w, r, cfg); ok {

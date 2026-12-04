@@ -33,4 +33,8 @@ export const incident: Incident = {
   closed_at: null,
   location: null,
   caller_location: null,
+  type: null,
+  type_label: null,
+  disposition: null,
+  disposition_label: null,
 };

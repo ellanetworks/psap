@@ -31,7 +31,7 @@ func TestIncidentNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := d.CloseIncident(ctx, older.ID, "a@example.com"); err != nil {
+	if err := d.CloseIncident(ctx, older.ID, "a@example.com", "misdial", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -39,7 +39,7 @@ func TestIncidentNotes(t *testing.T) {
 		t.Fatalf("a note on a closed incident = %v", err)
 	}
 
-	if err := d.ReopenIncident(ctx, older.ID); err != nil {
+	if err := d.ReopenIncident(ctx, older.ID, "a@example.com"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -84,7 +84,7 @@ func TestIncidentNotes(t *testing.T) {
 		t.Fatalf("a note of %d characters = %v", MaxNoteLength, err)
 	}
 
-	if err := d.CloseIncident(ctx, older.ID, "a@example.com"); err != nil {
+	if err := d.CloseIncident(ctx, older.ID, "a@example.com", "misdial", ""); err != nil {
 		t.Fatal(err)
 	}
 

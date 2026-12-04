@@ -139,8 +139,9 @@ const navSections: { title?: string; items: NavItem[] }[] = [
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
-  const wide = /^\/incidents\/[^/]+/.test(pathname);
-  const fillFrom = wide ? "xl" : pathname === "/incidents" ? "md" : null;
+  const detail = /^\/incidents\/[^/]+/.test(pathname);
+  const wide = detail || pathname === "/incidents";
+  const fillFrom = detail ? "xl" : pathname === "/incidents" ? "md" : null;
   const navigate = useNavigate();
   const auth = useAuth();
   const [accountEl, setAccountEl] = useState<HTMLElement | null>(null);

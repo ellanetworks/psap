@@ -24,6 +24,8 @@ const ringing: Call = {
   created_at: "2026-12-01T10:00:00Z",
   updated_at: "2026-12-01T10:00:00Z",
   ended_at: null,
+  cut_off_by: null,
+  cut_off_at: null,
 };
 
 const answered: Call = {

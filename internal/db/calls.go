@@ -38,6 +38,8 @@ type Call struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	EndedAt     *time.Time
+	CutOffBy    string
+	CutOffAt    *time.Time
 	Reopened    bool
 }
 
@@ -53,19 +55,19 @@ type CallFilter struct {
 }
 
 const callColumns = `id, incident_id, (SELECT urn FROM incidents WHERE incidents.id = calls.incident_id), call_id, direction, callback_of, trunk, service, number, state, locations, placed_by,
-	answered_by, answered_at, end_code, created_at, updated_at, ended_at`
+	answered_by, answered_at, end_code, created_at, updated_at, ended_at, cut_off_by, cut_off_at`
 
 func scanCall(row scanner) (Call, error) {
 	var (
 		c                   Call
 		created, updated    int64
 		ended, answered, ec sql.NullInt64
-		of                  sql.NullInt64
-		by, placed          sql.NullString
+		of, cutAt           sql.NullInt64
+		by, placed, cutBy   sql.NullString
 	)
 
 	if err := row.Scan(&c.ID, &c.IncidentID, &c.IncidentURN, &c.CallID, &c.Direction, &of, &c.Trunk, &c.Service, &c.Number, &c.State, &c.Locations,
-		&placed, &by, &answered, &ec, &created, &updated, &ended); err != nil {
+		&placed, &by, &answered, &ec, &created, &updated, &ended, &cutBy, &cutAt); err != nil {
 		return Call{}, err
 	}
 
@@ -76,6 +78,11 @@ func scanCall(row scanner) (Call, error) {
 	c.PlacedBy, c.AnsweredBy, c.EndCode = placed.String, by.String, int(ec.Int64)
 	if answered.Valid {
 		c.AnsweredAt = new(time.UnixMilli(answered.Int64).UTC())
+	}
+
+	c.CutOffBy = cutBy.String
+	if cutAt.Valid {
+		c.CutOffAt = new(time.UnixMilli(cutAt.Int64).UTC())
 	}
 
 	c.CreatedAt, c.UpdatedAt = time.UnixMilli(created).UTC(), time.UnixMilli(updated).UTC()
@@ -331,4 +338,43 @@ func (d *DB) CountCalls(ctx context.Context, start, end time.Time) (_ CallCounts
 	}
 
 	return c, nil
+}
+
+var ErrNotCutOff = errors.New("only an answered emergency call that ended can be cut off")
+
+// NENA-STA-020.2 section 5.4.2
+func (d *DB) MarkCallCutOff(ctx context.Context, id int64, by string) (err error) {
+	ctx, done := d.observe(ctx, "MarkCallCutOff", poolWrite)
+	defer done(&err)
+
+	now := time.Now().UnixMilli()
+
+	return d.exec(ctx, "mark call cut off", func(tx querier) error {
+		var (
+			direction, state string
+			answered         sql.NullInt64
+			incident         int64
+		)
+
+		err := tx.QueryRowContext(ctx, `SELECT direction, state, answered_at, incident_id FROM calls WHERE id = ?`, id).
+			Scan(&direction, &state, &answered, &incident)
+
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return ErrNotFound
+		case err != nil:
+			return err
+		case direction != DirectionIn || state != CallEnded || !answered.Valid:
+			return ErrNotCutOff
+		}
+
+		if err := useIncident(ctx, tx, incident, now); err != nil {
+			return err
+		}
+
+		_, err = tx.ExecContext(ctx, `UPDATE calls SET cut_off_by = ?, cut_off_at = ?, updated_at = ? WHERE id = ?
+			AND cut_off_by IS NULL`, by, now, now, id)
+
+		return err
+	})
 }

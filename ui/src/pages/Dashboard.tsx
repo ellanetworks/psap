@@ -279,7 +279,7 @@ export default function Dashboard() {
       : waiting.length === 1
         ? `Waiting ${formatWait(longest)}`
         : "Calls and texts",
-    abandoned > 0 ? `${abandoned} abandoned, not called back` : "",
+    abandoned > 0 ? `${abandoned} not called back` : "",
   ]
     .filter(Boolean)
     .join(" · ");

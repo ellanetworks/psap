@@ -3,8 +3,10 @@ import {
   Alert,
   Box,
   Button,
+  FormHelperText,
   Chip,
   Paper,
+  Stack,
   TextField,
   Tooltip,
   Typography,
@@ -14,6 +16,7 @@ import CallIcon from "@mui/icons-material/Call";
 import PhoneCallbackIcon from "@mui/icons-material/PhoneCallback";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  markCallCutOff,
   serviceLabel,
   STATE_LABELS,
   type Call,
@@ -106,7 +109,8 @@ export default function IncidentHistory({
       void client.invalidateQueries({ queryKey: ["incidents"] });
     },
   });
-  const ready = reply.trim() !== "" && !send.isPending;
+  const replyable = open && to !== "";
+  const ready = replyable && reply.trim() !== "" && !send.isPending;
 
   return (
     <Paper variant="outlined" aria-label="Calls and texts" sx={PANEL_SX}>
@@ -139,7 +143,7 @@ export default function IncidentHistory({
         {texts.isError && <Alert severity="error">{texts.error.message}</Alert>}
         {entries.map((e) =>
           e.kind === "call" ? (
-            <CallEntry key={`call-${e.call.id}`} call={e.call} />
+            <CallEntry key={`call-${e.call.id}`} call={e.call} open={open} />
           ) : (
             <Bubble key={`text-${e.text.id}`} text={e.text} />
           ),
@@ -152,7 +156,7 @@ export default function IncidentHistory({
         )}
         <div ref={end} />
       </Box>
-      {open && to !== "" && (
+      {incident.state !== "merged" && (
         <Box
           component="form"
           onSubmit={(e) => {
@@ -165,18 +169,19 @@ export default function IncidentHistory({
             p: 2,
             borderTop: 1,
             borderColor: "divider",
-            alignItems: "flex-start",
+            alignItems: "stretch",
+            flexWrap: "wrap",
           }}
         >
           <TextField
             label="Reply"
+            disabled={!replyable}
             value={reply}
             onChange={(e) => setReply(e.target.value)}
             multiline
             maxRows={4}
-            fullWidth
+            sx={{ flex: "1 1 0", minWidth: 0 }}
             error={send.isError}
-            helperText={send.isError ? send.error.message : undefined}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -189,10 +194,15 @@ export default function IncidentHistory({
             variant="contained"
             color="success"
             disabled={!ready}
-            sx={{ mt: 1 }}
+            sx={{ flexShrink: 0 }}
           >
             Send
           </Button>
+          {send.isError && (
+            <FormHelperText error sx={{ flexBasis: "100%", mt: 0, mx: 1.75 }}>
+              {send.error.message}
+            </FormHelperText>
+          )}
         </Box>
       )}
     </Paper>
@@ -206,7 +216,20 @@ const END_REASONS: Record<number, string> = {
   603: "declined",
 };
 
-function CallEntry({ call }: { call: Call }) {
+function CallEntry({ call, open }: { call: Call; open: boolean }) {
+  const client = useQueryClient();
+  const cut = useMutation({
+    mutationFn: () => markCallCutOff(call.id),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["calls"] });
+    },
+  });
+  const cuttable =
+    open &&
+    call.direction === "in" &&
+    call.state === "ended" &&
+    call.answered_by !== null &&
+    call.cut_off_by === null;
   const out = call.direction === "out";
   const by = out ? call.placed_by : call.answered_by;
   const Icon = out ? PhoneCallbackIcon : CallIcon;
@@ -242,20 +265,37 @@ function CallEntry({ call }: { call: Call }) {
           {service && ` · ${service}`}
           {by && ` · ${out ? "placed" : "answered"} by ${by}`}
           {reason && ` · ${reason}`}
+          {call.cut_off_by && ` · marked cut off by ${call.cut_off_by}`}
         </Typography>
       </Box>
-      <Tooltip
-        title={call.end_code !== null ? `SIP ${call.end_code}` : ""}
-        arrow
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{ flexShrink: 0, alignItems: "center" }}
       >
-        <Chip
-          size="small"
-          variant="outlined"
-          label={STATE_LABELS[call.state]}
-          color={STATE_COLORS[call.state]}
-          sx={{ flexShrink: 0 }}
-        />
-      </Tooltip>
+        {cuttable && (
+          <Button
+            size="small"
+            variant="outlined"
+            color="inherit"
+            disabled={cut.isPending}
+            onClick={() => cut.mutate()}
+          >
+            Cut off
+          </Button>
+        )}
+        <Tooltip
+          title={call.end_code !== null ? `SIP ${call.end_code}` : ""}
+          arrow
+        >
+          <Chip
+            size="small"
+            variant="outlined"
+            label={call.cut_off_by ? "Cut off" : STATE_LABELS[call.state]}
+            color={call.cut_off_by ? "warning" : STATE_COLORS[call.state]}
+          />
+        </Tooltip>
+      </Stack>
     </Box>
   );
 }

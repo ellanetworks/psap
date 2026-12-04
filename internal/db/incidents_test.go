@@ -76,7 +76,7 @@ func TestIncidentFromTheNetwork(t *testing.T) {
 		}
 	}
 
-	if err := d.CloseIncident(ctx, a.IncidentID, "taker@example.com"); err != nil {
+	if err := d.CloseIncident(ctx, a.IncidentID, "taker@example.com", "misdial", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -125,7 +125,7 @@ func TestTextsJoinTheOpenConversation(t *testing.T) {
 		t.Fatalf("the answer is in incident %d, want %d", in.IncidentID, answered.IncidentID)
 	}
 
-	if err := d.CloseIncident(ctx, first.IncidentID, "taker@example.com"); err != nil {
+	if err := d.CloseIncident(ctx, first.IncidentID, "taker@example.com", "misdial", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -230,7 +230,7 @@ func TestCloseIncident(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := d.CloseIncident(ctx, c.IncidentID, "taker@example.com"); !errors.Is(err, ErrIncidentLive) {
+	if err := d.CloseIncident(ctx, c.IncidentID, "taker@example.com", "misdial", ""); !errors.Is(err, ErrIncidentLive) {
 		t.Fatalf("closing with a ringing call = %v, want %v", err, ErrIncidentLive)
 	}
 
@@ -238,11 +238,11 @@ func TestCloseIncident(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := d.CloseIncident(ctx, c.IncidentID, "taker@example.com"); err != nil {
+	if err := d.CloseIncident(ctx, c.IncidentID, "taker@example.com", "misdial", ""); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := d.CloseIncident(ctx, c.IncidentID, "taker@example.com"); !errors.Is(err, ErrIncidentClosed) {
+	if err := d.CloseIncident(ctx, c.IncidentID, "taker@example.com", "misdial", ""); !errors.Is(err, ErrIncidentClosed) {
 		t.Fatalf("closing twice = %v", err)
 	}
 
@@ -253,11 +253,11 @@ func TestCloseIncident(t *testing.T) {
 		t.Fatalf("a callback from a closed incident = %v", err)
 	}
 
-	if err := d.CloseIncident(ctx, 99, "x"); !errors.Is(err, ErrNotFound) {
+	if err := d.CloseIncident(ctx, 99, "x", "misdial", ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("closing an unknown incident = %v", err)
 	}
 
-	if err := d.ReopenIncident(ctx, c.IncidentID); err != nil {
+	if err := d.ReopenIncident(ctx, c.IncidentID, "a@example.com"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -265,7 +265,7 @@ func TestCloseIncident(t *testing.T) {
 		t.Fatalf("reopened incident = %+v", i)
 	}
 
-	if err := d.ReopenIncident(ctx, c.IncidentID); !errors.Is(err, ErrIncidentOpen) {
+	if err := d.ReopenIncident(ctx, c.IncidentID, "a@example.com"); !errors.Is(err, ErrIncidentOpen) {
 		t.Fatalf("reopening an open incident = %v", err)
 	}
 
@@ -278,11 +278,11 @@ func TestCloseIncident(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := d.ReopenIncident(ctx, other.IncidentID); !errors.Is(err, ErrIncidentMerged) {
+	if err := d.ReopenIncident(ctx, other.IncidentID, "a@example.com"); !errors.Is(err, ErrIncidentMerged) {
 		t.Fatalf("reopening a merged incident = %v", err)
 	}
 
-	if err := d.ReopenIncident(ctx, 99); !errors.Is(err, ErrNotFound) {
+	if err := d.ReopenIncident(ctx, 99, "a@example.com"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("reopening an unknown incident = %v", err)
 	}
 }
@@ -305,7 +305,7 @@ func TestListIncidents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := d.CloseIncident(ctx, a.IncidentID, "taker@example.com"); err != nil {
+	if err := d.CloseIncident(ctx, a.IncidentID, "taker@example.com", "misdial", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -360,7 +360,7 @@ func TestDeleteIncidents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := d.CloseIncident(ctx, closed.IncidentID, "taker@example.com"); err != nil {
+	if err := d.CloseIncident(ctx, closed.IncidentID, "taker@example.com", "misdial", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -463,7 +463,7 @@ func TestMergedIncidentsLiveAsLongAsTheirTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := d.CloseIncident(ctx, target.IncidentID, "taker@example.com"); err != nil {
+	if err := d.CloseIncident(ctx, target.IncidentID, "taker@example.com", "misdial", ""); err != nil {
 		t.Fatal(err)
 	}
 

@@ -8,7 +8,7 @@ The emergencies waiting for a call taker, and when a wait is too long.
 
 ## Get the Queue
 
-Returns the calls and texts waiting for an answer, and the abandoned calls nobody has called back.
+Returns the calls and texts waiting for an answer, and the abandoned and cut-off calls nobody has called back.
 
 | Method | Path            |
 | ------ | --------------- |
@@ -32,16 +32,16 @@ A request marks its user online for 45 seconds.
 | `warning_after_seconds` | integer | See [Update the Queue Settings](#update-the-queue-settings). |
 | `available` | integer | Call takers online and available. |
 | `items` | array | Ringing calls and unanswered texts, oldest first. |
-| `abandoned` | array | The latest abandoned call of each caller of an open incident, until a call or a text is placed to that caller, or a later call from them is answered. Oldest first. |
-| `items[].kind` | string | `call` or `text`. `abandoned` in `abandoned`. |
+| `abandoned` | array | The latest abandoned or cut-off call of each caller of an open incident, until a call or a text is placed to that caller, or a later call from them is answered. Oldest first. |
+| `items[].kind` | string | `call` or `text`. `abandoned` or `cut_off` in `abandoned`. |
 | `items[].incident_id` | string | The ID of the [incident](incidents.md). |
-| `items[].call_id` | integer | The ringing or abandoned [call](calls.md). `null` for a text. |
+| `items[].call_id` | integer | The ringing, abandoned or cut-off [call](calls.md). `null` for a text. |
 | `items[].text_id` | integer | The first [text](texts.md) of the conversation. `null` for a call. |
 | `items[].number` | string | The caller. |
 | `items[].service` | string | The service URN of a call, or the emergency number of a text. |
 | `items[].text` | string | The first 160 characters of the first text. |
 | `items[].located` | boolean | The call came with a location. |
-| `items[].waiting_since` | string | When the call arrived, the first text arrived, or the call was abandoned. |
+| `items[].waiting_since` | string | When the call arrived, the first text arrived, or the call was abandoned or ended. |
 
 `abandoned[]` has the same fields as `items[]`.
 

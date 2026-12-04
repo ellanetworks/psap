@@ -268,6 +268,19 @@ var migrations = []string{
 		created_at INTEGER NOT NULL
 	);
 	CREATE INDEX incident_locations_incident_id ON incident_locations (incident_id, id);`,
+	`ALTER TABLE calls ADD COLUMN cut_off_by TEXT;
+	ALTER TABLE calls ADD COLUMN cut_off_at INTEGER;`,
+	`ALTER TABLE incidents ADD COLUMN type TEXT CHECK (type IS NULL OR type != '');
+	ALTER TABLE incidents ADD COLUMN disposition TEXT CHECK (disposition IS NULL OR disposition != '');
+	CREATE TABLE incident_entries (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		incident_id INTEGER NOT NULL REFERENCES incidents (id) ON DELETE CASCADE,
+		kind TEXT NOT NULL CHECK (kind IN ('type', 'closed', 'reopened', 'merged')),
+		actor TEXT CHECK (actor IS NULL OR actor != ''),
+		value TEXT NOT NULL,
+		created_at INTEGER NOT NULL
+	);
+	CREATE INDEX incident_entries_incident_id ON incident_entries (incident_id, id);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

@@ -55,6 +55,7 @@ export default function MergeDialog({
 
   return (
     <ConfirmDialog
+      confirmColor="success"
       title={`Merge incident ${shortId(incident.id)}`}
       description="The two become one incident, under the ID of the older one."
       confirmLabel={

@@ -243,6 +243,8 @@ func sendText(a *auth) http.Handler {
 			send.IncidentID = i.ID
 		}
 
+		queue := a.waiting(r)
+
 		t, err := cfg.Messaging.Send(r.Context(), send)
 
 		switch {
@@ -264,6 +266,9 @@ func sendText(a *auth) http.Handler {
 		default:
 			a.audit(r, "send_text", principalEmail(r), fmt.Sprintf("Text %d sent to %s in incident %s", t.ID, t.Number,
 				t.IncidentURN))
+			a.auditOutOfOrder(r, principalEmail(r), queue, func(it db.QueueItem) bool {
+				return it.Kind == db.QueueText && it.IncidentID == t.IncidentID
+			}, fmt.Sprintf("Text %d replied in incident %s", t.ID, t.IncidentURN))
 			writeResponse(r.Context(), w, textResponse(t), http.StatusCreated, cfg.Logger)
 		}
 	})

@@ -11,6 +11,7 @@ const (
 	QueueCall      = "call"
 	QueueText      = "text"
 	QueueAbandoned = "abandoned"
+	QueueCutOff    = "cut_off"
 )
 
 type QueueItem struct {
@@ -53,12 +54,12 @@ func (d *DB) ListQueue(ctx context.Context) (_ []QueueItem, err error) {
 					AND o.status != 'failed')
 				AND NOT EXISTS (SELECT 1 FROM calls a WHERE a.incident_id = i.id AND a.answered_at IS NOT NULL)
 			UNION ALL
-			SELECT 'abandoned', i.id, i.urn, c.id, NULL, c.number, c.service, '', json_array_length(c.locations) > 0,
-				c.ended_at
+			SELECT CASE c.state WHEN 'abandoned' THEN 'abandoned' ELSE 'cut_off' END, i.id, i.urn, c.id, NULL, c.number,
+				c.service, '', json_array_length(c.locations) > 0, c.ended_at
 			FROM calls c JOIN incidents i ON i.id = c.incident_id
-			WHERE c.state = 'abandoned' AND c.direction = 'in' AND i.state = 'open'
+			WHERE (c.state = 'abandoned' OR c.cut_off_at IS NOT NULL) AND c.direction = 'in' AND i.state = 'open'
 				AND c.id = (SELECT max(l.id) FROM calls l WHERE l.incident_id = i.id AND l.direction = 'in'
-					AND l.state = 'abandoned' AND l.number = c.number)
+					AND (l.state = 'abandoned' OR l.cut_off_at IS NOT NULL) AND l.number = c.number)
 				AND NOT EXISTS (SELECT 1 FROM calls l WHERE l.incident_id = i.id AND l.id > c.id
 					AND ltrim(l.number, '+') = ltrim(c.number, '+')
 					AND (l.direction = 'out' OR l.answered_at IS NOT NULL))
