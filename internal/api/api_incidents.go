@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -33,6 +34,7 @@ type incidentStore interface {
 	ReopenIncident(ctx context.Context, id int64) error
 	MergeIncident(ctx context.Context, id, with int64, by string) (int64, error)
 	AddIncidentNote(ctx context.Context, incident int64, author, text string) (db.Note, error)
+	SetIncidentLocation(ctx context.Context, id int64, location json.RawMessage, by string) error
 	ListIncidentNotes(ctx context.Context, incident int64) ([]db.Note, error)
 	CountIncidents(ctx context.Context) (db.IncidentCounts, error)
 	DeleteIncidents(ctx context.Context, before time.Time) (int64, error)
@@ -41,20 +43,22 @@ type incidentStore interface {
 }
 
 type Incident struct {
-	ID             string     `json:"id"`
-	State          string     `json:"state"`
-	MergedInto     *string    `json:"merged_into"`
-	ClosedBy       *string    `json:"closed_by"`
-	Numbers        []string   `json:"numbers"`
-	Calls          int        `json:"calls"`
-	Texts          int        `json:"texts"`
-	Ringing        bool       `json:"ringing"`
-	Live           bool       `json:"live"`
-	LastCall       *string    `json:"last_call"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
-	LastActivityAt time.Time  `json:"last_activity_at"`
-	ClosedAt       *time.Time `json:"closed_at"`
+	ID             string             `json:"id"`
+	State          string             `json:"state"`
+	MergedInto     *string            `json:"merged_into"`
+	ClosedBy       *string            `json:"closed_by"`
+	Numbers        []string           `json:"numbers"`
+	Calls          int                `json:"calls"`
+	Texts          int                `json:"texts"`
+	Ringing        bool               `json:"ringing"`
+	Live           bool               `json:"live"`
+	LastCall       *string            `json:"last_call"`
+	CreatedAt      time.Time          `json:"created_at"`
+	UpdatedAt      time.Time          `json:"updated_at"`
+	LastActivityAt time.Time          `json:"last_activity_at"`
+	ClosedAt       *time.Time         `json:"closed_at"`
+	Location       *EmergencyLocation `json:"location"`
+	CallerLocation *CallerLocation    `json:"caller_location"`
 }
 
 type ListIncidentsResponse struct {
@@ -95,7 +99,7 @@ func incidentResponse(i db.Incident) Incident {
 	out := Incident{
 		ID: i.URN, State: i.State, Numbers: i.Numbers, Calls: i.Calls, Texts: i.Texts,
 		Ringing: i.Ringing, Live: i.Live, CreatedAt: i.CreatedAt, UpdatedAt: i.UpdatedAt, LastActivityAt: i.LastAt,
-		ClosedAt: i.ClosedAt,
+		ClosedAt: i.ClosedAt, Location: emergencyLocationResponse(i.Location), CallerLocation: callerLocationResponse(i.Caller),
 	}
 
 	if i.ClosedBy != "" {

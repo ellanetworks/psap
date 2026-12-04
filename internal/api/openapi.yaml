@@ -1010,6 +1010,57 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/incidents/{id}/location:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Incidents]
+      operationId: setIncidentLocation
+      summary: Set the emergency location of an incident
+      description: Sets where the emergency is, on an open incident. Every change is kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetLocationParams"
+      responses:
+        "200":
+          $ref: "#/components/responses/Incident"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [Incidents]
+      operationId: clearIncidentLocation
+      summary: Clear the emergency location of an incident
+      responses:
+        "200":
+          $ref: "#/components/responses/Incident"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/incidents/{id}/notes:
     parameters:
       - name: id
@@ -2225,7 +2276,7 @@ components:
     Incident:
       type: object
       required: [id, state, merged_into, closed_by, numbers, calls, texts, ringing, live, last_call, created_at,
-        updated_at, last_activity_at, closed_at]
+        updated_at, last_activity_at, closed_at, location, caller_location]
       properties:
         id:
           type: string
@@ -2270,6 +2321,111 @@ components:
         closed_at:
           type: [string, "null"]
           format: date-time
+        location:
+          description: Where the emergency is, as a call taker set it. null until set, or once cleared.
+          oneOf:
+            - $ref: "#/components/schemas/EmergencyLocation"
+            - type: "null"
+        caller_location:
+          description: The latest handset (AML) location of the incident's phones, else the first location of its latest call.
+          oneOf:
+            - $ref: "#/components/schemas/CallerLocation"
+            - type: "null"
+    LocationSource:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [manual, call, aml]
+        call_id:
+          type: integer
+          format: int64
+          description: The call whose location was copied. Required for call.
+        index:
+          type: integer
+          minimum: 0
+          description: The position of the copied location among the call's locations. Required for call.
+        aml_id:
+          type: integer
+          format: int64
+          description: The AML report whose location was copied. Required for aml.
+    CivicElement:
+      type: object
+      required: [name, value]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          enum: [country, A1, A2, A3, A4, A5, A6, PRM, PRD, RD, STS, POD, POM, RDSEC, RDBR, RDSUBBR, HNO, HNS, LMK,
+            LOC, FLR, NAM, PC, BLD, UNIT, ROOM, SEAT, PLC, PCN, POBOX, ADDCODE, PN, MP, STP, HNP]
+        value:
+          type: string
+          minLength: 1
+          maxLength: 256
+    SetLocationParams:
+      type: object
+      required: [source]
+      additionalProperties: false
+      properties:
+        shape:
+          description: Where the emergency is, as coordinates. A location needs a shape, a civic address, or both.
+          oneOf:
+            - $ref: "#/components/schemas/Shape"
+            - type: "null"
+        civic:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/CivicElement"
+        verified:
+          type: boolean
+          description: The call taker verified the location with the caller, as NENA-STA-020.2 defines it. Default false.
+        source:
+          $ref: "#/components/schemas/LocationSource"
+    EmergencyLocation:
+      type: object
+      required: [shape, civic, method, verified, source, set_by, set_at]
+      properties:
+        shape:
+          oneOf:
+            - $ref: "#/components/schemas/Shape"
+            - type: "null"
+        civic:
+          type: array
+          items:
+            $ref: "#/components/schemas/CivicElement"
+        method:
+          type: string
+          description: Manual when entered, else the method of the copied location.
+        verified:
+          type: boolean
+        source:
+          $ref: "#/components/schemas/LocationSource"
+        set_by:
+          type: string
+          description: The email of the call taker who set it.
+        set_at:
+          type: string
+          format: date-time
+    CallerLocation:
+      type: object
+      required: [source, id, at, location]
+      properties:
+        source:
+          type: string
+          enum: [aml, call]
+        id:
+          type: integer
+          format: int64
+          description: The AML report or the call.
+        at:
+          type: string
+          format: date-time
+          description: When the AML report arrived, or when the call last changed.
+        location:
+          $ref: "#/components/schemas/CallLocation"
     ListIncidentsResponse:
       type: object
       required: [items]

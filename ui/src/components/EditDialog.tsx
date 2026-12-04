@@ -25,6 +25,7 @@ interface EditDialogProps {
   notice?: ReactNode;
   description?: string;
   fixedHeight?: boolean;
+  maxWidth?: "sm" | "md";
 }
 
 export default function EditDialog({
@@ -41,6 +42,7 @@ export default function EditDialog({
   notice,
   description,
   fixedHeight,
+  maxWidth = "sm",
 }: EditDialogProps) {
   const content = useRef<HTMLDivElement>(null);
 
@@ -59,7 +61,7 @@ export default function EditDialog({
       open
       onClose={onClose}
       fullWidth
-      maxWidth="sm"
+      maxWidth={maxWidth}
       slotProps={{
         paper: {
           component: "form",

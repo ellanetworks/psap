@@ -16,7 +16,20 @@ An incident is one emergency, and the call taker works from its page.
 | Callbacks | The calls the call takers placed to the caller. |
 | Texts | The texts from the phone, and the replies. |
 | Handset location | The AML reports of the phones of the incident, sent while it is open. |
+| Emergency location | Where responders go, as the call taker recorded it. |
 | Notes | What the call takers learned, each with its author and time. |
+
+## Emergency location
+
+The emergency is not always where the caller is: a driver reports a crash they passed, a neighbour a fire across the street. NENA asks the call taker to record where the emergency actually is, so Ella PSAP keeps it apart from the caller's location.
+
+| | Why |
+| --- | --- |
+| Verified | NENA asks the call taker to verify every location, and counts a location as verified once the caller has repeated or confirmed it back. |
+| Source | NENA asks that the source of a location be identified: typed in, or copied from a call or a handset report. |
+| Every change kept | NENA asks that a record, once written, be kept, and every change logged. A change or a clear is added, never written over. |
+| Open incidents only | A closed incident is reopened first, so that a later change is visible. |
+| Merge | The older incident keeps its emergency location. When it has none, it takes the newer one's. |
 
 ## Notes
 

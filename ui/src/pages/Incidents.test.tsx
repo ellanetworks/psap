@@ -54,6 +54,60 @@ describe("Incidents", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows where each emergency is, else where the caller is", async () => {
+    const located = {
+      ...incident,
+      location: {
+        shape: null,
+        civic: [
+          { name: "HNO", value: "12" },
+          { name: "RD", value: "Main St" },
+        ],
+        method: "Manual",
+        verified: true,
+        source: { kind: "manual" as const },
+        set_by: "taker@example.com",
+        set_at: "2026-12-01T10:03:00Z",
+      },
+    };
+    const caller = {
+      ...incident,
+      id: incidentURN("01KBN3W2D0CALLERCALLERCALL"),
+      caller_location: {
+        source: "aml" as const,
+        id: 1,
+        at: "2026-12-01T10:01:00Z",
+        location: {
+          shape: {
+            type: "Circle" as const,
+            positions: [{ latitude: 45.4, longitude: -75.7 }],
+            radius: 8,
+          },
+          method: "GNSS",
+        },
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      stubApi({
+        "/api/v1/incidents": () =>
+          json(200, { result: { items: [located, caller] } }),
+      }),
+    );
+
+    renderWithClient(<Incidents />, "/", callTakerAuth);
+
+    const row = (id: string) =>
+      screen
+        .getByRole("link", { name: id })
+        .closest("[role=row]") as HTMLElement;
+    await screen.findByRole("link", { name: "LLERCALL" });
+    expect(within(row("JKMNPQRS")).getByText("12 Main St")).toBeInTheDocument();
+    expect(
+      within(row("LLERCALL")).getByText("45.40000, -75.70000 ±8 m"),
+    ).toBeInTheDocument();
+  });
+
   it("searches every incident by number", async () => {
     const list = vi.fn((_url: URL) => json(200, { result: { items: [] } }));
     vi.stubGlobal("fetch", stubApi({ "/api/v1/incidents": list }));

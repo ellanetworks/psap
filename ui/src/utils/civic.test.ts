@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { civicDetails, formatCivic } from "@/utils/civic";
+import {
+  civicDetails,
+  civicFromForm,
+  formatCivic,
+  formFromCivic,
+} from "@/utils/civic";
 
 describe("formatCivic", () => {
   it("writes the address in postal order", () => {
@@ -37,5 +42,27 @@ describe("formatCivic", () => {
         { name: "urn:example:Other", value: "1" },
       ]),
     ).toBe("Landmark: City Hall · urn:example:Other: 1");
+  });
+});
+
+describe("formFromCivic", () => {
+  it("round trips through the address form, keeping other elements", () => {
+    const civic = [
+      { name: "STS", value: "St" },
+      { name: "HNO", value: "12" },
+      { name: "RD", value: "Main" },
+      { name: "A3", value: "Ottawa" },
+    ];
+    const { form, extra } = formFromCivic(civic);
+    expect(form.HNO).toBe("12");
+    expect(form.country).toBe("");
+    expect(extra).toEqual([{ name: "STS", value: "St" }]);
+    expect(civicFromForm({ ...form, UNIT: " 4 " }, extra)).toEqual([
+      { name: "STS", value: "St" },
+      { name: "HNO", value: "12" },
+      { name: "RD", value: "Main" },
+      { name: "UNIT", value: "4" },
+      { name: "A3", value: "Ottawa" },
+    ]);
   });
 });

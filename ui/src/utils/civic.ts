@@ -74,3 +74,47 @@ export function civicDetails(elements: { name: string; value: string }[]) {
     .map((e) => `${LABELS[e.name] ?? e.name}: ${e.value}`)
     .join(" · ");
 }
+
+export const ADDRESS_FIELDS = [
+  { name: "HNO", label: "Number" },
+  { name: "RD", label: "Street" },
+  { name: "UNIT", label: "Unit" },
+  { name: "FLR", label: "Floor" },
+  { name: "NAM", label: "Building or place" },
+  { name: "LMK", label: "Landmark" },
+  { name: "A3", label: "City" },
+  { name: "A1", label: "State or province" },
+  { name: "PC", label: "Postal code" },
+  { name: "country", label: "Country" },
+  { name: "LOC", label: "Location details" },
+] as const;
+
+export type AddressForm = Record<
+  (typeof ADDRESS_FIELDS)[number]["name"],
+  string
+>;
+
+const inForm = (name: string) => ADDRESS_FIELDS.some((f) => f.name === name);
+
+export function formFromCivic(elements: { name: string; value: string }[]) {
+  const form = Object.fromEntries(
+    ADDRESS_FIELDS.map((f) => [f.name, ""]),
+  ) as AddressForm;
+  for (const e of elements) {
+    if (inForm(e.name)) form[e.name as keyof AddressForm] = e.value;
+  }
+  return { form, extra: elements.filter((e) => !inForm(e.name)) };
+}
+
+export function civicFromForm(
+  form: AddressForm,
+  extra: { name: string; value: string }[] = [],
+) {
+  return [
+    ...extra,
+    ...ADDRESS_FIELDS.flatMap((f) => {
+      const value = form[f.name].trim();
+      return value ? [{ name: f.name, value }] : [];
+    }),
+  ];
+}

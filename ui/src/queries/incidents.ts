@@ -1,8 +1,41 @@
 import type { AMLReport } from "@/queries/aml";
-import type { CallState } from "@/queries/calls";
+import type { CallLocation, CallState, Shape } from "@/queries/calls";
 import { apiFetch } from "@/queries/utils";
 
 export type IncidentState = "open" | "closed" | "merged";
+
+export type CivicElement = { name: string; value: string };
+
+export interface LocationSource {
+  kind: "manual" | "call" | "aml";
+  call_id?: number;
+  index?: number;
+  aml_id?: number;
+}
+
+export interface EmergencyLocation {
+  shape: Shape | null;
+  civic: CivicElement[];
+  method: string;
+  verified: boolean;
+  source: LocationSource;
+  set_by: string;
+  set_at: string;
+}
+
+export interface CallerLocation {
+  source: "aml" | "call";
+  id: number;
+  at: string;
+  location: CallLocation;
+}
+
+export interface SetLocation {
+  shape: Shape | null;
+  civic: CivicElement[];
+  verified: boolean;
+  source: LocationSource;
+}
 
 export interface Incident {
   id: string;
@@ -19,6 +52,8 @@ export interface Incident {
   updated_at: string;
   last_activity_at: string;
   closed_at: string | null;
+  location: EmergencyLocation | null;
+  caller_location: CallerLocation | null;
 }
 
 export interface IncidentCounts {
@@ -148,4 +183,15 @@ export const addIncidentNote = (id: string, text: string) =>
   apiFetch<Note>(`/api/v1/incidents/${encodeURIComponent(id)}/notes`, {
     method: "POST",
     body: { text },
+  });
+
+export const setIncidentLocation = (id: string, l: SetLocation) =>
+  apiFetch<Incident>(`/api/v1/incidents/${encodeURIComponent(id)}/location`, {
+    method: "PUT",
+    body: l,
+  });
+
+export const clearIncidentLocation = (id: string) =>
+  apiFetch<Incident>(`/api/v1/incidents/${encodeURIComponent(id)}/location`, {
+    method: "DELETE",
   });

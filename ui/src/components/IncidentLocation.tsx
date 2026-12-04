@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   Box,
+  Button,
   Paper,
   Stack,
   Table,
@@ -9,20 +11,33 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import EmergencyLocationDialog, {
+  type LocationDraft,
+  type StartOption,
+} from "@/components/EmergencyLocationDialog";
 import { LocationSkeleton } from "@/components/IncidentSkeletons";
 import PanelHeader, { PANEL_SX } from "@/components/PanelHeader";
 import CallMap, {
+  EMERGENCY_COLOR,
   HANDSET_COLOR,
   NETWORK_COLOR,
   type Handset,
 } from "@/components/CallMap";
 import { located, METHOD_LABELS, type AMLReport } from "@/queries/aml";
 import type { Call, CallLocation, Shape } from "@/queries/calls";
-import { listIncidentAML, type Incident } from "@/queries/incidents";
+import {
+  clearIncidentLocation,
+  listIncidentAML,
+  setIncidentLocation,
+  type Incident,
+} from "@/queries/incidents";
+import { errorMessage } from "@/contexts/SnackbarContext";
 import { civicDetails, formatCivic } from "@/utils/civic";
-import { formatTimestamp } from "@/utils/dates";
-import { centroid, corners } from "@/utils/shapes";
+import { formatClock, formatTimestamp } from "@/utils/dates";
+import { locationTitle, summarizeLocation } from "@/utils/locations";
+import { centroid } from "@/utils/shapes";
 
 export const LOCATION_REFRESH_MS = 2000;
 const NOW_REFRESH_MS = 15000;
@@ -61,15 +76,9 @@ export function amlRows(r: AMLReport, now: number): [string, string][] {
         ? `${r.latitude?.toFixed(5)}, ${r.longitude?.toFixed(5)}`
         : "Unknown: the phone could not locate itself",
     ],
+    ["Accuracy", has && r.radius !== null ? `within ${r.radius} m` : MISSING],
     [
-      "Accuracy",
-      has && r.radius !== null
-        ? `${r.radius} m${r.confidence !== null ? `, ${r.confidence}% confidence` : ""}`
-        : MISSING,
-    ],
-    ["Method", METHOD_LABELS[r.method] ?? MISSING],
-    [
-      "Located at",
+      "Located",
       r.time_of_positioning
         ? `${formatTimestamp(r.time_of_positioning)} ${zone()} (${ago(r.time_of_positioning, now)})`
         : MISSING,
@@ -91,21 +100,15 @@ function accuracy(s: Shape): string {
       return `within ${round(s.radius)} m`;
     case "Ellipse":
     case "Ellipsoid":
-      return `within an ellipse of ${round(2 * (s.semi_major_axis ?? 0))} × ${round(2 * (s.semi_minor_axis ?? 0))} m`;
+      return `within ${round(s.semi_major_axis)} m`;
     case "ArcBand":
-      return `${round(s.inner_radius)} to ${round(s.outer_radius)} m from the site, over ${round(s.opening_angle)}°`;
+      return `${round(s.inner_radius)} to ${round(s.outer_radius)} m from the antenna`;
     case "Polygon":
     case "Prism":
-      return `within an area of ${corners(s.positions).length} corners`;
+      return "within the area on the map";
     case "Point":
       return "not given";
   }
-}
-
-function confidence(l: CallLocation, s: Shape): string {
-  if (s.type === "Point") return "";
-  if (l.confidence_unknown) return ", confidence unknown";
-  return `, ${l.confidence ?? 95}% confidence`;
 }
 
 function altitude(s: Shape): string | undefined {
@@ -159,14 +162,11 @@ function Key({ color, label }: { color: string; label: string }) {
   );
 }
 
-function rows(l: CallLocation): [string, string][] {
+function rows(l: CallLocation, now: number): [string, string][] {
   const out: [string, string][] = [];
-  if (l.reference) {
-    out.push(["Reference", `${l.reference} (not fetched)`]);
-  }
   if (l.shape) {
     out.push(["Position", position(l.shape)]);
-    out.push(["Accuracy", accuracy(l.shape) + confidence(l, l.shape)]);
+    out.push(["Accuracy", accuracy(l.shape)]);
     const alt = altitude(l.shape);
     if (alt) out.push(["Altitude", alt]);
   }
@@ -175,12 +175,166 @@ function rows(l: CallLocation): [string, string][] {
     const details = civicDetails(l.civic);
     if (details) out.push(["Address details", details]);
   }
-  if (l.method) out.push(["Method", l.method]);
-  if (l.provided_by || l.loc_src) {
-    out.push(["Provided by", l.provided_by || l.loc_src || ""]);
+  if (!l.shape && !l.civic?.length && l.reference) {
+    out.push(["Location", "Sent as a link, not fetched"]);
   }
-  if (l.timestamp) out.push(["Located at", formatTimestamp(l.timestamp)]);
+  if (l.timestamp) {
+    out.push([
+      "Located",
+      `${formatTimestamp(l.timestamp)} (${ago(l.timestamp, now)})`,
+    ]);
+  }
   return out;
+}
+
+function EmergencyBlock({
+  incident,
+  onEdit,
+}: {
+  incident: Incident;
+  onEdit: () => void;
+}) {
+  const client = useQueryClient();
+  const [clearing, setClearing] = useState(false);
+  const done = () => void client.invalidateQueries({ queryKey: ["incidents"] });
+  const clear = useMutation({
+    mutationFn: () => clearIncidentLocation(incident.id),
+    onSuccess: () => {
+      setClearing(false);
+      done();
+    },
+  });
+  const l = incident.location;
+  const verify = useMutation({
+    mutationFn: (verified: boolean) =>
+      setIncidentLocation(incident.id, {
+        shape: l?.shape ?? null,
+        civic: l?.civic ?? [],
+        verified,
+        source: l?.source ?? { kind: "manual" },
+      }),
+    onSuccess: done,
+  });
+  const open = incident.state === "open";
+  const address = l && l.civic.length > 0 ? formatCivic(l.civic) : "";
+  const details = l ? civicDetails(l.civic) : "";
+  const coordinates = l?.shape
+    ? [position(l.shape), accuracy(l.shape), altitude(l.shape)]
+        .filter((p) => p && p !== "not given")
+        .join(" · ")
+    : "";
+
+  return (
+    <Box component="section" aria-labelledby="emergency-location">
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 1,
+        }}
+      >
+        <Typography id="emergency-location" variant="subtitle1" component="h3">
+          Emergency location
+        </Typography>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          {l && (
+            <Button
+              size="small"
+              variant="outlined"
+              color={l.verified ? "success" : "inherit"}
+              aria-pressed={l.verified}
+              disabled={!open || verify.isPending}
+              onClick={() => verify.mutate(!l.verified)}
+            >
+              {l.verified ? "Verified" : "Verify"}
+            </Button>
+          )}
+          {open && l && (
+            <Button
+              size="small"
+              variant="outlined"
+              color="inherit"
+              onClick={() => setClearing(true)}
+            >
+              Clear
+            </Button>
+          )}
+          {open && (
+            <Button
+              size="small"
+              variant="outlined"
+              color="inherit"
+              onClick={onEdit}
+            >
+              {l ? "Change" : "Set"}
+            </Button>
+          )}
+        </Stack>
+      </Box>
+      {l ? (
+        <>
+          {address && <Typography>{address}</Typography>}
+          {details && (
+            <Typography variant="body2" color="textSecondary">
+              {details}
+            </Typography>
+          )}
+          {coordinates && (
+            <Typography
+              variant={address ? "body2" : "body1"}
+              color={address ? "textSecondary" : "textPrimary"}
+            >
+              {coordinates}
+            </Typography>
+          )}
+          {verify.isError && (
+            <Alert severity="error">{errorMessage(verify.error)}</Alert>
+          )}
+        </>
+      ) : (
+        <Typography variant="body2" color="textSecondary">
+          Not set.
+        </Typography>
+      )}
+      {clearing && (
+        <ConfirmDialog
+          title="Clear the emergency location?"
+          description="Responders will have only the caller's location to go on."
+          confirmLabel="Clear"
+          pendingLabel="Clearing…"
+          pending={clear.isPending}
+          onConfirm={() => clear.mutate()}
+          onClose={() => setClearing(false)}
+        >
+          {clear.isError && (
+            <Alert severity="error">{errorMessage(clear.error)}</Alert>
+          )}
+        </ConfirmDialog>
+      )}
+    </Box>
+  );
+}
+
+function Source({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Box
+      component="section"
+      aria-label={title}
+      sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}
+    >
+      <Typography variant="subtitle2" component="h4" sx={{ mb: 0.5 }}>
+        {title}
+      </Typography>
+      <Stack spacing={1.5}>{children}</Stack>
+    </Box>
+  );
 }
 
 export default function IncidentLocation({
@@ -217,7 +371,51 @@ export default function IncidentLocation({
         : null,
     [report],
   );
-  const mapped = shapes.length > 0 || handset !== null;
+  const [draft, setDraft] = useState<LocationDraft | null>(null);
+  const byCall = calls
+    .filter((c) => c.direction === "in" && c.locations.length > 0)
+    .map((call) => ({
+      call,
+      locations: call.locations.map((location, index) => ({
+        location,
+        index,
+      })),
+    }));
+  const amlShape: Shape | null = handset
+    ? {
+        type: handset.radius ? "Circle" : "Point",
+        positions: [
+          { latitude: handset.latitude, longitude: handset.longitude },
+        ],
+        ...(handset.radius && { radius: handset.radius }),
+      }
+    : null;
+  const starts: StartOption[] = [
+    ...(report && amlShape
+      ? [
+          {
+            label: `Handset (AML) · ${summarizeLocation({ shape: amlShape })}`,
+            shape: amlShape,
+            civic: [],
+            source: { kind: "aml" as const, aml_id: report.id },
+          },
+        ]
+      : []),
+    ...sent
+      .filter(({ location }) => location.shape || location.civic?.length)
+      .map(({ call, location, index }) => ({
+        label: `Call at ${formatClock(call.created_at)} · ${locationTitle(location)} · ${summarizeLocation(location)}`,
+        shape: location.shape ?? null,
+        civic: location.civic ?? [],
+        source: { kind: "call" as const, call_id: call.id, index },
+      })),
+  ];
+  const emergency = incident.location?.shape ?? null;
+  const mapped = shapes.length > 0 || handset !== null || emergency !== null;
+  const kinds =
+    Number(shapes.length > 0) +
+    Number(handset !== null) +
+    Number(emergency !== null);
 
   return (
     <Paper
@@ -227,55 +425,111 @@ export default function IncidentLocation({
     >
       <PanelHeader title="Location" />
       <Box sx={{ p: 2, overflow: "auto", flexGrow: 1 }}>
-        {sent.length === 0 && !report && aml.isPending ? (
-          <LocationSkeleton />
-        ) : sent.length === 0 && !report ? (
-          <Typography variant="body2" color="textSecondary">
-            No location received.
-          </Typography>
-        ) : (
-          <Stack spacing={2}>
-            {mapped && (
-              <CallMap
-                shapes={shapes}
-                handset={handset}
-                fitKey={`${incident.id}-${shapes.length}-${handset ? report?.id : ""}`}
-              />
-            )}
-            {shapes.length > 0 && handset && (
-              <Stack
-                direction="row"
-                spacing={3}
-                useFlexGap
-                sx={{ flexWrap: "wrap" }}
-              >
+        <Stack spacing={2}>
+          <EmergencyBlock
+            incident={incident}
+            onEdit={() =>
+              setDraft({
+                shape: incident.location?.shape ?? null,
+                civic: incident.location?.civic ?? [],
+                verified: incident.location?.verified ?? false,
+                source: incident.location?.source ?? { kind: "manual" },
+              })
+            }
+          />
+          {mapped && (
+            <CallMap
+              shapes={shapes}
+              handset={handset}
+              emergency={emergency}
+              fitKey={`${incident.id}-${shapes.length}-${handset ? report?.id : ""}-${emergency ? incident.location?.set_at : ""}`}
+            />
+          )}
+          {kinds > 1 && (
+            <Stack
+              direction="row"
+              spacing={3}
+              useFlexGap
+              sx={{ flexWrap: "wrap" }}
+            >
+              {emergency && (
+                <Key color={EMERGENCY_COLOR} label="Emergency location" />
+              )}
+              {shapes.length > 0 && (
                 <Key color={NETWORK_COLOR} label="Sent with a call" />
-                <Key color={HANDSET_COLOR} label="Handset (AML)" />
-              </Stack>
-            )}
-            {report && (
-              <Details
-                label="Handset location (AML)"
-                items={[
-                  ["Provided by", "The handset (AML)"],
-                  ...amlRows(report, now),
-                ]}
-              />
-            )}
-            {sent.map(({ call, location, index }) => (
-              <Details
-                key={`${call.id}-${index}`}
-                label={`Location ${index + 1} of the call from ${call.number || "an unknown caller"}`}
-                items={[
-                  [
-                    "Sent with",
-                    `The call from ${call.number || "an unknown caller"}`,
-                  ],
-                  ...rows(location),
-                ]}
-              />
-            ))}
-          </Stack>
+              )}
+              {handset && <Key color={HANDSET_COLOR} label="Handset (AML)" />}
+            </Stack>
+          )}
+          <Typography variant="subtitle1" component="h3">
+            Caller location
+          </Typography>
+          {sent.length === 0 && !report && aml.isPending ? (
+            <LocationSkeleton />
+          ) : sent.length === 0 && !report ? (
+            <Typography variant="body2" color="textSecondary">
+              No location received.
+            </Typography>
+          ) : (
+            <>
+              {report && (
+                <Source
+                  title={`From the handset (AML)${located(report) ? ` · ${METHOD_LABELS[report.method]}` : ""}`}
+                >
+                  <Details
+                    label="Handset location (AML)"
+                    items={amlRows(report, now)}
+                  />
+                </Source>
+              )}
+              {byCall.map(({ call, locations }) => (
+                <Source
+                  key={call.id}
+                  title={`From the call from ${call.number || "an unknown caller"} at ${formatClock(call.created_at)}`}
+                >
+                  {locations.map(({ location, index }) => (
+                    <Box key={index}>
+                      <Typography
+                        variant="body2"
+                        color="textSecondary"
+                        sx={{ mb: 0.5 }}
+                      >
+                        {locationTitle(location)}
+                      </Typography>
+                      <Details
+                        label={`Location ${index + 1} of the call from ${call.number || "an unknown caller"}`}
+                        items={rows(location, now)}
+                      />
+                    </Box>
+                  ))}
+                </Source>
+              ))}
+            </>
+          )}
+        </Stack>
+        {draft && (
+          <EmergencyLocationDialog
+            incident={incident}
+            draft={draft}
+            starts={starts}
+            context={[
+              ...shapes,
+              ...(handset
+                ? [
+                    {
+                      type: "Point" as const,
+                      positions: [
+                        {
+                          latitude: handset.latitude,
+                          longitude: handset.longitude,
+                        },
+                      ],
+                    },
+                  ]
+                : []),
+            ]}
+            onClose={() => setDraft(null)}
+          />
         )}
       </Box>
     </Paper>

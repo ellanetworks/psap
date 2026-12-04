@@ -31,4 +31,6 @@ export const incident: Incident = {
   updated_at: "2026-12-01T10:05:00Z",
   last_activity_at: "2026-12-01T10:05:00Z",
   closed_at: null,
+  location: null,
+  caller_location: null,
 };
