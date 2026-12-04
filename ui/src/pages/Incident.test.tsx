@@ -509,9 +509,11 @@ describe("Incident", () => {
     );
     expect(await field("Caller")).toBe("+15555550100");
     expect(await field("Service")).toBe("Police");
-    expect(await field("Open for")).toMatch(
+    expect(await field("Duration")).toMatch(
       /^(\d+ h \d\d min|(\d+ min )?\d+ s)$/,
     );
+    expect(await field("Closed")).toBe("—");
+    expect(await field("Disposition")).toBe("—");
     expect(screen.getByText("Open")).toBeInTheDocument();
   });
 
@@ -530,11 +532,9 @@ describe("Incident", () => {
 
     renderIncident();
 
-    expect(await field("Lasted")).toBe("32 minutes");
+    expect(await field("Duration")).toBe("32 minutes");
     expect(await field("Closed")).toMatch(/ by taker@example\.com$/);
-    expect(
-      screen.queryByText("Open for", { selector: "dt" }),
-    ).not.toBeInTheDocument();
+    expect(await field("On the call")).toBe("—");
   });
 
   it("links to another open incident of the caller", async () => {
@@ -620,7 +620,7 @@ describe("Incident", () => {
       name: "Emergency location",
     });
     expect(within(block).getByText("Not set.")).toBeInTheDocument();
-    fireEvent.click(within(block).getByRole("button", { name: "Set" }));
+    fireEvent.click(within(block).getByRole("button", { name: "Change" }));
 
     const dialog = await screen.findByRole("dialog");
     const type = (label: string, value: string) =>
@@ -656,7 +656,7 @@ describe("Incident", () => {
     const block = await screen.findByRole("region", {
       name: "Emergency location",
     });
-    fireEvent.click(within(block).getByRole("button", { name: "Set" }));
+    fireEvent.click(within(block).getByRole("button", { name: "Change" }));
     const picker = await screen.findByRole("combobox", {
       name: "Start from a caller location",
     });
@@ -776,7 +776,8 @@ describe("Incident", () => {
     const block = await screen.findByRole("region", {
       name: "Emergency location",
     });
-    expect(within(block).queryByRole("button")).not.toBeInTheDocument();
+    for (const name of ["Verify", "Clear", "Change"])
+      expect(within(block).getByRole("button", { name })).toBeDisabled();
   });
 
   it("marks an answered call as cut off", async () => {
@@ -835,9 +836,6 @@ describe("Incident", () => {
       await screen.findByRole("button", { name: "Close incident" }),
     );
     const dialog = await screen.findByRole("dialog");
-    expect(
-      within(dialog).getByText("No type or emergency location yet."),
-    ).toBeInTheDocument();
     const confirm = within(dialog).getByRole("button", { name: "Close" });
     expect(confirm).toBeDisabled();
 
@@ -865,7 +863,7 @@ describe("Incident", () => {
 
     renderIncident();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Set type" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change type" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Type"), {
       target: { value: "fstru" },
@@ -934,10 +932,11 @@ describe("Incident", () => {
 
     expect(await field("Type")).toBe("Cardiac Problems");
     expect(await field("Disposition")).toBe("Handled by the call taker");
-    expect(
-      screen.queryByRole("button", { name: "Change" }),
-    ).not.toBeInTheDocument();
-    const log = screen.getByRole("log", { name: "Calls and texts" });
+    expect(screen.getByRole("button", { name: "Change type" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Merge with…" })).toBeDisabled();
+    expect(screen.getByLabelText("Reply")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    const log = screen.getByRole("log", { name: "Notes of the incident" });
     expect(
       await within(log).findByText(
         /^Type set to Cardiac Problems by taker@example\.com/,
@@ -973,6 +972,8 @@ describe("Incident", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Reopen incident" }),
     );
+    expect(reopen).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Reopen" }));
 
     await waitFor(() => expect(reopen).toHaveBeenCalled());
     expect(

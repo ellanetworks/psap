@@ -2,9 +2,29 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import Incidents from "@/pages/Incidents";
-import { incidentPath } from "@/queries/incidents";
+import { incidentPath, type Incident } from "@/queries/incidents";
 import { incident, incidentURN } from "@/test/fixtures";
 import { callTakerAuth, json, renderWithClient, stubApi } from "@/test/render";
+
+vi.mock("@/components/IncidentsMap", () => ({
+  default: ({
+    incidents,
+    active,
+    onOpen,
+  }: {
+    incidents: Incident[];
+    active: string | null;
+    onOpen: (id: string) => void;
+  }) => (
+    <section aria-label="Map of the incidents" data-active={active ?? ""}>
+      {incidents.map((i) => (
+        <button key={i.id} type="button" onClick={() => onOpen(i.id)}>
+          Pin {i.id}
+        </button>
+      ))}
+    </section>
+  ),
+}));
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -245,5 +265,50 @@ describe("Incidents", () => {
     expect(
       screen.getByRole("button", { name: "Edit retention" }),
     ).toBeEnabled();
+  });
+
+  it("maps the listed incidents on a wide screen", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }));
+    vi.stubGlobal(
+      "fetch",
+      stubApi({
+        "/api/v1/incidents": () => json(200, { result: { items: [incident] } }),
+        [`/api/v1/incidents/${encodeURIComponent(incident.id)}`]: () =>
+          json(200, { result: incident }),
+      }),
+    );
+
+    renderWithClient(
+      <Routes>
+        <Route path="/" element={<Incidents />} />
+        <Route path="/incidents/:id" element={<p>Incident page</p>} />
+      </Routes>,
+      "/",
+      callTakerAuth,
+    );
+
+    const map = await screen.findByRole("region", {
+      name: "Map of the incidents",
+    });
+    const row = (await screen.findByRole("link", { name: "JKMNPQRS" })).closest(
+      "[role=row]",
+    ) as HTMLElement;
+    fireEvent.mouseEnter(row);
+    expect(map).toHaveAttribute("data-active", incident.id);
+    expect(
+      screen.queryByRole("columnheader", { name: "Contacts" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      within(map).getByRole("button", { name: `Pin ${incident.id}` }),
+    );
+    expect(await screen.findByText("Incident page")).toBeInTheDocument();
   });
 });

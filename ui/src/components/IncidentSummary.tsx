@@ -1,6 +1,5 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Box, Chip, Link, Typography } from "@mui/material";
-import IncidentTypeDialog from "@/components/IncidentTypeDialog";
 import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink } from "react-router-dom";
 import CopyButton from "@/components/CopyButton";
@@ -29,6 +28,11 @@ export function IncidentBadges({ incident }: { incident: Incident }) {
 
   return (
     <>
+      <CopyButton
+        value={incident.id}
+        label="the incident ID"
+        tooltip={incident.id}
+      />
       {incident.merged_into !== null ? (
         <Chip
           size="small"
@@ -49,11 +53,6 @@ export function IncidentBadges({ incident }: { incident: Incident }) {
       {callback && (
         <Chip size="small" color="warning" label="Callback needed" />
       )}
-      <CopyButton
-        value={incident.id}
-        label="the incident ID"
-        tooltip={incident.id}
-      />
     </>
   );
 }
@@ -69,7 +68,13 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       >
         {label}
       </Typography>
-      <Typography component="dd" variant="body2" sx={{ m: 0 }}>
+      <Typography
+        component="dd"
+        variant="body2"
+        noWrap
+        title={typeof children === "string" ? children : undefined}
+        sx={{ m: 0 }}
+      >
         {children}
       </Typography>
     </Box>
@@ -84,7 +89,6 @@ export function IncidentFacts({
   calls: Call[];
 }) {
   const { email } = useAuth();
-  const [typing, setTyping] = useState(false);
   const open = incident.state === "open";
   const now = useNow(open);
   const number = incident.numbers.find((n) => digits(n) !== "");
@@ -111,75 +115,60 @@ export function IncidentFacts({
       aria-label="Incident summary"
       sx={{
         m: 0,
-        display: "flex",
-        flexWrap: "wrap",
+        display: "grid",
+        gridTemplateColumns: {
+          xs: "repeat(2, minmax(0, 1fr))",
+          sm: "repeat(3, minmax(0, 1fr))",
+          md: "repeat(5, minmax(0, 1fr))",
+        },
         columnGap: 4,
         rowGap: 1.5,
       }}
     >
-      <Field label="Type">
-        {incident.type_label ?? (open ? "" : "Not set")}
-        {open && (
-          <Link
-            component="button"
-            type="button"
-            variant="body2"
-            onClick={() => setTyping(true)}
-            sx={{ ml: incident.type_label ? 1 : 0, verticalAlign: "baseline" }}
-          >
-            {incident.type_label ? "Change" : "Set type"}
-          </Link>
-        )}
-        {typing && (
-          <IncidentTypeDialog
-            incident={incident}
-            onClose={() => setTyping(false)}
-          />
-        )}
+      <Field label="Type">{incident.type_label ?? "Not set"}</Field>
+      <Field label="Emergency location">
+        {incident.location
+          ? `${summarizeLocation(incident.location)}${incident.location.verified ? "" : " (not verified)"}`
+          : "Not set"}
       </Field>
       <Field label="Caller">{incident.numbers.join(", ") || "Unknown"}</Field>
-      {service && <Field label="Service">{service}</Field>}
-      {incident.location && (
-        <Field label="Emergency location">
-          {summarizeLocation(incident.location)}
-          {incident.location.verified ? "" : " (not verified)"}
-        </Field>
-      )}
+      <Field label="Service">{service ?? "—"}</Field>
+      <Field label="Same caller">
+        {others.length === 0 ? (
+          "—"
+        ) : others.length === 1 ? (
+          <Link component={RouterLink} to={incidentPath(others[0].id)}>
+            {shortId(others[0].id)}
+          </Link>
+        ) : (
+          `${others.length} open incidents`
+        )}
+      </Field>
       <Field label="Started">{formatClock(incident.created_at)}</Field>
-      {incident.closed_at ? (
-        <>
-          <Field label={incident.state === "merged" ? "Merged" : "Closed"}>
-            {formatClock(incident.closed_at)} by {incident.closed_by ?? "—"}
-          </Field>
-          {incident.state === "closed" && incident.disposition_label && (
-            <Field label="Disposition">{incident.disposition_label}</Field>
-          )}
-          <Field label="Lasted">
-            {describeDuration(
-              lasted < 60 ? lasted : Math.round(lasted / 60) * 60,
-            )}
-          </Field>
-        </>
-      ) : (
-        <Field label="Open for">
+      <Field label="Duration">
+        {incident.closed_at ? (
+          describeDuration(lasted < 60 ? lasted : Math.round(lasted / 60) * 60)
+        ) : (
           <span aria-hidden>{formatElapsed((now - started) / 1000)}</span>
-        </Field>
-      )}
-      {live?.state === "ringing" && <Field label="Call">Ringing</Field>}
-      {live?.state !== "ringing" && taker && (
-        <Field label="On the call">{taker === email ? "You" : taker}</Field>
-      )}
-      {others.length > 0 && (
-        <Field label="Same caller">
-          {others.length === 1 ? (
-            <Link component={RouterLink} to={incidentPath(others[0].id)}>
-              {shortId(others[0].id)}
-            </Link>
-          ) : (
-            `${others.length} open incidents`
-          )}
-        </Field>
-      )}
+        )}
+      </Field>
+      <Field label="Closed">
+        {incident.closed_at
+          ? `${formatClock(incident.closed_at)} by ${incident.closed_by ?? "—"}`
+          : "—"}
+      </Field>
+      <Field label="Disposition">
+        {(incident.state === "closed" && incident.disposition_label) || "—"}
+      </Field>
+      <Field label="On the call">
+        {live?.state === "ringing"
+          ? "Ringing"
+          : taker
+            ? taker === email
+              ? "You"
+              : taker
+            : "—"}
+      </Field>
     </Box>
   );
 }

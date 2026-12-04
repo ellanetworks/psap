@@ -32,7 +32,7 @@ export default function IncidentTypeDialog({
 
   return (
     <EditDialog
-      title={incident.type ? "Change type" : "Set type"}
+      title="Change type"
       valid={value !== null && value.code !== incident.type}
       pending={save.isPending}
       error={save.error ?? codes.error}

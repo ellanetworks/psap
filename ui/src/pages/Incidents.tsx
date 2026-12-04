@@ -10,6 +10,8 @@ import {
   MenuItem,
   TextField,
   Tooltip,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import ClearIcon from "@mui/icons-material/Clear";
 import SearchIcon from "@mui/icons-material/Search";
@@ -18,6 +20,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import CopyButton from "@/components/CopyButton";
 import { STATE_COLORS } from "@/components/IncidentHistory";
+import IncidentsMap from "@/components/IncidentsMap";
 import NewIncidentDialog from "@/components/NewIncidentDialog";
 import PageHeader from "@/components/PageHeader";
 import RetentionSetting from "@/components/RetentionSetting";
@@ -245,6 +248,8 @@ export default function Incidents() {
   const timeFilter = useMemo(() => timeRangeFilter(timeRange), [timeRange]);
   const grid = useRowsThatFit();
   const [page, setPage] = useState(0);
+  const [active, setActive] = useState<string | null>(null);
+  const withMap = useMediaQuery(useTheme().breakpoints.up("xl"));
   const incidents = useQuery({
     queryKey: ["incidents", "list", filter, q, timeFilter],
     queryFn: () =>
@@ -349,45 +354,69 @@ export default function Incidents() {
         <Alert severity="error">{incidents.error.message}</Alert>
       )}
       <Box
-        ref={grid.ref}
         sx={{
-          height: { xs: 640, md: "auto" },
+          display: { md: "grid" },
+          gridTemplateColumns: { xl: "minmax(0, 2fr) minmax(0, 1fr)" },
+          gridTemplateRows: { md: "minmax(0, 1fr)" },
+          gap: 2,
           flexGrow: 1,
           flexBasis: { md: 0 },
           minHeight: { md: MIN_GRID_HEIGHT },
         }}
       >
-        <DataGrid
-          aria-labelledby="incidents"
-          rows={incidents.data ?? []}
-          columns={columns}
-          loading={incidents.isPending}
-          slotProps={GRID_LOADING}
-          disableRowSelectionOnClick
-          rowHeight={ROW_HEIGHT}
-          columnHeaderHeight={HEADER_HEIGHT}
-          paginationModel={{
-            page: Math.min(
-              page,
-              Math.max(
-                0,
-                Math.ceil((incidents.data?.length ?? 0) / grid.pageSize) - 1,
+        <Box
+          ref={grid.ref}
+          sx={{ height: { xs: 640, md: "auto" }, minHeight: 0, minWidth: 0 }}
+        >
+          <DataGrid
+            aria-labelledby="incidents"
+            rows={incidents.data ?? []}
+            columns={columns}
+            loading={incidents.isPending}
+            slotProps={{
+              ...GRID_LOADING,
+              row: {
+                onMouseEnter: (e) =>
+                  setActive(e.currentTarget.getAttribute("data-id")),
+                onMouseLeave: () => setActive(null),
+              },
+            }}
+            columnVisibilityModel={
+              withMap ? { channels: false, last_activity_at: false } : {}
+            }
+            disableRowSelectionOnClick
+            rowHeight={ROW_HEIGHT}
+            columnHeaderHeight={HEADER_HEIGHT}
+            paginationModel={{
+              page: Math.min(
+                page,
+                Math.max(
+                  0,
+                  Math.ceil((incidents.data?.length ?? 0) / grid.pageSize) - 1,
+                ),
               ),
-            ),
-            pageSize: grid.pageSize,
-          }}
-          onPaginationModelChange={(m) => setPage(m.page)}
-          pageSizeOptions={[grid.pageSize]}
-          localeText={{
-            noRowsLabel:
-              q !== "" || timeRange.preset !== ANY_RANGE
-                ? "No incident matches."
-                : filter === "open"
-                  ? "No open incident."
-                  : "No incidents.",
-          }}
-          sx={gridSx}
-        />
+              pageSize: grid.pageSize,
+            }}
+            onPaginationModelChange={(m) => setPage(m.page)}
+            pageSizeOptions={[grid.pageSize]}
+            localeText={{
+              noRowsLabel:
+                q !== "" || timeRange.preset !== ANY_RANGE
+                  ? "No incident matches."
+                  : filter === "open"
+                    ? "No open incident."
+                    : "No incidents.",
+            }}
+            sx={gridSx}
+          />
+        </Box>
+        {withMap && (
+          <IncidentsMap
+            incidents={incidents.data ?? []}
+            active={active}
+            onOpen={(id) => void navigate(incidentPath(id))}
+          />
+        )}
       </Box>
       {creating && (
         <NewIncidentDialog

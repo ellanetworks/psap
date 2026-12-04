@@ -30,7 +30,7 @@ NENA recommends documenting the nature of the emergency, and a disposition for a
 | --- | --- |
 | Incident types | The common list of NENA's Emergency Incident Data Object (EIDO), adopted from APCO, so other agencies read the same code. |
 | Dispositions | A short list of how a call taker ends an incident. The APCO list is mostly field outcomes, such as an arrest, set by responders, so each disposition carries the closest APCO code for other agencies. |
-| Disposition required to close | Every incident ends with a disposition. A missing type or emergency location gives a warning, because abandoned and silent calls often have neither. |
+| Disposition required to close | Every incident ends with a disposition. The type and emergency location are not required, because abandoned and silent calls often have neither. |
 | Open incidents only | The type is changed on an open incident, so that a later change follows a visible reopen. |
 | Reopen | The incident keeps its type and disposition. The disposition is asked again at the next close. |
 | Merge | The older incident keeps its type. When it has none, it takes the newer one's, and the history records it. |
@@ -49,7 +49,7 @@ The emergency is not always where the caller is: a driver reports a crash they p
 
 ## History
 
-NENA asks that a record, once written, be kept, and every change logged with its time and author. The history of an incident sits between its calls and texts, in time order. Nothing in it is changed, and it is deleted only with its incident.
+NENA asks that a record, once written, be kept, and every change logged with its time and author. The history of an incident sits among its notes, in time order. Nothing in it is changed, and it is deleted only with its incident.
 
 ## Notes
 

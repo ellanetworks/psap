@@ -11,14 +11,6 @@ import {
   type Incident,
 } from "@/queries/incidents";
 
-function missing(incident: Incident) {
-  if (!incident.type && !incident.location)
-    return "No type or emergency location yet.";
-  if (!incident.type) return "No type yet.";
-  if (!incident.location) return "No emergency location yet.";
-  return null;
-}
-
 export default function CloseIncidentDialog({
   incident,
   onClose,
@@ -30,7 +22,6 @@ export default function CloseIncidentDialog({
   const codes = useIncidentCodes();
   const [disposition, setDisposition] = useState(incident.disposition ?? "");
   const [note, setNote] = useState("");
-  const warning = missing(incident);
 
   const close = useMutation({
     mutationFn: () =>
@@ -54,16 +45,13 @@ export default function CloseIncidentDialog({
       pendingLabel="Closing…"
       pending={close.isPending}
       confirmDisabled={disposition === ""}
+      confirmColor="success"
       onConfirm={() => close.mutate()}
       onClose={onClose}
       maxWidth="sm"
     >
       <Stack spacing={2} sx={{ mt: 2 }}>
-        {error ? (
-          <Alert severity="error">{errorMessage(error)}</Alert>
-        ) : (
-          warning && <Alert severity="warning">{warning}</Alert>
-        )}
+        {error && <Alert severity="error">{errorMessage(error)}</Alert>}
         <TextField
           select
           required
