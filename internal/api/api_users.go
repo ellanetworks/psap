@@ -570,8 +570,8 @@ func createAPIToken(a *auth, owner tokenOwner) http.Handler {
 			return
 		}
 
-		if !allowed(u.Role, permManageUsers) {
-			writeError(r.Context(), w, http.StatusConflict, "Only admins have API tokens", nil, cfg.Logger)
+		if !hasAPITokens(u.Role) {
+			writeError(r.Context(), w, http.StatusConflict, "Only admins and dispatch systems have API tokens", nil, cfg.Logger)
 			return
 		}
 

@@ -10,7 +10,7 @@
 
 ## Key Features
 
-- **Emergency calls**: answer calls  in the browser from SIP trunks over UDP, TCP or TLS, and call the caller back. No phone or softphone to install.
+- **Emergency calls**: answer calls in the browser from SIP trunks over UDP, TCP or TLS, and call the caller back. No phone or softphone to install.
 - **Emergency texts**: read and reply to texts sent to an emergency number, such as 911 or 112, from any SMSC over SMPP 3.4.
 - **Caller location**: see the location sent with the call and the phone's own Advanced Mobile Location (AML) on a map.
 - **NG9-1-1 standards**: NENA i3 incident and call identifiers, PIDF-LO locations, and incidents shared with dispatch systems as NENA EIDOs.

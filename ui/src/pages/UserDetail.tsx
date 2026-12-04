@@ -21,6 +21,7 @@ import {
   getUser,
   removeUserPassword,
   unlinkUser,
+  hasAPITokens,
   RoleID,
 } from "@/queries/users";
 
@@ -54,11 +55,12 @@ export default function UserDetail() {
     queryFn: () => getUser(email),
   });
   const oidc = useQuery({ queryKey: ["oidc"], queryFn: getOIDC });
-  const admin = user.data?.role_id === RoleID.Admin;
+  const withTokens = user.data !== undefined && hasAPITokens(user.data.role_id);
+  const dispatch = user.data?.role_id === RoleID.DispatchSystem;
   const tokens = useQuery({
     queryKey: tokenQueryKey(email),
     queryFn: () => listAPITokens(email),
-    enabled: admin,
+    enabled: withTokens,
   });
 
   const remove = useMutation({
@@ -142,29 +144,31 @@ export default function UserDetail() {
         ) : (
           <Skeleton variant="rounded" height={140} />
         )}
-        <UserPasswordCard
-          description={
-            user.data?.password_set === false
-              ? "This user has no password and signs in only with single sign-on."
-              : "Setting a new password ends the user's sessions. Its API tokens keep working."
-          }
-          changeLabel={
-            user.data?.password_set === false
-              ? "Set Password"
-              : "Change Password"
-          }
-          onChangePassword={() => setEditing("password")}
-          onRemovePassword={
-            user.data?.password_set
-              ? () => setEditing("removePassword")
-              : undefined
-          }
-          disabledReason={
-            self ? "Change your own password on your profile." : undefined
-          }
-        />
+        {!dispatch && (
+          <UserPasswordCard
+            description={
+              user.data?.password_set === false
+                ? "This user has no password and signs in only with single sign-on."
+                : "Setting a new password ends the user's sessions. Its API tokens keep working."
+            }
+            changeLabel={
+              user.data?.password_set === false
+                ? "Set Password"
+                : "Change Password"
+            }
+            onChangePassword={() => setEditing("password")}
+            onRemovePassword={
+              user.data?.password_set
+                ? () => setEditing("removePassword")
+                : undefined
+            }
+            disabledReason={
+              self ? "Change your own password on your profile." : undefined
+            }
+          />
+        )}
       </Box>
-      {admin && (
+      {withTokens && (
         <Box sx={{ mt: 3 }}>
           {tokens.data ? (
             <UserAPITokensCard tokens={tokens.data.items} email={email} />

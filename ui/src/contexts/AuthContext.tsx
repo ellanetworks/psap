@@ -36,6 +36,7 @@ const permissions: Record<RoleID, Permission[]> = {
     "oidc:update",
   ],
   [RoleID.CallTaker]: ["user:self", "incidents:handle"],
+  [RoleID.DispatchSystem]: [],
 };
 
 export interface Auth {

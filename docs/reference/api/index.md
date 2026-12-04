@@ -29,6 +29,7 @@ The roles a user can have.
 | ---------- | --------- | ------ |
 | Admin      | `1`       | Everything. |
 | Call Taker | `2`       | Handling [incidents](incidents.md), with their [calls](calls.md), [texts](texts.md) and [AML reports](aml.md), and managing their own password and [availability](users.md#update-my-availability). |
+| Dispatch System | `3`  | [Listing incidents](incidents.md#list-incidents) and [retrieving their EIDOs](incident_data.md), with an API token only. |
 
 ## Responses
 

@@ -3082,10 +3082,14 @@ components:
             $ref: "#/components/schemas/SIPTrunk"
     RoleID:
       type: integer
-      enum: [1, 2]
+      enum: [1, 2, 3]
       description: >-
-        1 Admin: everything. 2 Call Taker: reads and replies to texts and sees location, and manages their own password and
-        API tokens.
+        1 Admin: everything. 2 Call Taker: reads and replies to texts and sees location, and manages their own password.
+        3 Dispatch System: reads incidents with an API token, and has no password.
+    GroupRoleID:
+      type: integer
+      enum: [1, 2]
+      description: 1 Admin, 2 Call Taker.
 
     User:
       type: object
@@ -3135,7 +3139,7 @@ components:
           maxLength: 255
           description: A value of the groups claim, matched exactly.
         role_id:
-          $ref: "#/components/schemas/RoleID"
+          $ref: "#/components/schemas/GroupRoleID"
 
     OIDCSettings:
       type: object

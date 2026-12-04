@@ -98,7 +98,7 @@ Dispatch systems and other agencies read an incident from Ella PSAP in NENA's Em
 | Dispositions | Each disposition carries the closest common disposition code, so that other agencies read the same code. |
 | Texts | An EIDO has no place for a text conversation. Each phone that texted is shared as a caller, with its number, but not the messages. |
 | Agency and call takers | Other agencies identify the agency by its domain name, and each call taker as a user of that domain. |
-| Who can read it | A dispatch system reads incidents with the API token of a user that can handle incidents. |
+| Who can read it | A dispatch system has its own user and API token, which can only read incidents, so a leaked token cannot change an emergency. |
 
 ## Retention
 

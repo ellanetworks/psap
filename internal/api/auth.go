@@ -68,6 +68,10 @@ var permissions = map[db.Role][]permission{
 
 const dispatchNoLogin = "A dispatch system uses an API token, and has no password"
 
+func hasAPITokens(role db.Role) bool {
+	return role == db.RoleAdmin || role == db.RoleDispatchSystem
+}
+
 func allowed(role db.Role, perm permission) bool {
 	return slices.Contains(permissions[role], perm)
 }
@@ -226,8 +230,12 @@ func (a *auth) principal(r *http.Request) (principal, error) {
 		return principal{}, storeError("get user", err)
 	}
 
-	if isAPIToken && !allowed(u.Role, permManageUsers) {
+	if isAPIToken && !hasAPITokens(u.Role) {
 		return principal{}, errors.New("API token of a user who may not have one")
+	}
+
+	if !isAPIToken && u.Role == db.RoleDispatchSystem {
+		return principal{}, errors.New("a dispatch system logs in with an API token")
 	}
 
 	return principal{UserID: u.ID, Email: u.Email, Role: u.Role, APIToken: isAPIToken}, nil

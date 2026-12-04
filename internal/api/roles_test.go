@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/sha256"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -145,6 +146,21 @@ func TestRoles(t *testing.T) {
 		u, err := store.GetUserByID(t.Context(), id)
 		if err != nil {
 			t.Fatal(err)
+		}
+
+		if role == db.RoleDispatchSystem {
+			secret := "dispatchsecret"
+			hash := sha256.Sum256([]byte(secret))
+
+			if _, err := store.CreateAPIToken(t.Context(), db.NewAPIToken{
+				TokenID: "dispatchtoken", Name: "cad", TokenHash: hash[:], UserID: id, CreatedAt: time.Now(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			tokens[role] = APITokenPrefix + "dispatchtoken_" + secret
+
+			continue
 		}
 
 		sessionID, err := store.CreateSession(t.Context(), db.NewSession{

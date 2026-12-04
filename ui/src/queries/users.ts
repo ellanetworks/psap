@@ -8,16 +8,23 @@ import {
 export enum RoleID {
   Admin = 1,
   CallTaker = 2,
+  DispatchSystem = 3,
 }
+
+export const hasAPITokens = (role: RoleID) =>
+  role === RoleID.Admin || role === RoleID.DispatchSystem;
 
 export const roleLabels: Record<RoleID, string> = {
   [RoleID.Admin]: "Admin",
   [RoleID.CallTaker]: "Call Taker",
+  [RoleID.DispatchSystem]: "Dispatch System",
 };
 
 export const roleDescriptions: Record<RoleID, string> = {
   [RoleID.Admin]: "Everything, including connections and users.",
   [RoleID.CallTaker]: "Reads and replies to texts, and sees location.",
+  [RoleID.DispatchSystem]:
+    "Reads incidents through the API, with an API token. Cannot log in.",
 };
 
 export interface User {

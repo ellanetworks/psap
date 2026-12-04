@@ -109,3 +109,51 @@ func TestIncidentDataVersions(t *testing.T) {
 		t.Fatalf("Versions = %s, %v", rec.Body, err)
 	}
 }
+
+func TestDispatchSystem(t *testing.T) {
+	t.Parallel()
+
+	a := newTestAPI(t)
+	cad := "cad@example.com"
+
+	if code, _, _ := a.do(t, http.MethodPost, "/api/v1/users",
+		`{"email": "`+cad+`", "password": "`+testPassword+`", "role_id": 3}`); code != http.StatusBadRequest {
+		t.Fatalf("a dispatch system with a password = %d, want %d", code, http.StatusBadRequest)
+	}
+
+	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/users", `{"email": "`+cad+`", "role_id": 3}`); code != http.StatusCreated {
+		t.Fatalf("create a dispatch system = %d %q", code, msg)
+	}
+
+	if code, _, _ := a.do(t, http.MethodPut, "/api/v1/users/"+cad+"/password",
+		`{"password": "`+testPassword+`"}`); code != http.StatusBadRequest {
+		t.Fatalf("set the password of a dispatch system = %d, want %d", code, http.StatusBadRequest)
+	}
+
+	token := a.createToken(t, a.token, "/api/v1/users/"+cad+"/api-tokens", `{"name": "cad"}`)
+
+	code, raw, msg := a.do(t, http.MethodPost, "/api/v1/incidents", `{"number": "+15555550100"}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create incident = %d %q", code, msg)
+	}
+
+	incident := decode[api.Incident](t, raw)
+
+	if code, _, _ := a.doAs(t, token, http.MethodGet, "/api/v1/incidents", ""); code != http.StatusOK {
+		t.Fatalf("list incidents as a dispatch system = %d", code)
+	}
+
+	rec := serve(a.handler, authRequest(http.MethodGet, "/IncidentData/v1/incidents/"+url.PathEscape(incident.ID), "", token))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("retrieve an EIDO as a dispatch system = %d %s", rec.Code, rec.Body)
+	}
+
+	if code, _, _ := a.doAs(t, token, http.MethodGet, "/api/v1/incidents/"+incident.ID, ""); code != http.StatusForbidden {
+		t.Fatalf("get an incident as a dispatch system = %d, want %d", code, http.StatusForbidden)
+	}
+
+	want := cad + ": EIDO of incident " + incident.ID + " sent to " + cad
+	if got := a.auditEvents(t, "retrieve_eido"); !slices.Contains(got, want) {
+		t.Fatalf("audit retrieve_eido = %q, want %q", got, want)
+	}
+}
