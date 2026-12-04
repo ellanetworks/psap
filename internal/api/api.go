@@ -19,6 +19,8 @@ import (
 
 type Config struct {
 	ElementID       string
+	AgencyID        string
+	Map             Map
 	Frontend        fs.FS
 	Ready           func(ctx context.Context) []Check
 	Metrics         prometheus.Gatherer
@@ -34,6 +36,7 @@ type Config struct {
 	Voice           Voice
 	Sessions        SessionView
 	Auth            authStore
+	Audit           auditStore
 	OIDC            oidcProvider
 	OIDCCookieKey   func() []byte
 	JWTSecret       func() []byte
@@ -51,6 +54,10 @@ func NewHandler(cfg Config) http.Handler {
 
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+
+	if cfg.AgencyID == "" {
+		cfg.AgencyID = cfg.ElementID
 	}
 
 	a := newAuth(cfg)
@@ -138,6 +145,7 @@ func routes(cfg Config, a *auth) []route {
 		{"GET " + oidc.CallbackPath, public, oidcCallback(a)},
 
 		{"GET /api/v1/users/me", permSelf, getMyUser(a)},
+		{"GET /api/v1/map", permSelf, getMap(cfg)},
 		{"PUT /api/v1/users/me/password", permSelf, a.needsLogin(updateMyPassword(a))},
 		{"GET /api/v1/users/me/api-tokens", permManageUsers, listAPITokens(a, myself(cfg))},
 		{"POST /api/v1/users/me/api-tokens", permManageUsers, a.needsLogin(createAPIToken(a, myself(cfg)))},
@@ -152,7 +160,7 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/call-takers", permManageUsers, listCallTakers(a)},
 		{"PUT /api/v1/users/me/availability", permHandleIncidents, updateMyAvailability(a)},
 		{"PUT /api/v1/users/{email}/availability", permManageUsers, updateUserAvailability(a)},
-		{"GET /api/v1/incidents", permHandleIncidents, listIncidents(cfg)},
+		{"GET /api/v1/incidents", permReadIncidents, listIncidents(cfg)},
 		{"POST /api/v1/incidents", permHandleIncidents, createIncident(a)},
 		{"DELETE /api/v1/incidents", permConfigure, deleteIncidents(a)},
 		{"GET /api/v1/incidents/counts", permHandleIncidents, countIncidents(cfg)},
@@ -166,6 +174,8 @@ func routes(cfg Config, a *auth) []route {
 		{"PUT /api/v1/incidents/{id}/type", permHandleIncidents, setIncidentType(a)},
 		{"GET /api/v1/incidents/{id}/entries", permHandleIncidents, listIncidentEntries(cfg)},
 		{"GET /api/v1/incidents/{id}/notes", permHandleIncidents, listIncidentNotes(cfg)},
+		{"GET /IncidentData/v1/incidents/{id}", permReadIncidents, retrieveEIDO(a)},
+		{"GET /IncidentData/Versions", public, incidentDataVersions()},
 		{"POST /api/v1/incidents/{id}/notes", permHandleIncidents, addIncidentNote(a)},
 		{"POST /api/v1/incidents/{id}/close", permHandleIncidents, closeIncident(a)},
 		{"POST /api/v1/incidents/{id}/merge", permHandleIncidents, mergeIncident(a)},
@@ -199,6 +209,11 @@ func routes(cfg Config, a *auth) []route {
 		{"GET /api/v1/sip-trunks/{name}", permConfigure, getSIPTrunk(cfg)},
 		{"PUT /api/v1/sip-trunks/{name}", permConfigure, updateSIPTrunk(a)},
 		{"DELETE /api/v1/sip-trunks/{name}", permConfigure, deleteSIPTrunk(a)},
+
+		{"GET /api/v1/logs/audit", permReadAudit, listAuditLogs(cfg)},
+		{"GET /api/v1/logs/audit/filters", permReadAudit, listAuditFilters(cfg)},
+		{"GET /api/v1/logs/audit/retention", permReadAudit, getAuditRetention(cfg)},
+		{"PUT /api/v1/logs/audit/retention", permConfigure, updateAuditRetention(a)},
 
 		{"GET /api/v1/users", permManageUsers, a.needsLogin(listUsers(a))},
 		{"POST /api/v1/users", permManageUsers, a.needsLogin(createUser(a))},

@@ -14,16 +14,17 @@ Ella PSAP holds callers' numbers, messages and locations, so access to it is by 
 Ella PSAP enforces authentication on API requests towards most endpoints. Two authentication methods are supported:
 
 - **Session-based authentication.** Users authenticate with email and password, or through [single sign-on](single_sign_on.md). A session cookie and a short-lived access token are issued. The login endpoint limits attempts per client address and per account.
-- **API tokens.** For programs, and for admins only. Each can expire and be revoked.
+- **API tokens.** For programs, held by admins and dispatch systems only. Each can expire and be revoked.
 
 ### Role-Based Access Control
 
-Every request is authorized against one of two roles.
+Every request is authorized against one of three roles.
 
 | Role | Scope |
 |------|-------|
 | **Admin** | Everything: connections, retention, users, and what a Call Taker does. |
 | **Call Taker** | Handles incidents: answers and returns calls, reads and replies to texts, sees the caller's location, merges and closes incidents. |
+| **Dispatch System** | Reads incidents, with an API token. It has no password and cannot log in. |
 
 ## Secret Storage
 
@@ -44,4 +45,6 @@ Ella PSAP can bind to an SMSC over TLS, with a client certificate for mutual TLS
 
 ## Audit Logging
 
-Ella PSAP writes an audit event to its log for every login, every change to its settings and users, and every action a user takes on an incident, call or text. Each records who did what, and when. A reply's event names the user and the caller's number, not the message.
+Ella PSAP records an audit event for every login, every change to its settings and users, and every action a user takes on an incident, call or text. Each records who did what, when, and from which address. A reply's event names the user and the caller's number, not the message.
+
+Admins read the events in Ella PSAP or through the [audit logs API](../reference/api/audit_logs.md). They are also written to the log output. Ella PSAP keeps them for the audit log retention, 31 days by default, which is set apart from the incidents' retention, so an agency can keep its audit trail longer than its incidents.

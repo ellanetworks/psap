@@ -19,7 +19,7 @@ Returns the logged-in user and their role.
 | Field          | Type    | Description |
 | -------------- | ------- | ----------- |
 | `email`        | string  | Email address. |
-| `role_id`      | int     | `1` or `2`. See [roles](index.md#roles). |
+| `role_id`      | int     | `1`, `2` or `3`. See [roles](index.md#roles). |
 | `password_set` | boolean | The user has a password. |
 | `oidc_linked`  | boolean | The user is linked to an account at the current [identity provider](oidc.md). |
 | `available`    | boolean | Emergencies ring for the user. See [call takers](call_takers.md). |
@@ -166,8 +166,8 @@ Creates a user with an email, a password and a role.
 | Field      | Type   | Required | Description |
 | ---------- | ------ | -------- | ----------- |
 | `email`    | string | Yes      | Email address. ASCII letters are stored in lower case. |
-| `password` | string | No       | Empty, or 8 to 72 bytes. Empty or without it, the user logs in only through the [identity provider](oidc.md). |
-| `role_id`  | int    | Yes      | `1` or `2`. See [roles](index.md#roles). |
+| `password` | string | No       | Empty, or 8 to 72 bytes. Empty or without it, the user logs in only through the [identity provider](oidc.md). Not allowed for a Dispatch System. |
+| `role_id`  | int    | Yes      | `1`, `2` or `3`. See [roles](index.md#roles). |
 
 ### Sample Request
 
@@ -213,7 +213,7 @@ Returns one user and their role.
 
 ## Update a User
 
-Changes the role of a user.
+Changes the role of a user. A new role ends their sessions and deletes their API tokens.
 
 | Method | Path                    |
 | ------ | ----------------------- |
@@ -223,7 +223,7 @@ Changes the role of a user.
 
 | Field     | Type | Required | Description |
 | --------- | ---- | -------- | ----------- |
-| `role_id` | int  | Yes      | `1` or `2`. |
+| `role_id` | int  | Yes      | `1`, `2` or `3`. |
 
 ### Sample Request
 
@@ -359,7 +359,7 @@ Deletes a user with their sessions and API tokens.
 
 ## Create an API Token
 
-Creates an API token for an admin, and returns it the only time it is shown.
+Creates an API token for an admin or a dispatch system, and returns it the only time it is shown.
 
 | Method | Path                               |
 | ------ | ---------------------------------- |

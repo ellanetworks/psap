@@ -281,6 +281,29 @@ var migrations = []string{
 		created_at INTEGER NOT NULL
 	);
 	CREATE INDEX incident_entries_incident_id ON incident_entries (incident_id, id);`,
+	`ALTER TABLE calls ADD COLUMN emergency_call_id TEXT;
+	ALTER TABLE calls ADD COLUMN contact TEXT;`,
+	`PRAGMA writable_schema = ON;
+	UPDATE sqlite_schema SET sql = replace(sql, 'CHECK (role_id IN (1, 2))', 'CHECK (role_id IN (1, 2, 3))')
+		WHERE type = 'table' AND name = 'users';
+	PRAGMA writable_schema = RESET;
+	CREATE TEMP TABLE migrated (ok INTEGER CHECK (ok = 1));
+	INSERT INTO migrated SELECT count(*) FROM sqlite_schema WHERE name = 'users' AND sql LIKE '%role_id IN (1, 2, 3)%';
+	DROP TABLE migrated;`,
+	`ALTER TABLE calls ADD COLUMN caller_uris TEXT NOT NULL DEFAULT '[]'
+		CHECK (json_valid(caller_uris) AND json_type(caller_uris) = 'array');`,
+	`CREATE TABLE audit_events (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		created_at INTEGER NOT NULL,
+		actor TEXT NOT NULL,
+		action TEXT NOT NULL CHECK (action != ''),
+		ip TEXT NOT NULL,
+		details TEXT NOT NULL
+	);
+	CREATE INDEX audit_events_created_at ON audit_events (created_at, id);
+	CREATE INDEX audit_events_actor ON audit_events (actor, created_at);
+	CREATE INDEX audit_events_action ON audit_events (action, created_at);
+	ALTER TABLE retention ADD COLUMN audit_days INTEGER NOT NULL DEFAULT 31 CHECK (audit_days BETWEEN 1 AND 3650);`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

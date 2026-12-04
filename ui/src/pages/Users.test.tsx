@@ -9,6 +9,7 @@ import { json, renderWithClient, stubApi } from "@/test/render";
 const users = [
   { email: "admin@example.com", role_id: 1 },
   { email: "noc@example.com", role_id: 2 },
+  { email: "cad@example.com", role_id: 3, password_set: false },
 ];
 
 const serve = () => {
@@ -51,6 +52,10 @@ const serve = () => {
           json(200, { result: page([]) }),
         "/api/v1/users/noc%40example.com/api-tokens": () =>
           json(200, { result: page([]) }),
+        "/api/v1/users/cad%40example.com": () =>
+          json(200, { result: users[2] }),
+        "/api/v1/users/cad%40example.com/api-tokens": () =>
+          json(200, { result: page([]) }),
       }),
     ),
   );
@@ -77,7 +82,7 @@ describe("Users", () => {
     renderAt("/users");
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Users (2)" }),
+      await screen.findByRole("heading", { level: 1, name: "Users (3)" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "noc@example.com" }),
@@ -150,6 +155,49 @@ describe("Users", () => {
         },
       },
     ]);
+  });
+
+  it("creates a dispatch system without a password", async () => {
+    const calls = serve();
+    renderAt("/users");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Email", { exact: false }), {
+      target: { value: "cad2@example.com" },
+    });
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: "Role" }));
+    fireEvent.click(screen.getByRole("option", { name: /^Dispatch System/ }));
+    expect(
+      within(dialog).queryByLabelText("Password", {
+        exact: false,
+        selector: "input",
+      }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        path: "/api/v1/users",
+        body: { email: "cad2@example.com", password: "", role_id: 3 },
+      },
+    ]);
+  });
+
+  it("gives a dispatch system API tokens and no password", async () => {
+    serve();
+    renderAt("/users/cad%40example.com");
+
+    expect(
+      await screen.findByRole("heading", { name: /API Tokens/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Password/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a field's error after it loses focus, not while typing", async () => {

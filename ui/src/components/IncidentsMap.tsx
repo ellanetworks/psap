@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef } from "react";
 import { Box, Stack, Typography } from "@mui/material";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { ATTRIBUTION, EMERGENCY_COLOR, TILE_URL } from "@/components/CallMap";
+import { EMERGENCY_COLOR } from "@/components/CallMap";
 import MapKey from "@/components/MapKey";
 import { shortId, type Incident } from "@/queries/incidents";
+import { useMapTiles } from "@/queries/map";
 import { incidentPoint, type PointKind } from "@/utils/incidentPoints";
 import { summarizeLocation } from "@/utils/locations";
 
@@ -44,6 +45,7 @@ export default function IncidentsMap({
   const layer = useRef<L.FeatureGroup | null>(null);
   const fitted = useRef<string | null>(null);
   const open = useRef(onOpen);
+  const tiles = useMapTiles();
   const points = useMemo(
     () =>
       incidents.flatMap((i) => {
@@ -59,16 +61,18 @@ export default function IncidentsMap({
   }, [onOpen]);
 
   useEffect(() => {
-    if (!container.current) return;
+    if (!container.current || !tiles) return;
     const m = L.map(container.current, { scrollWheelZoom: false });
-    L.tileLayer(TILE_URL, {
-      attribution: ATTRIBUTION,
-      maxZoom: 19,
+    L.tileLayer(tiles.tile_url, {
+      attribution: tiles.attribution,
+      maxZoom: tiles.max_zoom,
       referrerPolicy: "strict-origin-when-cross-origin",
     }).addTo(m);
+    m.attributionControl.setPrefix(false);
     L.control.scale().addTo(m);
     layer.current = L.featureGroup().addTo(m);
     map.current = m;
+    fitted.current = null;
     const resize = new ResizeObserver(() => m.invalidateSize());
     resize.observe(container.current);
     return () => {
@@ -76,7 +80,7 @@ export default function IncidentsMap({
       m.remove();
       map.current = null;
     };
-  }, []);
+  }, [tiles]);
 
   useEffect(() => {
     const m = map.current;
@@ -108,7 +112,8 @@ export default function IncidentsMap({
         { maxZoom: 15 },
       );
     }
-  }, [points, active, fitKey]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [points, active, fitKey, tiles]);
 
   return (
     <Box

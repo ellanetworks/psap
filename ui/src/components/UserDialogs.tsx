@@ -31,7 +31,8 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
   const oidc = useOIDC().data;
   const ssoConfigured =
     oidc !== undefined && oidc.issuer !== "" && oidc.client_id !== "";
-  const needsPassword = !ssoConfigured || withPassword;
+  const dispatch = role === RoleID.DispatchSystem;
+  const needsPassword = !dispatch && (!ssoConfigured || withPassword);
 
   const mutation = useMutation({
     mutationFn: () => createUser(email, needsPassword ? password : "", role),
@@ -75,7 +76,7 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
         required
         autoFocus
       />
-      {ssoConfigured && (
+      {ssoConfigured && !dispatch && (
         <FormControlLabel
           control={
             <Switch

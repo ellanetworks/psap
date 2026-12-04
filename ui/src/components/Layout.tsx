@@ -33,6 +33,7 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import PersonIcon from "@mui/icons-material/Person";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import KeyIcon from "@mui/icons-material/Key";
 import LanIcon from "@mui/icons-material/Lan";
 import EmergencyIcon from "@mui/icons-material/Emergency";
@@ -132,6 +133,12 @@ const navSections: { title?: string; items: NavItem[] }[] = [
         label: "Single Sign-On",
         icon: <KeyIcon color="primary" />,
         permission: "oidc:read",
+      },
+      {
+        to: "/audit-logs",
+        label: "Audit Logs",
+        icon: <ReceiptLongIcon color="primary" />,
+        permission: "audit:read",
       },
     ],
   },

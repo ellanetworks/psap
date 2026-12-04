@@ -24,7 +24,8 @@ export type Permission =
   | "incidents:handle"
   | "settings:update"
   | "oidc:read"
-  | "oidc:update";
+  | "oidc:update"
+  | "audit:read";
 
 const permissions: Record<RoleID, Permission[]> = {
   [RoleID.Admin]: [
@@ -34,8 +35,10 @@ const permissions: Record<RoleID, Permission[]> = {
     "settings:update",
     "oidc:read",
     "oidc:update",
+    "audit:read",
   ],
   [RoleID.CallTaker]: ["user:self", "incidents:handle"],
+  [RoleID.DispatchSystem]: [],
 };
 
 export interface Auth {

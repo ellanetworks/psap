@@ -131,6 +131,11 @@ func (a *auth) allowAccount(ctx context.Context, w http.ResponseWriter, account 
 }
 
 func (a *auth) logIn(w http.ResponseWriter, r *http.Request, u db.User) (string, bool) {
+	if u.Role == db.RoleDispatchSystem {
+		writeError(r.Context(), w, http.StatusForbidden, dispatchNoLogin, nil, a.cfg.Logger)
+		return "", false
+	}
+
 	sessionID, err := a.startSession(w, r, u)
 	if err != nil {
 		writeError(r.Context(), w, http.StatusInternalServerError, "Failed to start a session", err, a.cfg.Logger)

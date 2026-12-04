@@ -153,7 +153,8 @@ func (s *Service) OnInvite(ctx context.Context, in sipua.Invite, r *ua.Request) 
 
 	stored, err := s.cfg.Store.InsertCall(context.WithoutCancel(ctx), db.Call{
 		CallID: req.Header.Get("Call-ID"), Trunk: in.Trunk, Service: parsed.Service, Number: parsed.Callback,
-		Locations: encode(parsed.Locations),
+		Locations: encode(parsed.Locations), EmergencyID: emergency.CallID(req.Header), Contact: req.Header.Get("Contact"),
+		CallerURIs: emergency.CallerURIs(req.Header),
 	}, emergency.IncidentID(req.Header), emergency.NewIncidentURN(s.cfg.ElementID, time.Now()))
 	if err != nil {
 		s.cfg.Logger.ErrorContext(ctx, "failed to store a call", slog.Any("error", err))

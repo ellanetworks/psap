@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/ellanetworks/psap/internal/api"
 	"github.com/ellanetworks/psap/internal/config"
 	"github.com/ellanetworks/psap/internal/logging"
 	"github.com/ellanetworks/psap/internal/server"
@@ -61,7 +62,7 @@ func start(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 
 	return server.Run(ctx, server.Config{
-		ElementID: cfg.ElementID, Listener: ln, TLS: tlsConfig, DBPath: cfg.DB.Path, Frontend: ui.FS(), Telemetry: cfg.Telemetry, Logger: logger,
-		SIP: cfg.SIP, SIPTLS: sipTLS, Media: cfg.Media,
+		ElementID: cfg.ElementID, AgencyID: cfg.AgencyID, Listener: ln, TLS: tlsConfig, DBPath: cfg.DB.Path, Frontend: ui.FS(), Telemetry: cfg.Telemetry, Logger: logger,
+		SIP: cfg.SIP, SIPTLS: sipTLS, Media: cfg.Media, Map: api.Map{TileURL: cfg.Map.TileURL, Attribution: cfg.Map.Attribution, MaxZoom: cfg.Map.MaxZoom},
 	})
 }

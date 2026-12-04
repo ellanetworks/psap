@@ -24,11 +24,13 @@ tags:
   - name: Queue
   - name: Call takers
   - name: Incidents
+  - name: Incident data
   - name: Calls
   - name: Texts
   - name: AML
   - name: SIP trunks
   - name: SMSCs
+  - name: Audit logs
   - name: Status
   - name: Metrics
   - name: Profiling
@@ -2058,6 +2060,198 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /IncidentData/v1/incidents/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The incident tracking identifier, URL-encoded.
+    get:
+      tags: [Incident data]
+      operationId: retrieveEIDO
+      summary: Retrieve the EIDO of an incident
+      description: >-
+        Returns the incident as a NENA Emergency Incident Data Object (EIDO) 1.0, the EIDO Retrieval Service of
+        NENA-STA-024.1.1. The body is the EIDO itself, not wrapped in `result`.
+      parameters:
+        - name: Accept
+          in: header
+          required: false
+          schema:
+            type: string
+            example: 'application/emergency.eido+json; version="1"'
+          description: The EIDO major versions the client supports. Default version 1.
+      responses:
+        "200":
+          description: The EIDO
+          content:
+            application/emergency.eido+json:
+              schema:
+                type: object
+                description: An EIDO as defined by NENA-STA-021.1b.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "406":
+          description: None of the requested EIDO versions is supported.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /IncidentData/Versions:
+    get:
+      tags: [Incident data]
+      operationId: getIncidentDataVersions
+      security: []
+      summary: List the versions of the incident data service
+      description: The NENA i3 Versions entry point. The body is not wrapped in `result`.
+      responses:
+        "200":
+          description: The versions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceVersions"
+
+  /api/v1/map:
+    get:
+      tags: [Status]
+      operationId: getMap
+      summary: Get the map tiles
+      description: The tile server that the UI's maps load, from the configuration file.
+      responses:
+        "200":
+          description: The map settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/Map"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/logs/audit:
+    get:
+      tags: [Audit logs]
+      operationId: listAuditLogs
+      summary: List the audit logs
+      description: Who did what, newest first.
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {name: user, in: query, schema: {type: string}, description: The user's email, ignoring case.}
+        - {name: action, in: query, schema: {type: string}}
+        - {name: start, in: query, schema: {type: string, format: date-time}, description: Inclusive.}
+        - {name: end, in: query, schema: {type: string, format: date-time}, description: Exclusive.}
+      responses:
+        "200":
+          description: The audit logs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListAuditLogsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/logs/audit/filters:
+    get:
+      tags: [Audit logs]
+      operationId: listAuditFilters
+      summary: List the users and actions in the audit logs
+      description: The values to filter the audit logs by, at most 1000 of each.
+      responses:
+        "200":
+          description: The users and actions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/AuditFilters"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/logs/audit/retention:
+    get:
+      tags: [Audit logs]
+      operationId: getAuditRetention
+      summary: Get the audit log retention
+      responses:
+        "200":
+          description: The retention
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/AuditRetention"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      tags: [Audit logs]
+      operationId: updateAuditRetention
+      summary: Update the audit log retention
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuditRetention"
+      responses:
+        "200":
+          description: The retention
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/AuditRetention"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/livez:
     get:
       tags: [Status]
@@ -2503,6 +2697,92 @@ components:
       type: string
       enum: [responders_requested, transferred, handled, information, duplicate, cancelled, misdial, no_contact,
         misuse, test]
+    Map:
+      type: object
+      required: [tile_url, attribution, max_zoom]
+      properties:
+        tile_url:
+          type: string
+          description: A tile URL template with {z}, {x} and {y}.
+        attribution:
+          type: string
+          description: HTML shown on the map, as the tile provider requires.
+        max_zoom:
+          type: integer
+    AuditLog:
+      type: object
+      required: [id, timestamp, user, action, ip, details]
+      properties:
+        id:
+          type: integer
+          format: int64
+        timestamp:
+          type: string
+          format: date-time
+        user:
+          type: string
+          description: The email of the user. Empty when unknown, such as for a rejected token.
+        action:
+          type: string
+        ip:
+          type: string
+        details:
+          type: string
+    ListAuditLogsResponse:
+      type: object
+      required: [items, page, per_page, total_count]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditLog"
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total_count:
+          type: integer
+    AuditFilters:
+      type: object
+      required: [users, actions]
+      properties:
+        users:
+          type: array
+          items:
+            type: string
+          description: The emails in the audit logs, deleted users included.
+        actions:
+          type: array
+          items:
+            type: string
+    AuditRetention:
+      type: object
+      required: [days]
+      additionalProperties: false
+      properties:
+        days:
+          type: integer
+          minimum: 1
+          maximum: 3650
+    ServiceVersions:
+      type: object
+      required: [fingerprint, versions]
+      properties:
+        fingerprint:
+          type: string
+          description: The Ella PSAP release.
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceVersion"
+    ServiceVersion:
+      type: object
+      required: [major, minor]
+      properties:
+        major:
+          type: integer
+        minor:
+          type: integer
     IncidentCode:
       type: object
       required: [code, label]
@@ -3001,10 +3281,14 @@ components:
             $ref: "#/components/schemas/SIPTrunk"
     RoleID:
       type: integer
-      enum: [1, 2]
+      enum: [1, 2, 3]
       description: >-
-        1 Admin: everything. 2 Call Taker: reads and replies to texts and sees location, and manages their own password and
-        API tokens.
+        1 Admin: everything. 2 Call Taker: reads and replies to texts and sees location, and manages their own password.
+        3 Dispatch System: reads incidents with an API token, and has no password.
+    GroupRoleID:
+      type: integer
+      enum: [1, 2]
+      description: 1 Admin, 2 Call Taker.
 
     User:
       type: object
@@ -3054,7 +3338,7 @@ components:
           maxLength: 255
           description: A value of the groups claim, matched exactly.
         role_id:
-          $ref: "#/components/schemas/RoleID"
+          $ref: "#/components/schemas/GroupRoleID"
 
     OIDCSettings:
       type: object

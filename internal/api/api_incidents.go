@@ -544,6 +544,39 @@ func deleteIncidents(a *auth) http.Handler {
 const amlMargin = time.Minute
 
 // ETSI TS 103 625 clause 5.3
+func incidentAML(ctx context.Context, cfg Config, i db.Incident) ([]db.AMLReport, error) {
+	until := time.Now()
+	if i.ClosedAt != nil {
+		until = *i.ClosedAt
+	}
+
+	var reports []db.AMLReport
+
+	seen := map[string]bool{}
+
+	for _, n := range i.Numbers {
+		msisdn := callerMSISDN(n)
+		if msisdn == "" || seen[msisdn] {
+			continue
+		}
+
+		seen[msisdn] = true
+
+		list, err := cfg.AML.ListAMLReports(ctx, db.AMLFilter{
+			MSISDN: msisdn, Since: i.CreatedAt.Add(-amlMargin), Until: until.Add(amlMargin), Limit: maxTextLimit,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		reports = append(reports, list...)
+	}
+
+	slices.SortFunc(reports, func(a, b db.AMLReport) int { return int(a.ID - b.ID) })
+
+	return reports, nil
+}
+
 func listIncidentAML(cfg Config) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		i, ok := incidentOf(w, r, cfg)
@@ -551,37 +584,13 @@ func listIncidentAML(cfg Config) http.Handler {
 			return
 		}
 
-		until := time.Now()
-		if i.ClosedAt != nil {
-			until = *i.ClosedAt
+		reports, err := incidentAML(r.Context(), cfg, i)
+		if err != nil {
+			writeError(r.Context(), w, http.StatusInternalServerError, "Failed to list the incident's AML reports", err,
+				cfg.Logger)
+
+			return
 		}
-
-		var reports []db.AMLReport
-
-		seen := map[string]bool{}
-
-		for _, n := range i.Numbers {
-			msisdn := callerMSISDN(n)
-			if msisdn == "" || seen[msisdn] {
-				continue
-			}
-
-			seen[msisdn] = true
-
-			list, err := cfg.AML.ListAMLReports(r.Context(), db.AMLFilter{
-				MSISDN: msisdn, Since: i.CreatedAt.Add(-amlMargin), Until: until.Add(amlMargin), Limit: maxTextLimit,
-			})
-			if err != nil {
-				writeError(r.Context(), w, http.StatusInternalServerError, "Failed to list the incident's AML reports", err,
-					cfg.Logger)
-
-				return
-			}
-
-			reports = append(reports, list...)
-		}
-
-		slices.SortFunc(reports, func(a, b db.AMLReport) int { return int(a.ID - b.ID) })
 
 		items := make([]AMLReport, 0, len(reports))
 		for _, rep := range reports {

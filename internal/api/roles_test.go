@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/sha256"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -18,16 +19,23 @@ func TestRoles(t *testing.T) {
 	const (
 		admin = 1 << iota
 		callTaker
-		all = admin | callTaker
+		dispatch
+		all     = admin | callTaker
+		readers = all | dispatch
 	)
 
 	want := map[string]int{
 		"GET /api/v1/users/me":                         all,
+		"GET /api/v1/map":                              all,
+		"GET /api/v1/logs/audit":                       admin,
+		"GET /api/v1/logs/audit/filters":               admin,
+		"GET /api/v1/logs/audit/retention":             admin,
+		"PUT /api/v1/logs/audit/retention":             admin,
 		"PUT /api/v1/users/me/password":                all,
 		"GET /api/v1/users/me/api-tokens":              admin,
 		"POST /api/v1/users/me/api-tokens":             admin,
 		"DELETE /api/v1/users/me/api-tokens/{id}":      admin,
-		"GET /api/v1/incidents":                        all,
+		"GET /api/v1/incidents":                        readers,
 		"GET /api/v1/queue":                            all,
 		"GET /api/v1/queue/settings":                   admin,
 		"PUT /api/v1/queue/settings":                   admin,
@@ -49,6 +57,7 @@ func TestRoles(t *testing.T) {
 		"PUT /api/v1/incidents/{id}/location":          all,
 		"DELETE /api/v1/incidents/{id}/location":       all,
 		"GET /api/v1/incidents/{id}/notes":             all,
+		"GET /IncidentData/v1/incidents/{id}":          readers,
 		"POST /api/v1/incidents/{id}/notes":            all,
 		"POST /api/v1/incidents":                       all,
 		"POST /api/v1/incidents/{id}/call":             all,
@@ -127,7 +136,7 @@ func TestRoles(t *testing.T) {
 		t.Fatalf("the test covers %d routes, but %d need a token", len(want), protected)
 	}
 
-	bits := map[db.Role]int{db.RoleAdmin: admin, db.RoleCallTaker: callTaker}
+	bits := map[db.Role]int{db.RoleAdmin: admin, db.RoleCallTaker: callTaker, db.RoleDispatchSystem: dispatch}
 	tokens := map[db.Role]string{}
 
 	for role := range bits {
@@ -142,6 +151,21 @@ func TestRoles(t *testing.T) {
 		u, err := store.GetUserByID(t.Context(), id)
 		if err != nil {
 			t.Fatal(err)
+		}
+
+		if role == db.RoleDispatchSystem {
+			secret := "dispatchsecret"
+			hash := sha256.Sum256([]byte(secret))
+
+			if _, err := store.CreateAPIToken(t.Context(), db.NewAPIToken{
+				TokenID: "dispatchtoken", Name: "cad", TokenHash: hash[:], UserID: id, CreatedAt: time.Now(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			tokens[role] = APITokenPrefix + "dispatchtoken_" + secret
+
+			continue
 		}
 
 		sessionID, err := store.CreateSession(t.Context(), db.NewSession{

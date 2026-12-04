@@ -43,6 +43,10 @@ func TestLoad(t *testing.T) {
 		t.Errorf("ElementID = %q, want psap.example.org", cfg.ElementID)
 	}
 
+	if cfg.AgencyID != "psap.example.org" {
+		t.Errorf("AgencyID = %q, want the element ID", cfg.AgencyID)
+	}
+
 	if cfg.Logging.Level != slog.LevelDebug {
 		t.Errorf("Logging.Level = %v, want debug", cfg.Logging.Level)
 	}
@@ -324,6 +328,41 @@ func TestLoadMedia(t *testing.T) {
 	} {
 		if _, err := Load(writeConfig(t, "db:\n  path: psap.db\n"+content)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: error = %v, want %q", content, err, want)
+		}
+	}
+}
+
+func TestAgencyID(t *testing.T) {
+	cfg, err := Load(writeConfig(t, "element_id: ella1.psap.example.org\nagency_id: PSAP.example.org.\ndb:\n  path: /tmp/psap.db\n"))
+	if err != nil || cfg.AgencyID != "psap.example.org" {
+		t.Fatalf("Load = %q, %v, want psap.example.org", cfg.AgencyID, err)
+	}
+
+	if _, err := Load(writeConfig(t, "element_id: psap.example.org\nagency_id: psap\ndb:\n  path: /tmp/psap.db\n")); err == nil {
+		t.Fatal("an agency_id that is not a domain name was accepted")
+	}
+}
+
+func TestMap(t *testing.T) {
+	cfg, err := Load(writeConfig(t, "element_id: psap.example.org\ndb:\n  path: /tmp/psap.db\n"))
+	if err != nil || cfg.Map.TileURL != DefaultTileURL || cfg.Map.Attribution != DefaultAttribution || cfg.Map.MaxZoom != 19 {
+		t.Fatalf("default map = %+v, %v", cfg.Map, err)
+	}
+
+	cfg, err = Load(writeConfig(t, "element_id: psap.example.org\ndb:\n  path: /tmp/psap.db\nmap:\n"+
+		"  tile_url: https://tiles.example.org/{z}/{x}/{y}.png?key=abc\n  attribution: Example Maps\n  max_zoom: 20\n"))
+	if err != nil || cfg.Map.Attribution != "Example Maps" || cfg.Map.MaxZoom != 20 {
+		t.Fatalf("map = %+v, %v", cfg.Map, err)
+	}
+
+	for _, bad := range []string{
+		"  tile_url: https://tiles.example.org/{z}/{x}.png\n  attribution: x\n",
+		"  tile_url: ftp://tiles.example.org/{z}/{x}/{y}.png\n  attribution: x\n",
+		"  tile_url: https://tiles.example.org/{z}/{x}/{y}.png\n",
+		"  max_zoom: 30\n",
+	} {
+		if _, err := Load(writeConfig(t, "element_id: psap.example.org\ndb:\n  path: /tmp/psap.db\nmap:\n"+bad)); err == nil {
+			t.Errorf("map %q was accepted", bad)
 		}
 	}
 }

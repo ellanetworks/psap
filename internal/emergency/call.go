@@ -154,6 +154,34 @@ func Merge(known, received []LocationSource) []LocationSource {
 	return out
 }
 
+// RFC 3325 section 9.1
+// NENA-STA-021.1b section 2.11
+func CallerURIs(h sip.Header) []string {
+	var out []string
+
+	for _, v := range h.Values("P-Asserted-Identity") {
+		ids, err := sip.ParseAddressList(v)
+		if err != nil {
+			continue
+		}
+
+		for _, id := range ids {
+			out = append(out, id.URI.String())
+		}
+	}
+
+	if len(out) > 0 {
+		return out
+	}
+
+	from, err := sip.ParseAddress(h.Get("From"))
+	if err != nil || strings.EqualFold(from.URI.Host, "anonymous.invalid") {
+		return nil
+	}
+
+	return []string{from.URI.String()}
+}
+
 // TS 23.167 clause 7.5.2
 // RFC 3325 section 9.1
 func Callback(h sip.Header) string {

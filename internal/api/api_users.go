@@ -212,6 +212,11 @@ func createUser(a *auth) http.Handler {
 			return
 		}
 
+		if params.RoleID == db.RoleDispatchSystem && params.Password != "" {
+			writeError(r.Context(), w, http.StatusBadRequest, dispatchNoLogin, nil, cfg.Logger)
+			return
+		}
+
 		if msg, ok := validPassword(params.Password); params.Password != "" && !ok {
 			writeError(r.Context(), w, http.StatusBadRequest, msg, nil, cfg.Logger)
 			return
@@ -330,6 +335,11 @@ func updateUserPassword(a *auth) http.Handler {
 			writeError(r.Context(), w, http.StatusForbidden, "Change your own password with PUT /api/v1/users/me/password", nil,
 				a.cfg.Logger)
 
+			return
+		}
+
+		if u.Role == db.RoleDispatchSystem {
+			writeError(r.Context(), w, http.StatusBadRequest, dispatchNoLogin, nil, a.cfg.Logger)
 			return
 		}
 
@@ -560,8 +570,8 @@ func createAPIToken(a *auth, owner tokenOwner) http.Handler {
 			return
 		}
 
-		if !allowed(u.Role, permManageUsers) {
-			writeError(r.Context(), w, http.StatusConflict, "Only admins have API tokens", nil, cfg.Logger)
+		if !hasAPITokens(u.Role) {
+			writeError(r.Context(), w, http.StatusConflict, "Only admins and dispatch systems have API tokens", nil, cfg.Logger)
 			return
 		}
 

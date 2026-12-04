@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Box, Button, Skeleton } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import PageHeader from "@/components/PageHeader";
 import QueryAlert from "@/components/QueryAlert";
@@ -21,6 +21,7 @@ import {
   getUser,
   removeUserPassword,
   unlinkUser,
+  hasAPITokens,
   RoleID,
 } from "@/queries/users";
 
@@ -54,11 +55,12 @@ export default function UserDetail() {
     queryFn: () => getUser(email),
   });
   const oidc = useQuery({ queryKey: ["oidc"], queryFn: getOIDC });
-  const admin = user.data?.role_id === RoleID.Admin;
+  const withTokens = user.data !== undefined && hasAPITokens(user.data.role_id);
+  const dispatch = user.data?.role_id === RoleID.DispatchSystem;
   const tokens = useQuery({
     queryKey: tokenQueryKey(email),
     queryFn: () => listAPITokens(email),
-    enabled: admin,
+    enabled: withTokens,
   });
 
   const remove = useMutation({
@@ -112,15 +114,25 @@ export default function UserDetail() {
         title={email}
         parent={{ label: "Users", to: "/users" }}
         action={
-          !self && (
+          <Box sx={{ display: "flex", gap: 1 }}>
             <Button
               variant="outlined"
-              color="error"
-              onClick={() => setEditing("delete")}
+              color="inherit"
+              component={RouterLink}
+              to={`/audit-logs?user=${encodeURIComponent(email)}`}
             >
-              Delete
+              Audit Logs
             </Button>
-          )
+            {!self && (
+              <Button
+                variant="outlined"
+                color="error"
+                onClick={() => setEditing("delete")}
+              >
+                Delete
+              </Button>
+            )}
+          </Box>
         }
       />
       <QueryAlert query={user} subject="this user" />
@@ -142,29 +154,31 @@ export default function UserDetail() {
         ) : (
           <Skeleton variant="rounded" height={140} />
         )}
-        <UserPasswordCard
-          description={
-            user.data?.password_set === false
-              ? "This user has no password and signs in only with single sign-on."
-              : "Setting a new password ends the user's sessions. Its API tokens keep working."
-          }
-          changeLabel={
-            user.data?.password_set === false
-              ? "Set Password"
-              : "Change Password"
-          }
-          onChangePassword={() => setEditing("password")}
-          onRemovePassword={
-            user.data?.password_set
-              ? () => setEditing("removePassword")
-              : undefined
-          }
-          disabledReason={
-            self ? "Change your own password on your profile." : undefined
-          }
-        />
+        {!dispatch && (
+          <UserPasswordCard
+            description={
+              user.data?.password_set === false
+                ? "This user has no password and signs in only with single sign-on."
+                : "Setting a new password ends the user's sessions. Its API tokens keep working."
+            }
+            changeLabel={
+              user.data?.password_set === false
+                ? "Set Password"
+                : "Change Password"
+            }
+            onChangePassword={() => setEditing("password")}
+            onRemovePassword={
+              user.data?.password_set
+                ? () => setEditing("removePassword")
+                : undefined
+            }
+            disabledReason={
+              self ? "Change your own password on your profile." : undefined
+            }
+          />
+        )}
       </Box>
-      {admin && (
+      {withTokens && (
         <Box sx={{ mt: 3 }}>
           {tokens.data ? (
             <UserAPITokensCard tokens={tokens.data.items} email={email} />

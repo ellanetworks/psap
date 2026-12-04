@@ -79,10 +79,35 @@ func TestIncidentID(t *testing.T) {
 		t.Fatalf("IncidentID = %q", got)
 	}
 
+	if got := CallID(h); got != "urn:emergency:uid:callid:a56e556d871:bcf.at" {
+		t.Fatalf("CallID = %q", got)
+	}
+
 	bad := sip.Header{}
 	bad.Add("Call-Info", "<urn:emergency:uid:incidentid:short:bcf.at>;purpose=emergency-IncidentId")
 
 	if got := IncidentID(bad); got != "" {
 		t.Fatalf("IncidentID of an invalid URN = %q, want none", got)
+	}
+
+	bad.Add("Call-Info", "<urn:emergency:uid:callid:a56e556d871:bcf.at>;purpose=emergency-IncidentId")
+
+	if got := CallID(bad); got != "" {
+		t.Fatalf("CallID with another purpose = %q, want none", got)
+	}
+}
+
+func TestLocalCallURN(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, 12, 4, 17, 0, 0, 0, time.UTC)
+
+	got := LocalCallURN("PSAP.example.org", at, 42)
+	if !ValidCallURN(got) || !strings.HasSuffix(got, "42:psap.example.org") || got != LocalCallURN("psap.example.org", at, 42) {
+		t.Fatalf("LocalCallURN = %q", got)
+	}
+
+	if LocalCallURN("psap.example.org", at, 43) == got {
+		t.Fatal("two calls have the same identifier")
 	}
 }

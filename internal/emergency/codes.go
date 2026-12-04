@@ -37,6 +37,16 @@ func TypeLabel(code string) (string, bool) {
 	return "", false
 }
 
+func DispositionAPCO(code string) (string, bool) {
+	for _, d := range Dispositions {
+		if d.Code.Code == code {
+			return d.APCO, d.APCO != ""
+		}
+	}
+
+	return "", false
+}
+
 func DispositionLabel(code string) (string, bool) {
 	for _, d := range Dispositions {
 		if d.Code.Code == code {

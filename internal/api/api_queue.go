@@ -373,7 +373,7 @@ func updateUserAvailability(a *auth) http.Handler {
 }
 
 // NENA 57-750 section 4.1
-// NENA-STA-010.3e section 4.12.3.7
+// NENA-STA-010.3f section 4.12.3.7
 func updateAvailability(a *auth, owner tokenOwner) http.Handler {
 	cfg := a.cfg
 

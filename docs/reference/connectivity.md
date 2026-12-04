@@ -25,3 +25,5 @@ Connections Ella PSAP opens.
 | Destination | Protocol | Purpose | Set by |
 | ----------- | -------- | ------- | ------ |
 | Each address of each SMSC | SMPP 3.4 over TCP, or over TLS from the first octet | Receive emergency texts and AML, send replies | The [SMSCs](api/smscs.md) |
+
+The call takers' browsers load the map tiles directly from the tile server, over HTTPS, set by `map` in the [configuration file](config_file.md).

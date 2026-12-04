@@ -11,6 +11,7 @@ A YAML file, passed with `--config`. Unknown keys are rejected. Changes take eff
 Every key of the configuration file.
 
 - `element_id` (string, optional): The domain name of this PSAP, such as `psap.example.org`. It ends the ID of each [incident](api/incidents.md). Default: the host name, if fully qualified.
+- `agency_id` (string, optional): The domain name of the agency that runs this PSAP, such as `psap.example.org`. It identifies the agency and its call takers in the [incident data](api/incident_data.md) shared with other agencies. Default: `element_id`.
 - `logging` (object, optional): The logging configuration.
     - `level` (string, optional): The log level: `debug`, `info`, `warn`, or `error`. Default `info`.
 - `db` (object): The database configuration.
@@ -40,6 +41,10 @@ Every key of the configuration file.
 - `telemetry` (object, optional): The [traces](observability.md#traces).
     - `enabled` (boolean, optional): Export traces. Default `false`.
     - `otlp_endpoint` (string): The `host:port` of an OTLP/gRPC collector, over plain gRPC. Required when `enabled` is `true`.
+- `map` (object, optional): The tile server of the maps. Default: the public OpenStreetMap server.
+    - `tile_url` (string, optional): A tile URL template with `{z}`, `{x}` and `{y}`, such as `https://tiles.example.org/{z}/{x}/{y}.png?key=…`.
+    - `attribution` (string): The text shown on the maps, as the provider's licence requires. HTML links allowed. Required with `tile_url`.
+    - `max_zoom` (int, optional): The highest zoom level the server provides, 1 to 24. Default `19`.
 
 ## Example
 

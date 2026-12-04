@@ -12,8 +12,9 @@ import (
 type Role int
 
 const (
-	RoleAdmin     Role = 1
-	RoleCallTaker Role = 2
+	RoleAdmin          Role = 1
+	RoleCallTaker      Role = 2
+	RoleDispatchSystem Role = 3
 )
 
 type User struct {
@@ -148,7 +149,11 @@ func updateUserRole(ctx context.Context, tx querier, id int64, role Role) error 
 		return nil
 	}
 
-	_, err = tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id)
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+
+	_, err = tx.ExecContext(ctx, `DELETE FROM api_tokens WHERE user_id = ?`, id)
 
 	return err
 }
@@ -269,7 +274,7 @@ func updateUser(ctx context.Context, tx querier, query string, args ...any) erro
 	return checkAffected(res)
 }
 
-// NENA-STA-010.3e section 4.12.3.7
+// NENA-STA-010.3f section 4.12.3.7
 func (d *DB) UpdateUserAvailability(ctx context.Context, id int64, available bool) (err error) {
 	ctx, done := d.observe(ctx, "UpdateUserAvailability", poolWrite)
 	defer done(&err)

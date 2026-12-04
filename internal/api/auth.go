@@ -48,20 +48,29 @@ const public permission = ""
 const (
 	permSelf            permission = "user:self"
 	permHandleIncidents permission = "incidents:handle"
+	permReadIncidents   permission = "incidents:read"
 	permConfigure       permission = "settings:update"
 	permManageUsers     permission = "user:admin"
 	permReadProfiles    permission = "pprof:read"
 	permReadOIDC        permission = "oidc:read"
 	permUpdateOIDC      permission = "oidc:update"
+	permReadAudit       permission = "audit:read"
 )
 
-var callTakerPermissions = []permission{permSelf, permHandleIncidents}
+var callTakerPermissions = []permission{permSelf, permHandleIncidents, permReadIncidents}
 
 var permissions = map[db.Role][]permission{
 	db.RoleAdmin: slices.Concat(callTakerPermissions, []permission{
-		permConfigure, permManageUsers, permReadProfiles, permReadOIDC, permUpdateOIDC,
+		permConfigure, permManageUsers, permReadProfiles, permReadOIDC, permUpdateOIDC, permReadAudit,
 	}),
-	db.RoleCallTaker: callTakerPermissions,
+	db.RoleCallTaker:      callTakerPermissions,
+	db.RoleDispatchSystem: {permReadIncidents},
+}
+
+const dispatchNoLogin = "A dispatch system uses an API token, and has no password"
+
+func hasAPITokens(role db.Role) bool {
+	return role == db.RoleAdmin || role == db.RoleDispatchSystem
 }
 
 func allowed(role db.Role, perm permission) bool {
@@ -222,8 +231,12 @@ func (a *auth) principal(r *http.Request) (principal, error) {
 		return principal{}, storeError("get user", err)
 	}
 
-	if isAPIToken && !allowed(u.Role, permManageUsers) {
+	if isAPIToken && !hasAPITokens(u.Role) {
 		return principal{}, errors.New("API token of a user who may not have one")
+	}
+
+	if !isAPIToken && u.Role == db.RoleDispatchSystem {
+		return principal{}, errors.New("a dispatch system logs in with an API token")
 	}
 
 	return principal{UserID: u.ID, Email: u.Email, Role: u.Role, APIToken: isAPIToken}, nil
@@ -452,15 +465,6 @@ func (a *auth) cookieSession(r *http.Request) (db.Session, error) {
 	}
 
 	return s, nil
-}
-
-func (a *auth) audit(r *http.Request, action, actor, details string) {
-	if len(actor) > maxActorLength {
-		actor = actor[:maxActorLength]
-	}
-
-	a.cfg.Logger.InfoContext(r.Context(), "audit event", slog.String("action", action), slog.String("actor", actor),
-		slog.String("ip", clientIP(r)), slog.String("details", details))
 }
 
 func principalEmail(r *http.Request) string {
