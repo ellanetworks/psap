@@ -50,7 +50,7 @@ Returns the incidents that match a state, a number or a search, with a summary o
 | `items[].location.shape` | object | Coordinates. `null` when only an address was given. |
 | `items[].location.civic` | array | The address, as civic address elements. |
 | `items[].location.method` | string | `Manual` when entered, else the method of the copied location. |
-| `items[].location.verified` | boolean | The caller confirmed the location. |
+| `items[].location.verified` | boolean | The call taker verified the location. |
 | `items[].location.source` | object | Where it came from, as in [Set the Emergency Location](#set-the-emergency-location). |
 | `items[].location.set_by` | string | Email of the call taker who set it. |
 | `items[].location.set_at` | string | Time it was set. |
@@ -160,7 +160,7 @@ Sets where the emergency is on an open incident, and returns the incident.
 | ----- | ---- | -------- | ----------- |
 | `shape` | object | No | Coordinates, as a shape of a [call's locations](calls.md). |
 | `civic` | array | No | The address, as `{name, value}` civic address elements of RFC 5139 and RFC 6848, at most 40. `country` is two upper case letters. |
-| `verified` | boolean | No | The caller confirmed the location. Default: `false`. |
+| `verified` | boolean | No | The call taker verified the location. Default: `false`. |
 | `source.kind` | string | Yes | `manual`, `call` or `aml`. |
 | `source.call_id` | integer | For `call` | The call of the incident whose location was copied. |
 | `source.index` | integer | For `call` | The position of the copied location among the call's locations, from 0. |

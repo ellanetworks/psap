@@ -25,7 +25,7 @@ The emergency is not always where the caller is: a driver reports a crash they p
 
 | | Why |
 | --- | --- |
-| Confirmed with the caller | NENA counts a location as verified only once the caller has confirmed it, and asks that every location be verified. |
+| Verified | NENA asks the call taker to verify every location, and counts a location as verified once the caller has repeated or confirmed it back. |
 | Source | NENA asks that the source of a location be identified: typed in, or copied from a call or a handset report. |
 | Every change kept | NENA asks that a record, once written, be kept, and every change logged. A change or a clear is added, never written over. |
 | Open incidents only | A closed incident is reopened first, so that a later change is visible. |

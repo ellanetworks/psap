@@ -2381,7 +2381,7 @@ components:
             $ref: "#/components/schemas/CivicElement"
         verified:
           type: boolean
-          description: The caller confirmed the location. Default false.
+          description: The call taker verified the location with the caller, as NENA-STA-020.2 defines it. Default false.
         source:
           $ref: "#/components/schemas/LocationSource"
     EmergencyLocation:

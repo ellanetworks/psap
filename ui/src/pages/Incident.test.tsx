@@ -156,7 +156,7 @@ describe("Incident", () => {
       name: "Handset location (AML)",
     });
     expect(within(aml).getByText("55.74317, -4.26881")).toBeInTheDocument();
-    expect(within(aml).getByText("12 m, 68% confidence")).toBeInTheDocument();
+    expect(within(aml).getByText("within 12 m")).toBeInTheDocument();
     expect(
       screen.getByRole("table", {
         name: "Location 1 of the call from +15555550100",
@@ -546,6 +546,37 @@ describe("Incident", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("groups the locations of a call and names each by how it was found", async () => {
+    serve({}, [
+      {
+        ...abandoned,
+        locations: [
+          { ...abandoned.locations[0], provided_by: "ims.example.com" },
+          {
+            civic: [
+              { name: "HNO", value: "111" },
+              { name: "RD", value: "Wellington St" },
+            ],
+            method: "Manual",
+          },
+        ],
+      },
+    ]);
+
+    renderIncident();
+
+    const call = await screen.findByRole("region", {
+      name: /^From the call from \+15555550100 at /,
+    });
+    expect(
+      within(call).getByText("Position · cell antenna"),
+    ).toBeInTheDocument();
+    expect(within(call).getByText("Address · on file")).toBeInTheDocument();
+    expect(within(call).queryByText("Method")).not.toBeInTheDocument();
+    expect(within(call).queryByText("ims.example.com")).not.toBeInTheDocument();
+    expect(within(call).queryByText("Sent with")).not.toBeInTheDocument();
+  });
+
   it("sets the emergency location by hand", async () => {
     const put = vi.fn((_: URL, init?: RequestInit) => {
       expect(init?.method).toBe("PUT");
@@ -586,13 +617,13 @@ describe("Incident", () => {
     type("Country", "ca");
     type("Latitude", "45.42, -75.69");
     expect(within(dialog).getByLabelText("Longitude")).toHaveValue("-75.69");
-    fireEvent.click(within(dialog).getByLabelText("Confirmed with the caller"));
+    fireEvent.click(within(dialog).getByLabelText("Verified"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(put).toHaveBeenCalled());
   });
 
-  it("copies a caller location as the emergency location", async () => {
+  it("starts the emergency location from a caller location", async () => {
     const put = vi.fn((_: URL, init?: RequestInit) => {
       expect(JSON.parse(String(init?.body))).toEqual({
         shape: abandoned.locations[0].shape,
@@ -606,12 +637,17 @@ describe("Incident", () => {
 
     renderIncident();
 
-    const call = await screen.findByRole("table", {
-      name: "Location 1 of the call from +15555550100",
+    const block = await screen.findByRole("region", {
+      name: "Emergency location",
     });
+    fireEvent.click(within(block).getByRole("button", { name: "Set" }));
+    const picker = await screen.findByRole("combobox", {
+      name: "Start from a caller location",
+    });
+    fireEvent.mouseDown(picker);
     fireEvent.click(
-      within(call.parentElement as HTMLElement).getByRole("button", {
-        name: "Use as emergency location",
+      await screen.findByRole("option", {
+        name: /^Call at .* · Position · cell antenna · /,
       }),
     );
     const dialog = await screen.findByRole("dialog");
@@ -650,15 +686,60 @@ describe("Incident", () => {
     });
     expect(await within(block).findByText("12 Main St")).toBeInTheDocument();
     expect(
-      within(block).getByText("Not confirmed with the caller"),
-    ).toBeInTheDocument();
-    expect(await field("Emergency location")).toBe(
-      "12 Main St (not confirmed)",
-    );
+      within(block).getByRole("button", { name: "Verify" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(await field("Emergency location")).toBe("12 Main St (not verified)");
     fireEvent.click(within(block).getByRole("button", { name: "Clear" }));
     fireEvent.click(await screen.findByRole("button", { name: "Clear" }));
 
     await waitFor(() => expect(clear).toHaveBeenCalled());
+  });
+
+  it("confirms the emergency location in one click", async () => {
+    const location = {
+      shape: {
+        type: "Circle" as const,
+        positions: [{ latitude: 45.4, longitude: -75.7 }],
+        radius: 180,
+      },
+      civic: [],
+      method: "Cell",
+      verified: false,
+      source: { kind: "call" as const, call_id: 7, index: 0 },
+      set_by: "taker@example.com",
+      set_at: "2026-12-01T10:03:00Z",
+    };
+    const put = vi.fn((_: URL, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({
+        shape: location.shape,
+        civic: [],
+        verified: true,
+        source: location.source,
+      });
+      return json(200, { result: incident });
+    });
+    serve({
+      [incidentAPI(incident.id)]: () =>
+        json(200, { result: { ...incident, location } }),
+      [incidentAPI(incident.id, "/location")]: put,
+    });
+
+    renderIncident();
+
+    const block = await screen.findByRole("region", {
+      name: "Emergency location",
+    });
+    expect(
+      await within(block).findByText("45.40000, -75.70000 · within 180 m"),
+    ).toBeInTheDocument();
+    expect(
+      within(block).queryByText(/taker@example\.com/),
+    ).not.toBeInTheDocument();
+    const verify = within(block).getByRole("button", { name: "Verify" });
+    expect(verify).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(verify);
+
+    await waitFor(() => expect(put).toHaveBeenCalled());
   });
 
   it("keeps the emergency location of a closed incident read only", async () => {
@@ -680,9 +761,6 @@ describe("Incident", () => {
       name: "Emergency location",
     });
     expect(within(block).queryByRole("button")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Use as emergency location" }),
-    ).not.toBeInTheDocument();
   });
 
   it("closes the incident", async () => {

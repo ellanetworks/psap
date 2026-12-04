@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import EmergencyLocationDialog, {
   type LocationDraft,
+  type StartOption,
 } from "@/components/EmergencyLocationDialog";
 import { LocationSkeleton } from "@/components/IncidentSkeletons";
 import PanelHeader, { PANEL_SX } from "@/components/PanelHeader";
@@ -29,13 +30,14 @@ import type { Call, CallLocation, Shape } from "@/queries/calls";
 import {
   clearIncidentLocation,
   listIncidentAML,
-  type EmergencyLocation,
+  setIncidentLocation,
   type Incident,
 } from "@/queries/incidents";
 import { errorMessage } from "@/contexts/SnackbarContext";
 import { civicDetails, formatCivic } from "@/utils/civic";
-import { formatTimestamp } from "@/utils/dates";
-import { centroid, corners } from "@/utils/shapes";
+import { formatClock, formatTimestamp } from "@/utils/dates";
+import { locationTitle, summarizeLocation } from "@/utils/locations";
+import { centroid } from "@/utils/shapes";
 
 export const LOCATION_REFRESH_MS = 2000;
 const NOW_REFRESH_MS = 15000;
@@ -74,15 +76,9 @@ export function amlRows(r: AMLReport, now: number): [string, string][] {
         ? `${r.latitude?.toFixed(5)}, ${r.longitude?.toFixed(5)}`
         : "Unknown: the phone could not locate itself",
     ],
+    ["Accuracy", has && r.radius !== null ? `within ${r.radius} m` : MISSING],
     [
-      "Accuracy",
-      has && r.radius !== null
-        ? `${r.radius} m${r.confidence !== null ? `, ${r.confidence}% confidence` : ""}`
-        : MISSING,
-    ],
-    ["Method", METHOD_LABELS[r.method] ?? MISSING],
-    [
-      "Located at",
+      "Located",
       r.time_of_positioning
         ? `${formatTimestamp(r.time_of_positioning)} ${zone()} (${ago(r.time_of_positioning, now)})`
         : MISSING,
@@ -104,21 +100,15 @@ function accuracy(s: Shape): string {
       return `within ${round(s.radius)} m`;
     case "Ellipse":
     case "Ellipsoid":
-      return `within an ellipse of ${round(2 * (s.semi_major_axis ?? 0))} × ${round(2 * (s.semi_minor_axis ?? 0))} m`;
+      return `within ${round(s.semi_major_axis)} m`;
     case "ArcBand":
-      return `${round(s.inner_radius)} to ${round(s.outer_radius)} m from the site, over ${round(s.opening_angle)}°`;
+      return `${round(s.inner_radius)} to ${round(s.outer_radius)} m from the antenna`;
     case "Polygon":
     case "Prism":
-      return `within an area of ${corners(s.positions).length} corners`;
+      return "within the area on the map";
     case "Point":
       return "not given";
   }
-}
-
-function confidence(l: CallLocation, s: Shape): string {
-  if (s.type === "Point") return "";
-  if (l.confidence_unknown) return ", confidence unknown";
-  return `, ${l.confidence ?? 95}% confidence`;
 }
 
 function altitude(s: Shape): string | undefined {
@@ -172,14 +162,11 @@ function Key({ color, label }: { color: string; label: string }) {
   );
 }
 
-function rows(l: CallLocation): [string, string][] {
+function rows(l: CallLocation, now: number): [string, string][] {
   const out: [string, string][] = [];
-  if (l.reference) {
-    out.push(["Reference", `${l.reference} (not fetched)`]);
-  }
   if (l.shape) {
     out.push(["Position", position(l.shape)]);
-    out.push(["Accuracy", accuracy(l.shape) + confidence(l, l.shape)]);
+    out.push(["Accuracy", accuracy(l.shape)]);
     const alt = altitude(l.shape);
     if (alt) out.push(["Altitude", alt]);
   }
@@ -188,68 +175,54 @@ function rows(l: CallLocation): [string, string][] {
     const details = civicDetails(l.civic);
     if (details) out.push(["Address details", details]);
   }
-  if (l.method) out.push(["Method", l.method]);
-  if (l.provided_by || l.loc_src) {
-    out.push(["Provided by", l.provided_by || l.loc_src || ""]);
+  if (!l.shape && !l.civic?.length && l.reference) {
+    out.push(["Location", "Sent as a link, not fetched"]);
   }
-  if (l.timestamp) out.push(["Located at", formatTimestamp(l.timestamp)]);
+  if (l.timestamp) {
+    out.push([
+      "Located",
+      `${formatTimestamp(l.timestamp)} (${ago(l.timestamp, now)})`,
+    ]);
+  }
   return out;
-}
-
-function sourceText(l: EmergencyLocation, calls: Call[]): string {
-  switch (l.source.kind) {
-    case "manual":
-      return "Entered by the call taker";
-    case "aml":
-      return "Copied from the handset (AML)";
-    case "call": {
-      const c = calls.find((x) => x.id === l.source.call_id);
-      return `Copied from the call from ${c?.number || "an unknown caller"}`;
-    }
-  }
 }
 
 function EmergencyBlock({
   incident,
-  calls,
   onEdit,
 }: {
   incident: Incident;
-  calls: Call[];
   onEdit: () => void;
 }) {
   const client = useQueryClient();
   const [clearing, setClearing] = useState(false);
+  const done = () => void client.invalidateQueries({ queryKey: ["incidents"] });
   const clear = useMutation({
     mutationFn: () => clearIncidentLocation(incident.id),
     onSuccess: () => {
       setClearing(false);
-      void client.invalidateQueries({ queryKey: ["incidents"] });
+      done();
     },
   });
   const l = incident.location;
+  const verify = useMutation({
+    mutationFn: (verified: boolean) =>
+      setIncidentLocation(incident.id, {
+        shape: l?.shape ?? null,
+        civic: l?.civic ?? [],
+        verified,
+        source: l?.source ?? { kind: "manual" },
+      }),
+    onSuccess: done,
+  });
   const open = incident.state === "open";
-  const items: [string, string][] = [];
-  if (l) {
-    if (l.civic.length > 0) {
-      items.push(["Address", formatCivic(l.civic)]);
-      const details = civicDetails(l.civic);
-      if (details) items.push(["Address details", details]);
-    }
-    if (l.shape) {
-      items.push(["Position", position(l.shape)]);
-      const alt = altitude(l.shape);
-      if (alt) items.push(["Altitude", alt]);
-    }
-    items.push(
-      [
-        "Confirmed",
-        l.verified ? "Yes, with the caller" : "Not confirmed with the caller",
-      ],
-      ["Source", sourceText(l, calls)],
-      ["Set", `${formatTimestamp(l.set_at)} by ${l.set_by}`],
-    );
-  }
+  const address = l && l.civic.length > 0 ? formatCivic(l.civic) : "";
+  const details = l ? civicDetails(l.civic) : "";
+  const coordinates = l?.shape
+    ? [position(l.shape), accuracy(l.shape), altitude(l.shape)]
+        .filter((p) => p && p !== "not given")
+        .join(" · ")
+    : "";
 
   return (
     <Box component="section" aria-labelledby="emergency-location">
@@ -259,45 +232,66 @@ function EmergencyBlock({
           alignItems: "center",
           justifyContent: "space-between",
           gap: 1,
-          mb: 1,
         }}
       >
+        <Typography id="emergency-location" variant="subtitle1" component="h3">
+          Emergency location
+        </Typography>
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-          <Box
-            sx={{
-              width: 10,
-              height: 10,
-              borderRadius: "50%",
-              bgcolor: EMERGENCY_COLOR,
-            }}
-          />
-          <Typography
-            id="emergency-location"
-            variant="subtitle1"
-            component="h3"
-          >
-            Emergency location
-          </Typography>
-        </Stack>
-        {open && (
-          <Stack direction="row" spacing={1}>
-            {l && (
-              <Button
-                size="small"
-                color="inherit"
-                onClick={() => setClearing(true)}
-              >
-                Clear
-              </Button>
-            )}
-            <Button size="small" variant="outlined" onClick={onEdit}>
+          {l && (
+            <Button
+              size="small"
+              variant="outlined"
+              color={l.verified ? "success" : "inherit"}
+              aria-pressed={l.verified}
+              disabled={!open || verify.isPending}
+              onClick={() => verify.mutate(!l.verified)}
+            >
+              {l.verified ? "Verified" : "Verify"}
+            </Button>
+          )}
+          {open && l && (
+            <Button
+              size="small"
+              variant="outlined"
+              color="inherit"
+              onClick={() => setClearing(true)}
+            >
+              Clear
+            </Button>
+          )}
+          {open && (
+            <Button
+              size="small"
+              variant="outlined"
+              color="inherit"
+              onClick={onEdit}
+            >
               {l ? "Change" : "Set"}
             </Button>
-          </Stack>
-        )}
+          )}
+        </Stack>
       </Box>
       {l ? (
-        <Details label="Emergency location" items={items} />
+        <>
+          {address && <Typography>{address}</Typography>}
+          {details && (
+            <Typography variant="body2" color="textSecondary">
+              {details}
+            </Typography>
+          )}
+          {coordinates && (
+            <Typography
+              variant={address ? "body2" : "body1"}
+              color={address ? "textSecondary" : "textPrimary"}
+            >
+              {coordinates}
+            </Typography>
+          )}
+          {verify.isError && (
+            <Alert severity="error">{errorMessage(verify.error)}</Alert>
+          )}
+        </>
       ) : (
         <Typography variant="body2" color="textSecondary">
           Not set.
@@ -322,12 +316,23 @@ function EmergencyBlock({
   );
 }
 
-function CopyLocation({ onClick }: { onClick: () => void }) {
+function Source({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
-    <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 0.5 }}>
-      <Button size="small" onClick={onClick}>
-        Use as emergency location
-      </Button>
+    <Box
+      component="section"
+      aria-label={title}
+      sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}
+    >
+      <Typography variant="subtitle2" component="h4" sx={{ mb: 0.5 }}>
+        {title}
+      </Typography>
+      <Stack spacing={1.5}>{children}</Stack>
     </Box>
   );
 }
@@ -367,15 +372,50 @@ export default function IncidentLocation({
     [report],
   );
   const [draft, setDraft] = useState<LocationDraft | null>(null);
-  const open = incident.state === "open";
+  const byCall = calls
+    .filter((c) => c.direction === "in" && c.locations.length > 0)
+    .map((call) => ({
+      call,
+      locations: call.locations.map((location, index) => ({
+        location,
+        index,
+      })),
+    }));
+  const amlShape: Shape | null = handset
+    ? {
+        type: handset.radius ? "Circle" : "Point",
+        positions: [
+          { latitude: handset.latitude, longitude: handset.longitude },
+        ],
+        ...(handset.radius && { radius: handset.radius }),
+      }
+    : null;
+  const starts: StartOption[] = [
+    ...(report && amlShape
+      ? [
+          {
+            label: `Handset (AML) · ${summarizeLocation({ shape: amlShape })}`,
+            shape: amlShape,
+            civic: [],
+            source: { kind: "aml" as const, aml_id: report.id },
+          },
+        ]
+      : []),
+    ...sent
+      .filter(({ location }) => location.shape || location.civic?.length)
+      .map(({ call, location, index }) => ({
+        label: `Call at ${formatClock(call.created_at)} · ${locationTitle(location)} · ${summarizeLocation(location)}`,
+        shape: location.shape ?? null,
+        civic: location.civic ?? [],
+        source: { kind: "call" as const, call_id: call.id, index },
+      })),
+  ];
   const emergency = incident.location?.shape ?? null;
   const mapped = shapes.length > 0 || handset !== null || emergency !== null;
   const kinds =
     Number(shapes.length > 0) +
     Number(handset !== null) +
     Number(emergency !== null);
-  const copy = (d: Omit<LocationDraft, "verified">) =>
-    setDraft({ ...d, verified: false });
 
   return (
     <Paper
@@ -388,7 +428,6 @@ export default function IncidentLocation({
         <Stack spacing={2}>
           <EmergencyBlock
             incident={incident}
-            calls={calls}
             onEdit={() =>
               setDraft({
                 shape: incident.location?.shape ?? null,
@@ -434,60 +473,36 @@ export default function IncidentLocation({
           ) : (
             <>
               {report && (
-                <Box>
+                <Source
+                  title={`From the handset (AML)${located(report) ? ` · ${METHOD_LABELS[report.method]}` : ""}`}
+                >
                   <Details
                     label="Handset location (AML)"
-                    items={[
-                      ["Provided by", "The handset (AML)"],
-                      ...amlRows(report, now),
-                    ]}
+                    items={amlRows(report, now)}
                   />
-                  {open && handset && (
-                    <CopyLocation
-                      onClick={() =>
-                        copy({
-                          shape: {
-                            type: handset.radius ? "Circle" : "Point",
-                            positions: [
-                              {
-                                latitude: handset.latitude,
-                                longitude: handset.longitude,
-                              },
-                            ],
-                            ...(handset.radius && { radius: handset.radius }),
-                          },
-                          civic: [],
-                          source: { kind: "aml", aml_id: report.id },
-                        })
-                      }
-                    />
-                  )}
-                </Box>
+                </Source>
               )}
-              {sent.map(({ call, location, index }) => (
-                <Box key={`${call.id}-${index}`}>
-                  <Details
-                    label={`Location ${index + 1} of the call from ${call.number || "an unknown caller"}`}
-                    items={[
-                      [
-                        "Sent with",
-                        `The call from ${call.number || "an unknown caller"}`,
-                      ],
-                      ...rows(location),
-                    ]}
-                  />
-                  {open && (location.shape || location.civic?.length) && (
-                    <CopyLocation
-                      onClick={() =>
-                        copy({
-                          shape: location.shape ?? null,
-                          civic: location.civic ?? [],
-                          source: { kind: "call", call_id: call.id, index },
-                        })
-                      }
-                    />
-                  )}
-                </Box>
+              {byCall.map(({ call, locations }) => (
+                <Source
+                  key={call.id}
+                  title={`From the call from ${call.number || "an unknown caller"} at ${formatClock(call.created_at)}`}
+                >
+                  {locations.map(({ location, index }) => (
+                    <Box key={index}>
+                      <Typography
+                        variant="body2"
+                        color="textSecondary"
+                        sx={{ mb: 0.5 }}
+                      >
+                        {locationTitle(location)}
+                      </Typography>
+                      <Details
+                        label={`Location ${index + 1} of the call from ${call.number || "an unknown caller"}`}
+                        items={rows(location, now)}
+                      />
+                    </Box>
+                  ))}
+                </Source>
               ))}
             </>
           )}
@@ -496,6 +511,7 @@ export default function IncidentLocation({
           <EmergencyLocationDialog
             incident={incident}
             draft={draft}
+            starts={starts}
             context={[
               ...shapes,
               ...(handset

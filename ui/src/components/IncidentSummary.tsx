@@ -120,7 +120,7 @@ export function IncidentFacts({
       {incident.location && (
         <Field label="Emergency location">
           {summarizeLocation(incident.location)}
-          {incident.location.verified ? "" : " (not confirmed)"}
+          {incident.location.verified ? "" : " (not verified)"}
         </Field>
       )}
       <Field label="Started">{formatClock(incident.created_at)}</Field>

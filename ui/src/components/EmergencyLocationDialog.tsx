@@ -3,6 +3,9 @@ import {
   Box,
   Checkbox,
   FormControlLabel,
+  InputAdornment,
+  MenuItem,
+  Stack,
   TextField,
   Typography,
 } from "@mui/material";
@@ -19,11 +22,17 @@ import {
 import {
   ADDRESS_FIELDS,
   civicFromForm,
-  formatCivic,
   formFromCivic,
   type AddressForm,
 } from "@/utils/civic";
 import { centroid } from "@/utils/shapes";
+
+export interface StartOption {
+  label: string;
+  shape: Shape | null;
+  civic: CivicElement[];
+  source: LocationSource;
+}
 
 export interface LocationDraft {
   shape: Shape | null;
@@ -45,15 +54,20 @@ function parse(value: string, min: number, max: number): number | null {
 export default function EmergencyLocationDialog({
   incident,
   draft,
+  starts,
   context,
   onClose,
 }: {
   incident: Incident;
   draft: LocationDraft;
+  starts: StartOption[];
   context: Shape[];
   onClose: () => void;
 }) {
   const client = useQueryClient();
+  const [extra, setExtra] = useState(() => formFromCivic(draft.civic).extra);
+  const [source, setSource] = useState<LocationSource>(draft.source);
+  const [picked, setPicked] = useState("");
   const start = formFromCivic(draft.civic);
   const at = draft.shape ? centroid(draft.shape) : undefined;
   const [form, setForm] = useState<AddressForm>(start.form);
@@ -74,7 +88,7 @@ export default function EmergencyLocationDialog({
     !Number.isNaN(latitude) &&
     !Number.isNaN(longitude);
   const partial = (latitude === null) !== (longitude === null);
-  const civic = civicFromForm(form, start.extra);
+  const civic = civicFromForm(form, extra);
   const country = form.country.trim();
   const valid =
     (coordinates || civic.length > 0) &&
@@ -111,13 +125,29 @@ export default function EmergencyLocationDialog({
         shape: coordinates ? shape : null,
         civic,
         verified,
-        source: draft.source,
+        source,
       }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["incidents"] });
       onClose();
     },
   });
+
+  const startFrom = (key: string) => {
+    setPicked(key);
+    const o = starts[Number(key)];
+    if (!o) return;
+    const next = formFromCivic(o.civic);
+    const c = o.shape ? centroid(o.shape) : undefined;
+    setForm(next.form);
+    setExtra(next.extra);
+    setShape(o.shape);
+    setLat(c ? round(c.latitude) : "");
+    setLon(c ? round(c.longitude) : "");
+    setAlt(c?.altitude === undefined ? "" : String(c.altitude));
+    setSource(o.source);
+    setVerified(false);
+  };
 
   const field = (name: keyof AddressForm, label: string) => (
     <TextField
@@ -155,86 +185,116 @@ export default function EmergencyLocationDialog({
       submitLabel="Save"
       pendingLabel="Saving…"
       failure="Could not save the emergency location"
-      fixedHeight
+      maxWidth="md"
     >
-      <Typography variant="subtitle2" component="h3">
-        Address
-      </Typography>
-      <Box
-        sx={{
-          display: "grid",
-          gap: 1.5,
-          gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
-        }}
-      >
-        {ADDRESS_FIELDS.map((f) => field(f.name, f.label))}
-      </Box>
-      <Typography variant="subtitle2" component="h3">
-        Coordinates
-      </Typography>
-      <Box
-        sx={{
-          display: "grid",
-          gap: 1.5,
-          gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr 1fr" },
-        }}
-      >
+      {starts.length > 0 && (
         <TextField
-          label="Latitude"
+          select
+          label="Start from a caller location"
           size="small"
-          value={lat}
-          error={Number.isNaN(latitude) || (partial && latitude === null)}
-          onChange={(e) => {
-            const pair = PAIR.exec(e.target.value);
-            if (pair) {
-              setLat(pair[1]);
-              setLon(pair[2]);
-              point(pair[1], pair[2], alt);
-              return;
-            }
-            setLat(e.target.value);
-            point(e.target.value, lon, alt);
-          }}
-        />
-        <TextField
-          label="Longitude"
-          size="small"
-          value={lon}
-          error={Number.isNaN(longitude) || (partial && longitude === null)}
-          onChange={(e) => {
-            setLon(e.target.value);
-            point(lat, e.target.value, alt);
-          }}
-        />
-        <TextField
-          label="Altitude (m)"
-          size="small"
-          value={alt}
-          error={Number.isNaN(altitude)}
-          onChange={(e) => {
-            setAlt(e.target.value);
-            point(lat, lon, e.target.value);
-          }}
-        />
-      </Box>
-      <CallMap
-        shapes={context}
-        emergency={coordinates ? shape : null}
-        fitKey={`dialog-${context.length}`}
-        height={240}
-        onPick={(la, lo) => {
-          setLat(round(la));
-          setLon(round(lo));
-          point(round(la), round(lo), alt);
-        }}
-      />
-      <Typography variant="body2" color="textSecondary">
-        Click the map to place the emergency location, or paste “lat, lon” into
-        Latitude.
-      </Typography>
-      {civic.length > 0 && (
-        <Typography variant="body2">Address: {formatCivic(civic)}</Typography>
+          value={picked}
+          onChange={(e) => startFrom(e.target.value)}
+        >
+          {starts.map((o, n) => (
+            <MenuItem key={o.label + n} value={String(n)}>
+              {o.label}
+            </MenuItem>
+          ))}
+        </TextField>
       )}
+      <Box
+        sx={{
+          display: "grid",
+          gap: 3,
+          gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+        }}
+      >
+        <Stack spacing={1.5}>
+          <Typography variant="subtitle2" component="h3">
+            Address
+          </Typography>
+          <Box
+            sx={{
+              display: "grid",
+              gap: 1.5,
+              gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+            }}
+          >
+            {ADDRESS_FIELDS.map((f) => field(f.name, f.label))}
+          </Box>
+        </Stack>
+        <Stack spacing={1.5}>
+          <Typography variant="subtitle2" component="h3">
+            Coordinates
+          </Typography>
+          <Box
+            sx={{
+              display: "grid",
+              gap: 1.5,
+              gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr 1fr" },
+            }}
+          >
+            <TextField
+              label="Latitude"
+              size="small"
+              value={lat}
+              error={Number.isNaN(latitude) || (partial && latitude === null)}
+              onChange={(e) => {
+                const pair = PAIR.exec(e.target.value);
+                if (pair) {
+                  setLat(pair[1]);
+                  setLon(pair[2]);
+                  point(pair[1], pair[2], alt);
+                  return;
+                }
+                setLat(e.target.value);
+                point(e.target.value, lon, alt);
+              }}
+            />
+            <TextField
+              label="Longitude"
+              size="small"
+              value={lon}
+              error={Number.isNaN(longitude) || (partial && longitude === null)}
+              onChange={(e) => {
+                setLon(e.target.value);
+                point(lat, e.target.value, alt);
+              }}
+            />
+            <TextField
+              label="Altitude"
+              slotProps={{
+                input: {
+                  endAdornment: (
+                    <InputAdornment position="end">m</InputAdornment>
+                  ),
+                },
+              }}
+              size="small"
+              value={alt}
+              error={Number.isNaN(altitude)}
+              onChange={(e) => {
+                setAlt(e.target.value);
+                point(lat, lon, e.target.value);
+              }}
+            />
+          </Box>
+          <CallMap
+            shapes={context}
+            emergency={coordinates ? shape : null}
+            fitKey={`dialog-${context.length}`}
+            height={260}
+            onPick={(la, lo) => {
+              setLat(round(la));
+              setLon(round(lo));
+              point(round(la), round(lo), alt);
+            }}
+          />
+          <Typography variant="body2" color="textSecondary">
+            Click the map to place the emergency location.
+          </Typography>
+        </Stack>
+      </Box>
       <FormControlLabel
         control={
           <Checkbox
@@ -242,7 +302,7 @@ export default function EmergencyLocationDialog({
             onChange={(e) => setVerified(e.target.checked)}
           />
         }
-        label="Confirmed with the caller"
+        label="Verified"
       />
     </EditDialog>
   );

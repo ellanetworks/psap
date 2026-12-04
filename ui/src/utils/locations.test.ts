@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { summarizeLocation } from "@/utils/locations";
+import {
+  locationKind,
+  locationTitle,
+  summarizeLocation,
+} from "@/utils/locations";
 
 describe("summarizeLocation", () => {
   it("prefers a short address", () => {
@@ -29,5 +33,39 @@ describe("summarizeLocation", () => {
       }),
     ).toBe("45.40000, -75.70000 ±50 m");
     expect(summarizeLocation({})).toBe("");
+  });
+});
+
+describe("locationKind", () => {
+  it("names what a location holds", () => {
+    const shape = {
+      type: "Point" as const,
+      positions: [{ latitude: 1, longitude: 1 }],
+    };
+    const civic = [{ name: "RD", value: "Main" }];
+    expect(locationKind({ shape, civic })).toBe("Position and address");
+    expect(locationKind({ shape })).toBe("Position");
+    expect(locationKind({ civic })).toBe("Address");
+    expect(locationKind({})).toBe("Reference");
+  });
+});
+
+describe("locationTitle", () => {
+  it("names a location by what it holds and how it was found", () => {
+    expect(
+      locationTitle({
+        shape: { type: "Point", positions: [{ latitude: 1, longitude: 1 }] },
+        method: "Cell",
+      }),
+    ).toBe("Position · cell antenna");
+    expect(
+      locationTitle({
+        civic: [{ name: "RD", value: "Main" }],
+        method: "Manual",
+      }),
+    ).toBe("Address · on file");
+    expect(locationTitle({ civic: [{ name: "RD", value: "Main" }] })).toBe(
+      "Address",
+    );
   });
 });
