@@ -84,7 +84,7 @@ Returns when a waiting emergency is waiting too long.
 
 | Field | Type | Description |
 | ----- | ---- | ----------- |
-| `warning_after_seconds` | integer | Seconds after which a waiting emergency is waiting too long. |
+| `warning_after_seconds` | integer | Seconds after which a waiting emergency is waiting too long. Default: `15`, the NENA-STA-020.2 answer target. |
 
 ### Sample Response
 
