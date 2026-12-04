@@ -21,7 +21,12 @@ import {
   type Call,
   type CallState,
 } from "@/queries/calls";
-import type { Incident } from "@/queries/incidents";
+import {
+  listIncidentEntries,
+  shortId,
+  type Entry as Change,
+  type Incident,
+} from "@/queries/incidents";
 import {
   listIncidentTexts,
   sendText,
@@ -31,6 +36,7 @@ import {
 import { EntriesSkeleton } from "@/components/IncidentSkeletons";
 import PanelHeader, { PANEL_SX } from "@/components/PanelHeader";
 import { formatDateTime, formatTimestamp } from "@/utils/dates";
+import { summarizeLocation } from "@/utils/locations";
 
 export const HISTORY_REFRESH_MS = 2000;
 
@@ -46,7 +52,8 @@ export const STATE_COLORS: Record<CallState, ChipProps["color"]> = {
 
 type Entry =
   | { kind: "call"; at: string; call: Call }
-  | { kind: "text"; at: string; text: Text };
+  | { kind: "text"; at: string; text: Text }
+  | { kind: "change"; at: string; change: Change; n: number };
 
 const STATUS_LABELS: Record<TextStatus, string> = {
   received: "Received",
@@ -80,12 +87,23 @@ export default function IncidentHistory({
     queryFn: () => listIncidentTexts(incidentId),
     refetchInterval: open ? HISTORY_REFRESH_MS : false,
   });
+  const changes = useQuery({
+    queryKey: ["incidents", incidentId, "entries"],
+    queryFn: () => listIncidentEntries(incidentId),
+    refetchInterval: open ? HISTORY_REFRESH_MS : false,
+  });
   const [reply, setReply] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const list = texts.data ?? [];
   const entries: Entry[] = [
     ...calls.map((c): Entry => ({ kind: "call", at: c.created_at, call: c })),
     ...list.map((t): Entry => ({ kind: "text", at: t.created_at, text: t })),
+    ...(changes.data ?? []).map((c, n): Entry => ({
+      kind: "change",
+      at: c.created_at,
+      change: c,
+      n,
+    })),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const count = entries.length;
 
@@ -138,14 +156,22 @@ export default function IncidentHistory({
         }}
       >
         {error}
-        {texts.isError && <Alert severity="error">{texts.error.message}</Alert>}
-        {entries.map((e) =>
-          e.kind === "call" ? (
-            <CallEntry key={`call-${e.call.id}`} call={e.call} open={open} />
-          ) : (
-            <Bubble key={`text-${e.text.id}`} text={e.text} />
-          ),
+        {texts.isError ? (
+          <Alert severity="error">{texts.error.message}</Alert>
+        ) : (
+          changes.isError && (
+            <Alert severity="error">{changes.error.message}</Alert>
+          )
         )}
+        {entries.map((e) => {
+          if (e.kind === "call")
+            return (
+              <CallEntry key={`call-${e.call.id}`} call={e.call} open={open} />
+            );
+          if (e.kind === "text")
+            return <Bubble key={`text-${e.text.id}`} text={e.text} />;
+          return <ChangeEntry key={`change-${e.n}`} change={e.change} />;
+        })}
         {texts.isPending && <EntriesSkeleton />}
         {entries.length === 0 && !texts.isPending && (
           <Typography variant="body2" color="textSecondary">
@@ -322,5 +348,35 @@ function Bubble({ text }: { text: Text }) {
         {text.error && ` · ${text.error}`}
       </Typography>
     </Box>
+  );
+}
+
+function describeChange(c: Change): string {
+  const by = c.actor ? ` by ${c.actor}` : "";
+  switch (c.kind) {
+    case "type":
+      return `Type set to ${c.label ?? c.code ?? ""}${by}`;
+    case "location":
+      return c.location
+        ? `Emergency location set to ${summarizeLocation(c.location)}${c.location.verified ? " (verified)" : ""}${by}`
+        : `Emergency location cleared${by}`;
+    case "closed":
+      return `Closed${by}: ${c.label ?? c.code ?? ""}`;
+    case "reopened":
+      return c.actor ? `Reopened${by}` : "Reopened by a new call or text";
+    case "merged":
+      return `Incident ${shortId(c.incident ?? "")} merged into this one${by}`;
+  }
+}
+
+function ChangeEntry({ change }: { change: Change }) {
+  return (
+    <Typography
+      variant="caption"
+      color="textSecondary"
+      sx={{ alignSelf: "center", textAlign: "center", py: 0.5 }}
+    >
+      {describeChange(change)} · {formatTimestamp(change.created_at)}
+    </Typography>
   );
 }

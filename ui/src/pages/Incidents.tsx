@@ -145,6 +145,27 @@ const columns: GridColDef<Incident>[] = [
     valueGetter: (_, row) => row.numbers.join(", ") || "Unknown",
   },
   {
+    field: "type",
+    headerName: "Type",
+    flex: 1.5,
+    minWidth: 160,
+    valueGetter: (_, row) => row.type_label ?? "",
+    renderCell: ({ value }) =>
+      value ? (
+        <Box
+          component="span"
+          title={value}
+          sx={{ overflow: "hidden", textOverflow: "ellipsis" }}
+        >
+          {value}
+        </Box>
+      ) : (
+        <Box component="span" sx={{ color: "text.secondary" }}>
+          —
+        </Box>
+      ),
+  },
+  {
     field: "location",
     headerName: "Location",
     flex: 2,

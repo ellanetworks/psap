@@ -54,9 +54,11 @@ describe("Incidents", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows where each emergency is, else where the caller is", async () => {
+  it("shows the type and where each emergency is, else where the caller is", async () => {
     const located = {
       ...incident,
+      type: "CARDIAC",
+      type_label: "Cardiac Problems",
       location: {
         shape: null,
         civic: [
@@ -103,6 +105,9 @@ describe("Incidents", () => {
         .closest("[role=row]") as HTMLElement;
     await screen.findByRole("link", { name: "LLERCALL" });
     expect(within(row("JKMNPQRS")).getByText("12 Main St")).toBeInTheDocument();
+    expect(
+      within(row("JKMNPQRS")).getByText("Cardiac Problems"),
+    ).toBeInTheDocument();
     expect(
       within(row("LLERCALL")).getByText("45.40000, -75.70000 ±8 m"),
     ).toBeInTheDocument();

@@ -50,7 +50,7 @@ func TestSetIncidentLocation(t *testing.T) {
 		t.Fatalf("history = %d rows, %v, want 2: an unchanged location is not written again", rows, err)
 	}
 
-	if err := d.CloseIncident(ctx, i.ID, "a@example.com"); err != nil {
+	if err := d.CloseIncident(ctx, i.ID, "a@example.com", "misdial", ""); err != nil {
 		t.Fatal(err)
 	}
 

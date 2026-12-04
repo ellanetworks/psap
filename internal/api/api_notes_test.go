@@ -32,7 +32,7 @@ func TestIncidentNotes(t *testing.T) {
 		t.Fatalf("note = %+v", n)
 	}
 
-	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/incidents/"+incident.ID+"/close", ""); code != http.StatusOK {
+	if code, _, msg := a.do(t, http.MethodPost, "/api/v1/incidents/"+incident.ID+"/close", `{"disposition":"misdial"}`); code != http.StatusOK {
 		t.Fatalf("close = %d %q", code, msg)
 	}
 

@@ -42,6 +42,7 @@ nav = [
     ] },
     { "Configuration File" = "reference/config_file.md" },
     { "Connectivity" = "reference/connectivity.md" },
+    { "Incident Codes" = "reference/incident_codes.md" },
     { "Observability" = "reference/observability.md" },
     { "SIP" = "reference/sip.md" },
     { "SMPP" = "reference/smpp.md" },

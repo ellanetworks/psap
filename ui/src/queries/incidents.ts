@@ -54,6 +54,32 @@ export interface Incident {
   closed_at: string | null;
   location: EmergencyLocation | null;
   caller_location: CallerLocation | null;
+  type: string | null;
+  type_label: string | null;
+  disposition: string | null;
+  disposition_label: string | null;
+}
+
+export interface IncidentCode {
+  code: string;
+  label: string;
+}
+
+export interface IncidentCodes {
+  types: IncidentCode[];
+  dispositions: IncidentCode[];
+}
+
+export type EntryKind = "type" | "location" | "closed" | "reopened" | "merged";
+
+export interface Entry {
+  kind: EntryKind;
+  actor: string | null;
+  code: string | null;
+  label: string | null;
+  incident: string | null;
+  location: EmergencyLocation | null;
+  created_at: string;
 }
 
 export interface IncidentCounts {
@@ -93,10 +119,28 @@ export const shortId = (id: string) => {
   return unique.slice(-8).toUpperCase();
 };
 
-export const closeIncident = (id: string) =>
+export const closeIncident = (
+  id: string,
+  close: { disposition: string; note?: string },
+) =>
   apiFetch<Incident>(`/api/v1/incidents/${encodeURIComponent(id)}/close`, {
     method: "POST",
+    body: close,
   });
+
+export const getIncidentCodes = () =>
+  apiFetch<IncidentCodes>("/api/v1/incidents/codes");
+
+export const setIncidentType = (id: string, type: string) =>
+  apiFetch<Incident>(`/api/v1/incidents/${encodeURIComponent(id)}/type`, {
+    method: "PUT",
+    body: { type },
+  });
+
+export const listIncidentEntries = (id: string) =>
+  apiFetch<{ items: Entry[] }>(
+    `/api/v1/incidents/${encodeURIComponent(id)}/entries`,
+  ).then((r) => r.items);
 
 export const createIncident = (number: string) =>
   apiFetch<Incident>("/api/v1/incidents", {

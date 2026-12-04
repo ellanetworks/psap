@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Box, Chip, Link, Typography } from "@mui/material";
+import IncidentTypeDialog from "@/components/IncidentTypeDialog";
 import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink } from "react-router-dom";
 import CopyButton from "@/components/CopyButton";
@@ -83,6 +84,7 @@ export function IncidentFacts({
   calls: Call[];
 }) {
   const { email } = useAuth();
+  const [typing, setTyping] = useState(false);
   const open = incident.state === "open";
   const now = useNow(open);
   const number = incident.numbers.find((n) => digits(n) !== "");
@@ -115,6 +117,26 @@ export function IncidentFacts({
         rowGap: 1.5,
       }}
     >
+      <Field label="Type">
+        {incident.type_label ?? (open ? "" : "Not set")}
+        {open && (
+          <Link
+            component="button"
+            type="button"
+            variant="body2"
+            onClick={() => setTyping(true)}
+            sx={{ ml: incident.type_label ? 1 : 0, verticalAlign: "baseline" }}
+          >
+            {incident.type_label ? "Change" : "Set type"}
+          </Link>
+        )}
+        {typing && (
+          <IncidentTypeDialog
+            incident={incident}
+            onClose={() => setTyping(false)}
+          />
+        )}
+      </Field>
       <Field label="Caller">{incident.numbers.join(", ") || "Unknown"}</Field>
       {service && <Field label="Service">{service}</Field>}
       {incident.location && (
@@ -129,6 +151,9 @@ export function IncidentFacts({
           <Field label={incident.state === "merged" ? "Merged" : "Closed"}>
             {formatClock(incident.closed_at)} by {incident.closed_by ?? "—"}
           </Field>
+          {incident.state === "closed" && incident.disposition_label && (
+            <Field label="Disposition">{incident.disposition_label}</Field>
+          )}
           <Field label="Lasted">
             {describeDuration(
               lasted < 60 ? lasted : Math.round(lasted / 60) * 60,

@@ -86,6 +86,17 @@ const report: AMLReport = {
   method: "G",
 };
 
+const codes = {
+  types: [
+    { code: "CARDIAC", label: "Cardiac Problems" },
+    { code: "FSTRU", label: "Includes Sheds, Attached Garages, House Fires" },
+  ],
+  dispositions: [
+    { code: "handled", label: "Handled by the call taker" },
+    { code: "misdial", label: "Misdial, no emergency" },
+  ],
+};
+
 function serve(
   overrides: Record<string, (url: URL, init?: RequestInit) => Response> = {},
   calls: Call[] = [abandoned, callback],
@@ -101,6 +112,9 @@ function serve(
         json(200, { result: { items: aml } }),
       [incidentAPI(incident.id, "/notes")]: () =>
         json(200, { result: { items: [] } }),
+      [incidentAPI(incident.id, "/entries")]: () =>
+        json(200, { result: { items: [] } }),
+      "/api/v1/incidents/codes": () => json(200, { result: codes }),
       "/api/v1/incidents": () => json(200, { result: { items: [incident] } }),
       ...overrides,
     }),
@@ -809,8 +823,8 @@ describe("Incident", () => {
     expect(within(row).queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("closes the incident", async () => {
-    const close = vi.fn(() =>
+  it("closes the incident with a disposition", async () => {
+    const close = vi.fn((_url: URL, _init?: RequestInit) =>
       json(200, { result: { ...incident, state: "closed" } }),
     );
     serve({ [incidentAPI(incident.id, "/close")]: close });
@@ -820,9 +834,123 @@ describe("Incident", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Close incident" }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("No type or emergency location yet."),
+    ).toBeInTheDocument();
+    const confirm = within(dialog).getByRole("button", { name: "Close" });
+    expect(confirm).toBeDisabled();
+
+    fireEvent.mouseDown(within(dialog).getByRole("combobox"));
+    fireEvent.click(
+      await screen.findByRole("option", { name: "Misdial, no emergency" }),
+    );
+    fireEvent.change(within(dialog).getByLabelText("Closing note"), {
+      target: { value: " Wrong number " },
+    });
+    fireEvent.click(confirm);
 
     await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(JSON.parse(String(close.mock.calls[0][1]?.body))).toEqual({
+      disposition: "misdial",
+      note: "Wrong number",
+    });
+  });
+
+  it("sets the type", async () => {
+    const put = vi.fn((_url: URL, _init?: RequestInit) =>
+      json(200, { result: incident }),
+    );
+    serve({ [incidentAPI(incident.id, "/type")]: put });
+
+    renderIncident();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Set type" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Type"), {
+      target: { value: "fstru" },
+    });
+    fireEvent.click(await screen.findByRole("option", { name: /House Fires/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    expect(JSON.parse(String(put.mock.calls[0][1]?.body))).toEqual({
+      type: "FSTRU",
+    });
+  });
+
+  it("shows the type, the disposition and the history", async () => {
+    serve({
+      [incidentAPI(incident.id)]: () =>
+        json(200, {
+          result: {
+            ...incident,
+            state: "closed",
+            closed_at: "2026-12-01T10:10:00Z",
+            closed_by: "taker@example.com",
+            type: "CARDIAC",
+            type_label: "Cardiac Problems",
+            disposition: "handled",
+            disposition_label: "Handled by the call taker",
+          },
+        }),
+      [incidentAPI(incident.id, "/entries")]: () =>
+        json(200, {
+          result: {
+            items: [
+              {
+                kind: "type",
+                actor: "taker@example.com",
+                code: "CARDIAC",
+                label: "Cardiac Problems",
+                incident: null,
+                location: null,
+                created_at: "2026-12-01T10:03:00Z",
+              },
+              {
+                kind: "closed",
+                actor: "taker@example.com",
+                code: "handled",
+                label: "Handled by the call taker",
+                incident: null,
+                location: null,
+                created_at: "2026-12-01T10:10:00Z",
+              },
+              {
+                kind: "reopened",
+                actor: null,
+                code: null,
+                label: null,
+                incident: null,
+                location: null,
+                created_at: "2026-12-01T10:11:00Z",
+              },
+            ],
+          },
+        }),
+    });
+
+    renderIncident();
+
+    expect(await field("Type")).toBe("Cardiac Problems");
+    expect(await field("Disposition")).toBe("Handled by the call taker");
+    expect(
+      screen.queryByRole("button", { name: "Change" }),
+    ).not.toBeInTheDocument();
+    const log = screen.getByRole("log", { name: "Calls and texts" });
+    expect(
+      await within(log).findByText(
+        /^Type set to Cardiac Problems by taker@example\.com/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(log).getByText(
+        /^Closed by taker@example\.com: Handled by the call taker/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(log).getByText(/^Reopened by a new call or text/),
+    ).toBeInTheDocument();
   });
 
   it("reopens a closed incident", async () => {

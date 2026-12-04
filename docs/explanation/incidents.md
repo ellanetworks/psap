@@ -16,8 +16,24 @@ An incident is one emergency, and the call taker works from its page.
 | Callbacks | The calls the call takers placed to the caller. |
 | Texts | The texts from the phone, and the replies. |
 | Handset location | The AML reports of the phones of the incident, sent while it is open. |
+| Type | The nature of the emergency. |
 | Emergency location | Where responders go, as the call taker recorded it. |
 | Notes | What the call takers learned, each with its author and time. |
+| Disposition | How the incident ended, given at close. |
+| History | Every change to the type and emergency location, and every close, reopen and merge, with who made it and when. |
+
+## Type and disposition
+
+NENA asks the agency to document the nature of every emergency, and to give each closed call a disposition.
+
+| | Why |
+| --- | --- |
+| Incident types | The common list of NENA's Emergency Incident Data Object (EIDO), adopted from APCO, so other agencies read the same code. |
+| Dispositions | A short list of how a call taker ends an incident, from NENA's call processing standard. The APCO list is mostly field outcomes, such as an arrest, set by responders. |
+| Disposition required to close | Every incident ends with a disposition. A missing type or emergency location gives a warning, because abandoned and silent calls often have neither. |
+| Open incidents only | The type is changed on an open incident, so that a later change follows a visible reopen. |
+| Reopen | The incident keeps its type and disposition. The disposition is asked again at the next close. |
+| Merge | The older incident keeps its type. When it has none, it takes the newer one's. |
 
 ## Emergency location
 
@@ -30,6 +46,10 @@ The emergency is not always where the caller is: a driver reports a crash they p
 | Every change kept | NENA asks that a record, once written, be kept, and every change logged. A change or a clear is added, never written over. |
 | Open incidents only | A closed incident is reopened first, so that a later change is visible. |
 | Merge | The older incident keeps its emergency location. When it has none, it takes the newer one's. |
+
+## History
+
+NENA asks that a record, once written, be kept, and every change logged with its time and author. The history of an incident sits between its calls and texts, in time order, and nothing in it is changed or deleted.
 
 ## Notes
 

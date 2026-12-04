@@ -250,7 +250,7 @@ func TestSend(t *testing.T) {
 		t.Fatalf("a text to another number = %+v, %v, want a new incident", other, err)
 	}
 
-	if err := f.db.CloseIncident(t.Context(), other.IncidentID, "taker@example.com"); err != nil {
+	if err := f.db.CloseIncident(t.Context(), other.IncidentID, "taker@example.com", "misdial", ""); err != nil {
 		t.Fatal(err)
 	}
 

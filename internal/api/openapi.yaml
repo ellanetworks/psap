@@ -736,6 +736,28 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/incidents/codes:
+    get:
+      tags: [Incidents]
+      operationId: getIncidentCodes
+      summary: List the incident types and dispositions
+      responses:
+        "200":
+          description: The codes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/IncidentCodes"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/v1/incidents/counts:
     get:
       tags: [Incidents]
@@ -1010,6 +1032,72 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/incidents/{id}/type:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Incidents]
+      operationId: setIncidentType
+      summary: Set the type of an incident
+      description: Sets the nature of the emergency, on an open incident. Every change is kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetTypeParams"
+      responses:
+        "200":
+          $ref: "#/components/responses/Incident"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/incidents/{id}/entries:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Incidents]
+      operationId: listIncidentEntries
+      summary: List the changes to an incident
+      description: Lists the type, emergency location, close, reopen and merge changes, oldest first.
+      responses:
+        "200":
+          description: The changes, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListEntriesResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/incidents/{id}/location:
     parameters:
       - name: id
@@ -1137,9 +1225,17 @@ paths:
       tags: [Incidents]
       operationId: closeIncident
       summary: Close an incident
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseIncidentParams"
       responses:
         "200":
           $ref: "#/components/responses/Incident"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -2312,7 +2408,8 @@ components:
     Incident:
       type: object
       required: [id, state, merged_into, closed_by, numbers, calls, texts, ringing, live, last_call, created_at,
-        updated_at, last_activity_at, closed_at, location, caller_location]
+        updated_at, last_activity_at, closed_at, location, caller_location, type, type_label, disposition,
+        disposition_label]
       properties:
         id:
           type: string
@@ -2367,6 +2464,117 @@ components:
           oneOf:
             - $ref: "#/components/schemas/CallerLocation"
             - type: "null"
+        type:
+          description: The nature of the emergency. null until set.
+          oneOf:
+            - $ref: "#/components/schemas/IncidentType"
+            - type: "null"
+        type_label:
+          type: [string, "null"]
+        disposition:
+          description: How the incident was last closed. null until first closed; kept on reopen.
+          oneOf:
+            - $ref: "#/components/schemas/Disposition"
+            - type: "null"
+        disposition_label:
+          type: [string, "null"]
+    IncidentType:
+      type: string
+      description: A code of the EIDO-IncidentType-Common registry.
+      enum: [NONEMERG, 911H, 911OPN, ABDOM, ABDUCTF, ABDUCTNF, ABUSE, ACCIND, ACTSHOOT, ADMIN, AIR, AIRINC, ALIEN,
+        ALLERGIC, ALMA, ALMB, ALMH, ALMR, ALRBA, ALRBOX, ALRBS, ALRCO, ALRCO2, ALRDEFIB, ALRF, ALRGAS, ALRHEAT,
+        ALRKPAD, ALRMED, ALRNGAS, ALRPANA, ALRPANS, ALRPROPN, ALRPULL, ALRROBA, ALRROBS, ALRU, ALRVEH, ALRWTR, ALS,
+        ANIMAL, ASSAULT, ASSIST, ATL, BACK, BARICADE, BIO, BITE, BLDCLPSE, BLEEDING, BLS, BOMB, BRGCLPSE, BURGLARY,
+        BURN, CARDIAC, CARJACK, CDX, CHEMICAL, CHESPAIN, CHOKE, CITASST, CIVDIS, CIVIL, CNTRFT, COURT, CRIMPS,
+        CRIMTRAF, CRWD, CU1, CU2, CU3, CURFEW, CUST, DEATH, DEATHNTF, DIABETIC, DISORD, DISVEH, DMPX, DROWN, DRUGPAR,
+        DRUGS, DUI, DVA, DVNA, EDP, ELEC, ELECHZD, ELUDING, ENTRAP, ESCAPE, EXPLOS, EXPOSURE, EXTORT, EYE, FAIRC,
+        FALL, FAM, FAPT, FARSON, FAS, FASX, FBRUSH, FELEC, FFUEL, FIGHT, FIREWRKS, FMARINE, FORCENTR, FOTHER, FRAUD,
+        FREPORT, FSMOKE, FSTRU, FTRAILER, FTRAIN, FTRASH, FTRUCK, FUNK, FVEH, GASLEAK, GASLEAKI, GASLEAKO, HARR,
+        HATE, HAZ, HAZMAT, HEADACHE, HEMRG, HLP1, HLP2, HOLD, HOMICIDE, HOSTAGE, IMP, INDECENT, INFO, INTERNET,
+        INTOX, INVEST, JUV, LARCENY, LIQUOR, MAJORINC, MAYDAY, MCI, MISBOATR, MISCON, MNTL, MTLV, MVA, MVAHR,
+        MVAINJY, MVAUNK, MVCP, NCIC, NCRASLTWF, NCRCPRF, NCRELEV, NCRFACTR, NCRMUAIDF, NCRNDE, NCRNONE, NCRTASKFORCE,
+        NCRTESTF, NCRTRANS, NEGLECT, NOISE, OD, ODOR, OPEN, ORDERV, PANDEMIC, PARKING, PERFND, PERMISS, PERSUSP,
+        PERUNCON, PERWANT, PHANDLE, PREG, PROPFND, PROPLOST, PROPSTLN, PROW, PUBWKS, PURSUIT, RADIAT, RECKDRV, REPO,
+        RESCUE, RESIST, RESP, RESPARR, ROBBERY, RUNAWAY, SAR, SCH, SCRM, SEIZURE, SEXOFFNS, SHOOT, SHOPLIFT, SICK,
+        SLMP, SMOKING, SOL, STABBING, STDBY, STKX, STROKE, SUBJSTP, SUICIDE, SUICTHRT, SUSP, TERROR, THAZ, THREATS,
+        TOW, TRAIN, TRAINDRL, TRANSFER, TRAUMA, TRAUMAP, TRESPASS, TROUBLE, TRUANT, TSTOP, VAG, VANDAL, VEHABND,
+        VEHASST, VEHLOCK, VEHREC, VEHSTLN, VEHSUSP, VICE, WARRANT, WATER, WEAPON, WELFARE, WILDLIFE, WIRES, XTRICATE]
+    Disposition:
+      type: string
+      enum: [responders_requested, transferred, handled, information, duplicate, cancelled, misdial, no_contact,
+        misuse, test]
+    IncidentCode:
+      type: object
+      required: [code, label]
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+    IncidentCodes:
+      type: object
+      required: [types, dispositions]
+      properties:
+        types:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncidentCode"
+        dispositions:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncidentCode"
+    SetTypeParams:
+      type: object
+      required: [type]
+      additionalProperties: false
+      properties:
+        type:
+          $ref: "#/components/schemas/IncidentType"
+    CloseIncidentParams:
+      type: object
+      required: [disposition]
+      additionalProperties: false
+      properties:
+        disposition:
+          $ref: "#/components/schemas/Disposition"
+        note:
+          type: string
+          maxLength: 4000
+          description: A closing note, added to the notes. Default none.
+    Entry:
+      type: object
+      required: [kind, actor, code, label, incident, location, created_at]
+      properties:
+        kind:
+          type: string
+          enum: [type, location, closed, reopened, merged]
+        actor:
+          type: [string, "null"]
+          description: The email of the call taker. null when a new call or text reopened the incident.
+        code:
+          type: [string, "null"]
+          description: The type set, or the disposition at close.
+        label:
+          type: [string, "null"]
+        incident:
+          type: [string, "null"]
+          description: The incident merged into this one.
+        location:
+          description: The emergency location set. null when cleared.
+          oneOf:
+            - $ref: "#/components/schemas/EmergencyLocation"
+            - type: "null"
+        created_at:
+          type: string
+          format: date-time
+    ListEntriesResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Entry"
     LocationSource:
       type: object
       required: [kind]

@@ -6,7 +6,7 @@ import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import CallControls from "@/components/CallControls";
-import ConfirmDialog from "@/components/ConfirmDialog";
+import CloseIncidentDialog from "@/components/CloseIncidentDialog";
 import IncidentHistory from "@/components/IncidentHistory";
 import IncidentLocation from "@/components/IncidentLocation";
 import IncidentNotes from "@/components/IncidentNotes";
@@ -22,7 +22,6 @@ import { IncidentBadges, IncidentFacts } from "@/components/IncidentSummary";
 import { errorMessage, useSnackbar } from "@/contexts/SnackbarContext";
 import { isLive, listIncidentCalls, type Call } from "@/queries/calls";
 import {
-  closeIncident,
   getIncident,
   incidentPath,
   reopenIncident,
@@ -48,14 +47,6 @@ function IncidentActions({
   const { showSnackbar } = useSnackbar();
   const [closing, setClosing] = useState(false);
   const [merging, setMerging] = useState(false);
-
-  const close = useMutation({
-    mutationFn: () => closeIncident(incident.id),
-    onSuccess: () => {
-      setClosing(false);
-      void client.invalidateQueries({ queryKey: ["incidents"] });
-    },
-  });
 
   const reopen = useMutation({
     mutationFn: () => reopenIncident(incident.id),
@@ -123,19 +114,10 @@ function IncidentActions({
         />
       )}
       {closing && (
-        <ConfirmDialog
-          title={`Close incident ${shortId(incident.id)}?`}
-          description="A call or text from this caller after closing opens a new incident."
-          confirmLabel="Close"
-          pendingLabel="Closing…"
-          pending={close.isPending}
-          onConfirm={() => close.mutate()}
+        <CloseIncidentDialog
+          incident={incident}
           onClose={() => setClosing(false)}
-        >
-          {close.isError && (
-            <Alert severity="error">{errorMessage(close.error)}</Alert>
-          )}
-        </ConfirmDialog>
+        />
       )}
     </>
   );

@@ -67,7 +67,7 @@ func TestQueueCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := d.CloseIncident(ctx, ringing.IncidentID, "taker@example.com"); err != nil {
+	if err := d.CloseIncident(ctx, ringing.IncidentID, "taker@example.com", "misdial", ""); err != nil {
 		t.Fatal(err)
 	}
 
