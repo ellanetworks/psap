@@ -2,12 +2,14 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"net/url"
 	"os"
 	"strings"
 
@@ -33,6 +35,53 @@ type Config struct {
 	SIP       *SIP      `yaml:"sip"`
 	Media     Media     `yaml:"media"`
 	Telemetry Telemetry `yaml:"telemetry"`
+	Map       Map       `yaml:"map"`
+}
+
+type Map struct {
+	TileURL     string `yaml:"tile_url"`
+	Attribution string `yaml:"attribution"`
+	MaxZoom     int    `yaml:"max_zoom"`
+}
+
+const (
+	DefaultTileURL     = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+	DefaultAttribution = `&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>`
+	defaultMaxZoom     = 19
+	maxMapZoom         = 24
+)
+
+func (m *Map) defaults() {
+	if m.TileURL == "" {
+		m.TileURL, m.Attribution = DefaultTileURL, cmp.Or(m.Attribution, DefaultAttribution)
+	}
+
+	if m.MaxZoom == 0 {
+		m.MaxZoom = defaultMaxZoom
+	}
+}
+
+func (m Map) validate() error {
+	u, err := url.Parse(strings.NewReplacer("{z}", "0", "{x}", "0", "{y}", "0", "{s}", "a", "{r}", "").Replace(m.TileURL))
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" {
+		return errors.New("map.tile_url must be an http or https URL, such as https://tile.example.org/{z}/{x}/{y}.png")
+	}
+
+	for _, p := range []string{"{z}", "{x}", "{y}"} {
+		if !strings.Contains(m.TileURL, p) {
+			return fmt.Errorf("map.tile_url must contain %s", p)
+		}
+	}
+
+	if m.Attribution == "" {
+		return errors.New("map.attribution is required with map.tile_url")
+	}
+
+	if m.MaxZoom < 1 || m.MaxZoom > maxMapZoom {
+		return fmt.Errorf("map.max_zoom must be between 1 and %d", maxMapZoom)
+	}
+
+	return nil
 }
 
 type SIP struct {
@@ -206,6 +255,7 @@ func Load(path string) (Config, error) {
 	}
 
 	cfg.Media.defaults()
+	cfg.Map.defaults()
 
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
@@ -237,6 +287,10 @@ func (c Config) validate() error {
 	}
 
 	if err := c.Media.validate(); err != nil {
+		return err
+	}
+
+	if err := c.Map.validate(); err != nil {
 		return err
 	}
 

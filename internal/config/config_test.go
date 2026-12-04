@@ -342,3 +342,27 @@ func TestAgencyID(t *testing.T) {
 		t.Fatal("an agency_id that is not a domain name was accepted")
 	}
 }
+
+func TestMap(t *testing.T) {
+	cfg, err := Load(writeConfig(t, "element_id: psap.example.org\ndb:\n  path: /tmp/psap.db\n"))
+	if err != nil || cfg.Map.TileURL != DefaultTileURL || cfg.Map.Attribution != DefaultAttribution || cfg.Map.MaxZoom != 19 {
+		t.Fatalf("default map = %+v, %v", cfg.Map, err)
+	}
+
+	cfg, err = Load(writeConfig(t, "element_id: psap.example.org\ndb:\n  path: /tmp/psap.db\nmap:\n"+
+		"  tile_url: https://tiles.example.org/{z}/{x}/{y}.png?key=abc\n  attribution: Example Maps\n  max_zoom: 20\n"))
+	if err != nil || cfg.Map.Attribution != "Example Maps" || cfg.Map.MaxZoom != 20 {
+		t.Fatalf("map = %+v, %v", cfg.Map, err)
+	}
+
+	for _, bad := range []string{
+		"  tile_url: https://tiles.example.org/{z}/{x}.png\n  attribution: x\n",
+		"  tile_url: ftp://tiles.example.org/{z}/{x}/{y}.png\n  attribution: x\n",
+		"  tile_url: https://tiles.example.org/{z}/{x}/{y}.png\n",
+		"  max_zoom: 30\n",
+	} {
+		if _, err := Load(writeConfig(t, "element_id: psap.example.org\ndb:\n  path: /tmp/psap.db\nmap:\n"+bad)); err == nil {
+			t.Errorf("map %q was accepted", bad)
+		}
+	}
+}

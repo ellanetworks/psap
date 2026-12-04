@@ -439,3 +439,38 @@ func TestDispatchSystemRole(t *testing.T) {
 		t.Fatalf("integrity_check = %q, %v", check, err)
 	}
 }
+
+func TestRoleChangeDeletesAPITokens(t *testing.T) {
+	t.Parallel()
+
+	d := openTestDB(t)
+	ctx := t.Context()
+
+	id, err := d.CreateUser(ctx, NewUser{Email: "cad@example.com", Role: RoleDispatchSystem}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := d.CreateAPIToken(ctx, NewAPIToken{
+		TokenID: "cad", Name: "cad", TokenHash: []byte{1}, UserID: id,
+		CreatedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.UpdateUserRole(ctx, id, RoleDispatchSystem); err != nil {
+		t.Fatal(err)
+	}
+
+	if n, _ := d.CountAPITokens(ctx, id); n != 1 {
+		t.Fatalf("an unchanged role deleted the tokens: %d left", n)
+	}
+
+	if err := d.UpdateUserRole(ctx, id, RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+
+	if n, _ := d.CountAPITokens(ctx, id); n != 0 {
+		t.Fatalf("a dispatch system promoted to admin kept %d API tokens", n)
+	}
+}

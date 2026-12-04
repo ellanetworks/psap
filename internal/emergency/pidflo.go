@@ -3,6 +3,7 @@ package emergency
 import (
 	"encoding/xml"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -78,8 +79,11 @@ func EncodePIDFLO(l Location, entity string) (string, error) {
 	w.open("gp:geopriv")
 	w.open("gp:location-info")
 
+	var shape *Shape
+
 	if l.Shape != nil {
-		if err := writeShape(w, *l.Shape); err != nil {
+		shape = new(encodable(*l.Shape))
+		if err := writeShape(w, *shape); err != nil {
 			return "", err
 		}
 	}
@@ -88,8 +92,8 @@ func EncodePIDFLO(l Location, entity string) (string, error) {
 		writeCivic(w, l.Civic, l.Lang)
 	}
 
-	if l.Confidence != nil {
-		w.text("con:confidence", num(*l.Confidence), "pdf", "normal")
+	if shape != nil && shape.Type != ShapePoint {
+		writeConfidence(w, l)
 	}
 
 	w.close("gp:location-info")
@@ -141,14 +145,91 @@ func writeCivic(w *pidfWriter, civic []CivicElement, lang string) {
 
 func posText(p Position, dim string) string {
 	s := num(p.Latitude) + " " + num(p.Longitude)
+	if dim == srs3D && p.Altitude != nil {
+		s += " " + num(*p.Altitude)
+	}
 
-	if dim == srs3D {
-		alt := 0.0
-		if p.Altitude != nil {
-			alt = *p.Altitude
+	return s
+}
+
+// RFC 7459 section 4.1
+// RFC 7459 section 4.2
+func writeConfidence(w *pidfWriter, l Location) {
+	switch {
+	case l.Confidence != nil:
+		w.text("con:confidence", num(*l.Confidence))
+	case l.ConfidenceUnknown:
+		w.text("con:confidence", "unknown")
+	default:
+		w.text("con:confidence", "95")
+	}
+}
+
+func sameAltitude(ps []Position) bool {
+	for _, p := range ps {
+		if p.Altitude == nil || *p.Altitude != *ps[0].Altitude {
+			return false
 		}
+	}
 
-		s += " " + num(alt)
+	return len(ps) > 0
+}
+
+func flat(ps []Position) []Position {
+	out := make([]Position, len(ps))
+	for i, p := range ps {
+		out[i] = Position{Latitude: p.Latitude, Longitude: p.Longitude}
+	}
+
+	return out
+}
+
+func counterClockwise(ps []Position) []Position {
+	area := 0.0
+
+	for i := range ps {
+		a, b := ps[i], ps[(i+1)%len(ps)]
+		area += a.Longitude*b.Latitude - b.Longitude*a.Latitude
+	}
+
+	if area >= 0 {
+		return ps
+	}
+
+	out := slices.Clone(ps)
+	slices.Reverse(out)
+
+	return out
+}
+
+// RFC 5491 section 5
+// RFC 5491 section 5.1
+func encodable(s Shape) Shape {
+	s.Positions = slices.Clone(s.Positions)
+
+	switch s.Type {
+	case ShapeSphere:
+		if !sameAltitude(s.Positions) {
+			s.Type, s.Positions = ShapeCircle, flat(s.Positions)
+		}
+	case ShapeEllipsoid:
+		if !sameAltitude(s.Positions) {
+			s.Type, s.Positions, s.VerticalAxis = ShapeEllipse, flat(s.Positions), nil
+		}
+	case ShapePrism:
+		if !sameAltitude(s.Positions) {
+			s.Type, s.Positions, s.Height = ShapePolygon, flat(s.Positions), nil
+		}
+	case ShapePolygon:
+		if !sameAltitude(s.Positions) {
+			s.Positions = flat(s.Positions)
+		}
+	case ShapeCircle, ShapeEllipse, ShapeArcBand:
+		s.Positions = flat(s.Positions)
+	}
+
+	if s.Type == ShapePolygon || s.Type == ShapePrism {
+		s.Positions = counterClockwise(closedRing(s.Positions))
 	}
 
 	return s
@@ -158,10 +239,8 @@ func dimensionOf(s Shape) string {
 	switch s.Type {
 	case ShapeSphere, ShapeEllipsoid, ShapePrism:
 		return srs3D
-	}
-
-	for _, p := range s.Positions {
-		if p.Altitude != nil {
+	case ShapePoint, ShapePolygon:
+		if sameAltitude(s.Positions) {
 			return srs3D
 		}
 	}

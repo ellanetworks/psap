@@ -49,6 +49,7 @@ const (
 type Config struct {
 	ElementID      string
 	AgencyID       string
+	Map            api.Map
 	Listener       net.Listener
 	TLS            *tls.Config
 	DBPath         string
@@ -201,6 +202,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			Requests:        requests,
 			ElementID:       cfg.ElementID,
 			AgencyID:        cmp.Or(cfg.AgencyID, cfg.ElementID),
+			Map:             cfg.Map,
 			Incidents:       database,
 			Queue:           database,
 			Texts:           database,

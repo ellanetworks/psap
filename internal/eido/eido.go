@@ -150,10 +150,12 @@ type Input struct {
 }
 
 type builder struct {
-	in      Input
-	eido    EIDO
-	agents  map[string]bool
-	persons map[string]int
+	in        Input
+	eido      EIDO
+	unique    string
+	agents    map[string]bool
+	persons   map[string]int
+	callbacks map[string]int
 }
 
 type emergencyLocation struct {
@@ -168,7 +170,10 @@ var amlMethods = map[string]string{"G": "GPS", "W": "802.11", "C": "Cell"}
 // NENA-STA-021.1b section 2
 // NENA-STA-021.1b section 2.4
 func Build(in Input) (EIDO, error) {
-	b := &builder{in: in, agents: map[string]bool{}, persons: map[string]int{}}
+	b := &builder{
+		in: in, unique: uniquePart(in.Incident.URN), agents: map[string]bool{}, persons: map[string]int{},
+		callbacks: map[string]int{},
+	}
 	i := in.Incident
 
 	b.eido = EIDO{
@@ -202,8 +207,9 @@ func Build(in Input) (EIDO, error) {
 	return b.eido, nil
 }
 
+// NENA-STA-021.1b section 2.1
 func (b *builder) id(kind string) string {
-	return componentNS + kind + ":" + b.in.AgencyID
+	return componentNS + kind + "x" + b.unique + ":" + b.in.AgencyID
 }
 
 func (b *builder) prologue(id string, at time.Time, by string) Prologue {
@@ -216,27 +222,34 @@ func (b *builder) prologue(id string, at time.Time, by string) Prologue {
 }
 
 // NENA-STA-010.3f section 2.1.2
+// NENA-STA-010.3f section 2.1.2
 func (b *builder) agent(email string) string {
 	if email == "" {
 		return ""
 	}
 
-	user, _, _ := strings.Cut(email, "@")
-	user = strings.Map(func(r rune) rune {
-		if r < 0x80 && (r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' ||
-			strings.ContainsRune("!#$%&'*+-/=?^_`{|}~.", r)) {
-			return r
-		}
+	email = strings.ToLower(email)
+	user := email
 
-		return '_'
-	}, user)
-	user = strings.Trim(user, ".")
-
-	if user == "" {
-		user = "_"
+	if local, domain, ok := strings.Cut(email, "@"); ok && strings.EqualFold(domain, b.in.AgencyID) {
+		user = local
 	}
 
-	id := user + "@" + b.in.AgencyID
+	var out strings.Builder
+
+	for i := range len(user) {
+		c := user[i]
+		dot := c == '.' && i > 0 && i < len(user)-1 && user[i-1] != '.' && user[i+1] != '.'
+
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' || dot {
+			out.WriteByte(c)
+			continue
+		}
+
+		fmt.Fprintf(&out, "=%02X", c)
+	}
+
+	id := out.String() + "@" + b.in.AgencyID
 	b.agents[id] = true
 
 	return id
@@ -323,7 +336,7 @@ func (b *builder) emergencyLocation() (*Ref, error) {
 	}
 
 	ref, err := b.location(b.id("emergencylocation"), locationIncident, set.SetAt, set.SetBy,
-		emergency.Location{Shape: l.Shape, Civic: l.Civic, Method: l.Method})
+		emergency.Location{Shape: l.Shape, Civic: l.Civic, Method: l.Method, ConfidenceUnknown: true})
 	if err != nil {
 		return nil, err
 	}
@@ -355,35 +368,61 @@ func (b *builder) callID(c db.Call) string {
 
 // NENA-STA-021.1b section 2.11
 // NENA-STA-021.1b section 2.16
-func (b *builder) person(number string, at time.Time, contact string) (Ref, Ref, bool) {
-	n := digits(number)
-	if n == "" {
-		return Ref{}, Ref{}, false
+func (b *builder) person(key string, uris []string, at time.Time, contact string) (int, *Ref) {
+	at = at.UTC()
+
+	var callback *Ref
+
+	if len(uris) > 0 || contact != "" {
+		ref := Ref{b.id("callback" + key)}
+		callback = &ref
+
+		if k, ok := b.callbacks[key]; ok {
+			cb := &b.eido.Callbacks[k]
+			cb.LastUpdate = maxTime(cb.LastUpdate, at)
+
+			for _, u := range uris {
+				if !slices.Contains(cb.URIs, u) {
+					cb.URIs = append(cb.URIs, u)
+				}
+			}
+
+			if contact != "" {
+				cb.Contact = contact
+			}
+		} else {
+			b.callbacks[key] = len(b.eido.Callbacks)
+			b.eido.Callbacks = append(b.eido.Callbacks, Callback{
+				Prologue: b.prologue(ref.Ref, at, ""), URIs: slices.Clone(uris), Contact: contact,
+			})
+		}
 	}
 
-	person, callback := Ref{b.id("person" + n)}, Ref{b.id("callback" + n)}
+	if k, ok := b.persons[key]; ok {
+		p := &b.eido.Persons[k]
+		p.LastUpdate = maxTime(p.LastUpdate, at)
 
-	if k, ok := b.persons[n]; ok {
-		cb := &b.eido.Callbacks[k]
-		if contact != "" {
-			cb.Contact = contact
+		if p.Callback == nil {
+			p.Callback = callback
 		}
 
-		cb.LastUpdate = maxTime(cb.LastUpdate, at.UTC())
-		b.eido.Persons[k].LastUpdate = maxTime(b.eido.Persons[k].LastUpdate, at.UTC())
-
-		return person, callback, true
+		return k, callback
 	}
 
-	b.persons[n] = len(b.eido.Persons)
-	b.eido.Callbacks = append(b.eido.Callbacks, Callback{
-		Prologue: b.prologue(callback.Ref, at, ""), URIs: []string{"tel:+" + n}, Contact: contact,
-	})
+	b.persons[key] = len(b.eido.Persons)
 	b.eido.Persons = append(b.eido.Persons, Person{
-		Prologue: b.prologue(person.Ref, at, ""), Roles: []string{personCaller}, Callback: &callback,
+		Prologue: b.prologue(b.id("person"+key), at, ""), Roles: []string{personCaller}, Callback: callback,
 	})
 
-	return person, callback, true
+	return len(b.eido.Persons) - 1, callback
+}
+
+func globalURIs(number string) []string {
+	if strings.HasPrefix(number, "+") && digits(number) != "" {
+		return []string{"tel:+" + digits(number)}
+	}
+
+	return nil
 }
 
 func maxTime(a, b time.Time) time.Time {
@@ -460,14 +499,23 @@ func (b *builder) calls() error {
 			contact = contactURI(c.Contact)
 		}
 
-		if person, callback, ok := b.person(c.Number, c.UpdatedAt, contact); ok {
-			call.Persons = []Ref{person}
-			p := &b.eido.Persons[b.persons[digits(c.Number)]]
-			p.Calls = append(p.Calls, id)
+		key := digits(c.Number)
+		if key == "" {
+			key = fmt.Sprintf("call%d", c.ID)
+		}
 
-			if c.Direction == db.DirectionIn {
-				call.Callback = &callback
-			}
+		uris := c.CallerURIs
+		if c.Direction == db.DirectionOut || len(uris) == 0 {
+			uris = globalURIs(c.Number)
+		}
+
+		k, callback := b.person(key, uris, c.UpdatedAt, contact)
+		p := &b.eido.Persons[k]
+		p.Calls = append(p.Calls, id)
+		call.Persons = []Ref{{p.ID}}
+
+		if c.Direction == db.DirectionIn {
+			call.Callback = callback
 		}
 
 		var locations []emergency.Location
@@ -492,7 +540,9 @@ func (b *builder) calls() error {
 
 func (b *builder) texts() {
 	for _, t := range b.in.Texts {
-		b.person(t.Number, t.CreatedAt, "")
+		if n := digits(t.Number); n != "" {
+			b.person(n, []string{"tel:+" + n}, t.CreatedAt, "")
+		}
 	}
 }
 
@@ -511,9 +561,9 @@ func (b *builder) aml() error {
 			shape.Type, shape.Radius = emergency.ShapeCircle, new(float64(*r.Radius))
 		}
 
-		l := emergency.Location{Shape: shape, Method: method, Timestamp: r.TimeOfPositioning}
+		l := emergency.Location{Shape: shape, Method: method, Timestamp: r.TimeOfPositioning, ConfidenceUnknown: true}
 		if r.Confidence != nil && *r.Confidence > 0 && *r.Confidence < 100 {
-			l.Confidence = new(float64(*r.Confidence))
+			l.Confidence, l.ConfidenceUnknown = new(float64(*r.Confidence)), false
 		}
 
 		ref, err := b.location(b.id(fmt.Sprintf("aml%d", r.ID)), locationCaller, r.CreatedAt, "", l)
@@ -521,9 +571,9 @@ func (b *builder) aml() error {
 			return err
 		}
 
-		if _, _, ok := b.person(r.MSISDN, r.CreatedAt, ""); ok {
-			p := &b.eido.Persons[b.persons[digits(r.MSISDN)]]
-			p.Locations = append(p.Locations, ref)
+		if n := digits(r.MSISDN); n != "" {
+			k, _ := b.person(n, []string{"tel:+" + n}, r.CreatedAt, "")
+			b.eido.Persons[k].Locations = append(b.eido.Persons[k].Locations, ref)
 		}
 	}
 

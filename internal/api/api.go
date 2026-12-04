@@ -20,6 +20,7 @@ import (
 type Config struct {
 	ElementID       string
 	AgencyID        string
+	Map             Map
 	Frontend        fs.FS
 	Ready           func(ctx context.Context) []Check
 	Metrics         prometheus.Gatherer
@@ -143,6 +144,7 @@ func routes(cfg Config, a *auth) []route {
 		{"GET " + oidc.CallbackPath, public, oidcCallback(a)},
 
 		{"GET /api/v1/users/me", permSelf, getMyUser(a)},
+		{"GET /api/v1/map", permSelf, getMap(cfg)},
 		{"PUT /api/v1/users/me/password", permSelf, a.needsLogin(updateMyPassword(a))},
 		{"GET /api/v1/users/me/api-tokens", permManageUsers, listAPITokens(a, myself(cfg))},
 		{"POST /api/v1/users/me/api-tokens", permManageUsers, a.needsLogin(createAPIToken(a, myself(cfg)))},

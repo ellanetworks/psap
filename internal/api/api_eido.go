@@ -148,7 +148,6 @@ func eidoInput(ctx context.Context, cfg Config, i db.Incident) (eido.Input, erro
 }
 
 // NENA-STA-024.1.1 section 3.11
-// NENA-STA-024.1.1 section 3.14.1
 // NENA-STA-021.1b section 2
 func retrieveEIDO(a *auth) http.Handler {
 	cfg := a.cfg

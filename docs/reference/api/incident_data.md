@@ -18,9 +18,11 @@ Returns the current state of an [incident](incidents.md) as an EIDO 1.0, the EID
 
 ### Request Headers
 
+The headers the request may carry.
+
 | Header | Description |
 | ------ | ----------- |
-| `Accept` | `application/emergency.eido+json; version="<majors>"`, with the comma-separated EIDO major versions the client supports. Default: version 1. A request for no version Ella PSAP supports returns `406`. |
+| `Accept` | `application/emergency.eido+json; version="<majors>"`, with the comma-separated EIDO major versions the client supports. Default: version 1. A request for no media type or version that Ella PSAP supports returns `406`. |
 
 ### Response
 
@@ -33,7 +35,7 @@ The body is the EIDO, with `Content-Type: application/emergency.eido+json; versi
 | `incidentComponent` | The [type](../incident_codes.md#incident-types), the status `Active` or `Closed`, the emergency location, the notes and, once closed, the [disposition](../incident_codes.md#dispositions). Absent until a type is set. |
 | `callComponent` | Each call and callback, with its call identifier, direction, state, answer time, locations and caller. |
 | `personComponent` | Each phone that called or texted, as a `Caller`. |
-| `callbackComponent` | How to reach each caller: a `tel:` URI and, for calls, the Contact header of the phone. |
+| `callbackComponent` | How to reach each caller: the URIs the network asserted for a call, or a `tel:` URI for a text, and the Contact header of the phone. |
 | `locationComponent` | The emergency location (`CurrentIncident`), the locations sent with calls and the AML locations (`Caller`), each as a PIDF-LO. |
 | `notesComponent` | Each note, with its author. |
 | `mergeComponent` | The incidents merged into this one (`REPLACED`), or the incident this one was merged into (`REPLACING`). |

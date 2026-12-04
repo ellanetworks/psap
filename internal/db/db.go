@@ -286,7 +286,12 @@ var migrations = []string{
 	`PRAGMA writable_schema = ON;
 	UPDATE sqlite_schema SET sql = replace(sql, 'CHECK (role_id IN (1, 2))', 'CHECK (role_id IN (1, 2, 3))')
 		WHERE type = 'table' AND name = 'users';
-	PRAGMA writable_schema = RESET;`,
+	PRAGMA writable_schema = RESET;
+	CREATE TEMP TABLE migrated (ok INTEGER CHECK (ok = 1));
+	INSERT INTO migrated SELECT count(*) FROM sqlite_schema WHERE name = 'users' AND sql LIKE '%role_id IN (1, 2, 3)%';
+	DROP TABLE migrated;`,
+	`ALTER TABLE calls ADD COLUMN caller_uris TEXT NOT NULL DEFAULT '[]'
+		CHECK (json_valid(caller_uris) AND json_type(caller_uris) = 'array');`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

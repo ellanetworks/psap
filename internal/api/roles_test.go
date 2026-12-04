@@ -26,6 +26,7 @@ func TestRoles(t *testing.T) {
 
 	want := map[string]int{
 		"GET /api/v1/users/me":                         all,
+		"GET /api/v1/map":                              all,
 		"PUT /api/v1/users/me/password":                all,
 		"GET /api/v1/users/me/api-tokens":              admin,
 		"POST /api/v1/users/me/api-tokens":             admin,

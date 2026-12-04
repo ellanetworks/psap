@@ -149,7 +149,11 @@ func updateUserRole(ctx context.Context, tx querier, id int64, role Role) error 
 		return nil
 	}
 
-	_, err = tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id)
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+
+	_, err = tx.ExecContext(ctx, `DELETE FROM api_tokens WHERE user_id = ?`, id)
 
 	return err
 }

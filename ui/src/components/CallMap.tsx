@@ -3,11 +3,9 @@ import { Box } from "@mui/material";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Shape } from "@/queries/calls";
+import { useMapTiles } from "@/queries/map";
 import { centroid, outline } from "@/utils/shapes";
 
-export const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-export const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 export const NETWORK_COLOR = "#C62828";
 export const HANDSET_COLOR = "#1565C0";
 export const EMERGENCY_COLOR = "#2E7D32";
@@ -45,22 +43,24 @@ export default function CallMap({
   const layer = useRef<L.FeatureGroup | null>(null);
   const fitted = useRef<string | null>(null);
   const pick = useRef(onPick);
+  const tiles = useMapTiles();
 
   useEffect(() => {
     pick.current = onPick;
   }, [onPick]);
 
   useEffect(() => {
-    if (!container.current) return;
+    if (!container.current || !tiles) return;
     const m = L.map(container.current, {
       zoomControl: true,
       scrollWheelZoom: false,
     });
-    L.tileLayer(TILE_URL, {
-      attribution: ATTRIBUTION,
-      maxZoom: 19,
+    L.tileLayer(tiles.tile_url, {
+      attribution: tiles.attribution,
+      maxZoom: tiles.max_zoom,
       referrerPolicy: "strict-origin-when-cross-origin",
     }).addTo(m);
+    m.attributionControl.setPrefix(false);
     L.control.scale().addTo(m);
     layer.current = L.featureGroup().addTo(m);
     m.on("click", (e: L.LeafletMouseEvent) =>
@@ -72,7 +72,7 @@ export default function CallMap({
       m.remove();
       map.current = null;
     };
-  }, []);
+  }, [tiles]);
 
   useEffect(() => {
     const m = map.current;
@@ -152,7 +152,8 @@ export default function CallMap({
       fitted.current = fitKey;
       m.fitBounds(bounds.pad(0.5), { maxZoom: 17 });
     }
-  }, [shapes, handset, emergency, fitKey]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [shapes, handset, emergency, fitKey, tiles]);
 
   return (
     <Box

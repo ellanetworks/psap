@@ -45,6 +45,7 @@ func input() Input {
 				ID: 1, Direction: db.DirectionIn, Number: callerNo, State: db.CallEnded, Locations: located,
 				AnsweredBy: taker, AnsweredAt: new(t0.Add(5 * time.Second)), CreatedAt: t0, UpdatedAt: t0.Add(time.Minute),
 				EmergencyID: network, Contact: "<sip:+15555550100@10.0.0.1:5060>;+sip.instance=\"x\"",
+				CallerURIs: []string{"sip:+15555550100@ims.example.org;user=phone", "tel:+15555550100"},
 			},
 			{
 				ID: 2, Direction: db.DirectionOut, CallbackOf: &of, Number: callerNo, State: db.CallUnanswered,
@@ -190,7 +191,7 @@ func TestIncidentContent(t *testing.T) {
 		t.Fatalf("header = %+v", e.Prologue)
 	}
 
-	agent := "taker@" + agency
+	agent := "taker=40ellanetworks.com@" + agency
 	if len(e.Agents) != 1 || e.Agents[0].ID != agent || e.Agents[0].Roles[0] != "Call Taking" {
 		t.Fatalf("agents = %+v", e.Agents)
 	}
@@ -221,7 +222,8 @@ func TestIncidentContent(t *testing.T) {
 		t.Fatalf("callback = %+v", out)
 	}
 
-	if len(e.Persons) != 2 || len(e.Callbacks) != 2 || e.Callbacks[0].URIs[0] != "tel:+15555550100" ||
+	if len(e.Persons) != 2 || len(e.Callbacks) != 2 ||
+		!slices.Equal(e.Callbacks[0].URIs, []string{"sip:+15555550100@ims.example.org;user=phone", "tel:+15555550100"}) ||
 		e.Callbacks[0].Contact != "sip:+15555550100@10.0.0.1:5060" || e.Callbacks[1].URIs[0] != "tel:+15555550101" ||
 		len(e.Persons[0].Calls) != 2 || len(e.Persons[0].Locations) != 1 {
 		t.Fatalf("persons = %+v, callbacks = %+v", e.Persons, e.Callbacks)
@@ -268,5 +270,74 @@ func TestMergedIncidentPointsToTheKeptOne(t *testing.T) {
 	e, err := Build(in)
 	if err != nil || len(e.Merges) != 1 || e.Merges[0].Incident != urn || e.Merges[0].Direction != "REPLACING" {
 		t.Fatalf("merges = %+v, %v", e.Merges, err)
+	}
+}
+
+func TestIdentifiersDifferAcrossIncidents(t *testing.T) {
+	t.Parallel()
+
+	first, err := Build(input())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	other := input()
+	other.Incident.URN = merged
+
+	second, err := Build(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ids := map[string]bool{}
+
+	for _, e := range []EIDO{first, second} {
+		for _, id := range []string{
+			e.Incident.ID, e.Incident.Dispositions[0].ID, e.Locations[0].ID, e.Persons[0].ID,
+			e.Callbacks[0].ID, e.Notes[0].ID,
+		} {
+			if ids[id] {
+				t.Fatalf("$id %s is in two incidents", id)
+			}
+
+			ids[id] = true
+		}
+	}
+}
+
+// NENA-STA-010.3f section 2.1.2
+func TestAgentIdentifiers(t *testing.T) {
+	t.Parallel()
+
+	b := &builder{in: Input{AgencyID: agency}, agents: map[string]bool{}}
+
+	for email, want := range map[string]string{
+		"bob@psap.example.org":  "bob@psap.example.org",
+		"Bob@a.com":             "bob=40a.com@psap.example.org",
+		"bob@b.com":             "bob=40b.com@psap.example.org",
+		"jo+x@a.com":            "jo=2Bx=40a.com@psap.example.org",
+		"jo=2Bx@a.com":          "jo=3D2bx=40a.com@psap.example.org",
+		"a..b@psap.example.org": "a=2E=2Eb@psap.example.org",
+	} {
+		if got := b.agent(email); got != want {
+			t.Errorf("agent(%q) = %q, want %q", email, got, want)
+		}
+	}
+}
+
+// NENA-STA-021.1b section 2.16
+func TestEveryCallHasAPerson(t *testing.T) {
+	t.Parallel()
+
+	in := input()
+	in.Calls = []db.Call{{
+		ID: 9, Direction: db.DirectionIn, Number: "", State: db.CallEnded, Locations: "[]", CreatedAt: t0,
+		UpdatedAt: t0,
+	}}
+	in.Texts, in.AML = nil, nil
+
+	e, err := Build(in)
+	if err != nil || len(e.Calls) != 1 || len(e.Calls[0].Persons) != 1 || len(e.Persons) != 1 || e.Calls[0].Callback != nil {
+		t.Fatalf("call = %+v, persons = %+v, %v", e.Calls, e.Persons, err)
 	}
 }

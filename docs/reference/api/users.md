@@ -213,7 +213,7 @@ Returns one user and their role.
 
 ## Update a User
 
-Changes the role of a user.
+Changes the role of a user. A new role ends their sessions and deletes their API tokens.
 
 | Method | Path                    |
 | ------ | ----------------------- |

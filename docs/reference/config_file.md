@@ -41,6 +41,10 @@ Every key of the configuration file.
 - `telemetry` (object, optional): The [traces](observability.md#traces).
     - `enabled` (boolean, optional): Export traces. Default `false`.
     - `otlp_endpoint` (string): The `host:port` of an OTLP/gRPC collector, over plain gRPC. Required when `enabled` is `true`.
+- `map` (object, optional): The tile server of the maps. Default: the public OpenStreetMap server.
+    - `tile_url` (string, optional): A tile URL template with `{z}`, `{x}` and `{y}`, such as `https://tiles.example.org/{z}/{x}/{y}.png?key=…`.
+    - `attribution` (string): The text shown on the maps, as the provider's licence requires. HTML links allowed. Required with `tile_url`.
+    - `max_zoom` (int, optional): The highest zoom level the server provides, 1 to 24. Default `19`.
 
 ## Example
 

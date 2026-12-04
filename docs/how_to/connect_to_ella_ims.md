@@ -9,6 +9,9 @@ Receive emergency calls from Ella IMS, and call callers back through it.
 ## Prerequisites
 
 - **Ella IMS**: connected to the core network, with SIP trunks enabled.
+- **Ella PSAP**: with SIP enabled in its [configuration file](../reference/config_file.md).
+
+The examples use `10.90.3.10` for Ella PSAP and `10.90.3.2` for Ella IMS.
 
 ## 1. Add the PSAP trunk to Ella IMS
 
@@ -16,7 +19,7 @@ In Ella IMS, go to **SIP Trunks** and click **Create Trunk**:
 
 - **Name**: `ella-psap`.
 - **Domain**: `10.90.3.10`.
-- **Host**: `10.90.3.10`, **Port** `5060`, **Transport** `tcp`.
+- **Host**: `10.90.3.10`, **Port** `5060`, **Transport** `TCP`.
 - **Inbound CIDRs**: `10.90.3.10/32`.
 - Check **Trusted** and **Emergency**.
 

@@ -3,8 +3,10 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -42,6 +44,7 @@ type Call struct {
 	CutOffAt    *time.Time
 	EmergencyID string
 	Contact     string
+	CallerURIs  []string
 	Reopened    bool
 }
 
@@ -58,7 +61,7 @@ type CallFilter struct {
 
 const callColumns = `id, incident_id, (SELECT urn FROM incidents WHERE incidents.id = calls.incident_id), call_id, direction, callback_of, trunk, service, number, state, locations, placed_by,
 	answered_by, answered_at, end_code, created_at, updated_at, ended_at, cut_off_by, cut_off_at,
-	coalesce(emergency_call_id, ''), coalesce(contact, '')`
+	coalesce(emergency_call_id, ''), coalesce(contact, ''), caller_uris`
 
 func scanCall(row scanner) (Call, error) {
 	var (
@@ -66,16 +69,21 @@ func scanCall(row scanner) (Call, error) {
 		created, updated    int64
 		ended, answered, ec sql.NullInt64
 		of, cutAt           sql.NullInt64
+		uris                string
 		by, placed, cutBy   sql.NullString
 	)
 
 	if err := row.Scan(&c.ID, &c.IncidentID, &c.IncidentURN, &c.CallID, &c.Direction, &of, &c.Trunk, &c.Service, &c.Number, &c.State, &c.Locations,
-		&placed, &by, &answered, &ec, &created, &updated, &ended, &cutBy, &cutAt, &c.EmergencyID, &c.Contact); err != nil {
+		&placed, &by, &answered, &ec, &created, &updated, &ended, &cutBy, &cutAt, &c.EmergencyID, &c.Contact, &uris); err != nil {
 		return Call{}, err
 	}
 
 	if of.Valid {
 		c.CallbackOf = &of.Int64
+	}
+
+	if err := json.Unmarshal([]byte(uris), &c.CallerURIs); err != nil {
+		return Call{}, err
 	}
 
 	c.PlacedBy, c.AnsweredBy, c.EndCode = placed.String, by.String, int(ec.Int64)
@@ -115,6 +123,15 @@ func (d *DB) InsertCall(ctx context.Context, c Call, urns ...string) (_ Call, er
 		c.Locations = "[]"
 	}
 
+	uris, err := json.Marshal(slices.DeleteFunc(slices.Clone(c.CallerURIs), func(s string) bool { return s == "" }))
+	if err != nil {
+		return Call{}, err
+	}
+
+	if string(uris) == "null" {
+		uris = []byte("[]")
+	}
+
 	return write(ctx, d, "insert call", func(tx querier) (Call, error) {
 		var err error
 
@@ -129,9 +146,10 @@ func (d *DB) InsertCall(ctx context.Context, c Call, urns ...string) (_ Call, er
 		}
 
 		res, err := tx.ExecContext(ctx, `INSERT INTO calls (incident_id, call_id, direction, callback_of, trunk, service, number, state,
-			locations, placed_by, created_at, updated_at, emergency_call_id, contact) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			locations, placed_by, created_at, updated_at, emergency_call_id, contact, caller_uris)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			c.IncidentID, c.CallID, c.Direction, c.CallbackOf, c.Trunk, c.Service, c.Number, c.State, c.Locations, placed,
-			now.UnixMilli(), now.UnixMilli(), nullableString(c.EmergencyID), nullableString(c.Contact))
+			now.UnixMilli(), now.UnixMilli(), nullableString(c.EmergencyID), nullableString(c.Contact), uris)
 		if err != nil {
 			return Call{}, err
 		}

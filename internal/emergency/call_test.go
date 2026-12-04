@@ -2,6 +2,7 @@ package emergency
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -362,6 +363,31 @@ func TestCallback(t *testing.T) {
 
 		if got := Callback(h); got != tc.want {
 			t.Errorf("%s: Callback = %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+func TestCallerURIs(t *testing.T) {
+	for name, tc := range map[string]struct {
+		pai, from string
+		want      []string
+	}{
+		"asserted":  {"<sip:+15555550199@ims.example.com;user=phone>, <tel:+15555550100>", "<sip:x@y>", []string{"sip:+15555550199@ims.example.com;user=phone", "tel:+15555550100"}},
+		"from":      {"", "<sip:+15555550100@ims.example.com>;tag=1", []string{"sip:+15555550100@ims.example.com"}},
+		"anonymous": {"", "\"Anonymous\" <sip:anonymous@anonymous.invalid>;tag=1", nil},
+		"none":      {"", "", nil},
+	} {
+		h := sip.Header{}
+		if tc.pai != "" {
+			h.Set("P-Asserted-Identity", tc.pai)
+		}
+
+		if tc.from != "" {
+			h.Set("From", tc.from)
+		}
+
+		if got := CallerURIs(h); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: CallerURIs = %q, want %q", name, got, tc.want)
 		}
 	}
 }

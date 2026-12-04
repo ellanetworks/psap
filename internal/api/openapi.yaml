@@ -2120,6 +2120,28 @@ paths:
               schema:
                 $ref: "#/components/schemas/ServiceVersions"
 
+  /api/v1/map:
+    get:
+      tags: [Status]
+      operationId: getMap
+      summary: Get the map tiles
+      description: The tile server that the UI's maps load, from the configuration file.
+      responses:
+        "200":
+          description: The map settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/Map"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /api/v1/livez:
     get:
       tags: [Status]
@@ -2565,6 +2587,18 @@ components:
       type: string
       enum: [responders_requested, transferred, handled, information, duplicate, cancelled, misdial, no_contact,
         misuse, test]
+    Map:
+      type: object
+      required: [tile_url, attribution, max_zoom]
+      properties:
+        tile_url:
+          type: string
+          description: A tile URL template with {z}, {x} and {y}.
+        attribution:
+          type: string
+          description: HTML shown on the map, as the tile provider requires.
+        max_zoom:
+          type: integer
     ServiceVersions:
       type: object
       required: [fingerprint, versions]
