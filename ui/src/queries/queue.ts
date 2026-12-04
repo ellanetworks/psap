@@ -1,7 +1,7 @@
 import { apiFetch, withQuery } from "@/queries/utils";
 import type { RoleID } from "@/queries/users";
 
-export type QueueKind = "call" | "text" | "abandoned";
+export type QueueKind = "call" | "text" | "abandoned" | "cut_off";
 
 export interface QueueItem {
   kind: QueueKind;

@@ -268,6 +268,8 @@ var migrations = []string{
 		created_at INTEGER NOT NULL
 	);
 	CREATE INDEX incident_locations_incident_id ON incident_locations (incident_id, id);`,
+	`ALTER TABLE calls ADD COLUMN cut_off_by TEXT;
+	ALTER TABLE calls ADD COLUMN cut_off_at INTEGER;`,
 }
 
 func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {

@@ -175,6 +175,7 @@ func routes(cfg Config, a *auth) []route {
 		{"POST /api/v1/calls/{id}/answer", permHandleIncidents, answerCall(a)},
 		{"POST /api/v1/calls/{id}/hangup", permHandleIncidents, hangUpCall(a)},
 		{"POST /api/v1/calls/{id}/callback", permHandleIncidents, callBack(a)},
+		{"POST /api/v1/calls/{id}/cut-off", permHandleIncidents, markCallCutOff(a)},
 
 		{"GET /api/v1/texts", permHandleIncidents, listTexts(cfg)},
 		{"POST /api/v1/texts", permHandleIncidents, sendText(a)},

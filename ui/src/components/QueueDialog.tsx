@@ -28,6 +28,7 @@ const ICONS = {
   call: <CallIcon color="error" />,
   text: <SmsIcon color="error" />,
   abandoned: <PhoneMissedIcon color="warning" />,
+  cut_off: <PhoneMissedIcon color="warning" />,
 };
 
 const clock = (iso: string) =>
@@ -51,7 +52,7 @@ function Row({
   const { queue, offset } = useQueue();
   const waited = waitedSeconds(item.waiting_since, offset, now);
   const late =
-    item.kind !== "abandoned" &&
+    (item.kind === "call" || item.kind === "text") &&
     queue !== null &&
     waited >= queue.warning_after_seconds;
   const what =
@@ -59,7 +60,9 @@ function Row({
       ? "Call"
       : item.kind === "text"
         ? `Text: ${item.text}`
-        : "Abandoned call";
+        : item.kind === "cut_off"
+          ? "Cut-off call"
+          : "Abandoned call";
 
   return (
     <ListItem

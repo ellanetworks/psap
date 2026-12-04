@@ -43,6 +43,8 @@ const abandoned: Call = {
   created_at: "2026-12-01T10:00:00Z",
   updated_at: "2026-12-01T10:00:10Z",
   ended_at: "2026-12-01T10:00:10Z",
+  cut_off_by: null,
+  cut_off_at: null,
 };
 
 const callback: Call = {
@@ -761,6 +763,50 @@ describe("Incident", () => {
       name: "Emergency location",
     });
     expect(within(block).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("marks an answered call as cut off", async () => {
+    const answered: Call = {
+      ...abandoned,
+      state: "ended",
+      answered_by: "taker@example.com",
+      answered_at: "2026-12-01T10:00:05Z",
+    };
+    const cut = vi.fn(() =>
+      json(200, {
+        result: { ...answered, cut_off_by: "taker@example.com" },
+      }),
+    );
+    serve({ "/api/v1/calls/7/cut-off": cut }, [answered]);
+
+    renderIncident();
+
+    const row = await screen.findByRole("article", { name: "Call 7" });
+    fireEvent.click(within(row).getByRole("button", { name: "Cut off" }));
+
+    await waitFor(() => expect(cut).toHaveBeenCalled());
+  });
+
+  it("shows a call marked cut off", async () => {
+    serve({}, [
+      {
+        ...abandoned,
+        state: "ended",
+        answered_by: "taker@example.com",
+        answered_at: "2026-12-01T10:00:05Z",
+        cut_off_by: "taker@example.com",
+        cut_off_at: "2026-12-01T10:01:00Z",
+      },
+    ]);
+
+    renderIncident();
+
+    const row = await screen.findByRole("article", { name: "Call 7" });
+    expect(within(row).getByText("Cut off")).toBeInTheDocument();
+    expect(
+      within(row).getByText(/marked cut off by taker@example\.com/),
+    ).toBeInTheDocument();
+    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("closes the incident", async () => {

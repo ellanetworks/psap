@@ -45,6 +45,8 @@ Returns the emergency calls and the calls placed by call takers, with their inci
 | `items[].created_at` | string | Time the call arrived. |
 | `items[].updated_at` | string | Time of the last change. |
 | `items[].ended_at` | string | Time the call ended. `null` while it rings or is answered. |
+| `items[].cut_off_by` | string | Email of the call taker who marked the call cut off. `null` otherwise. |
+| `items[].cut_off_at` | string | Time the call was marked cut off. `null` otherwise. |
 
 ### States
 
@@ -124,7 +126,9 @@ A geodetic shape, in WGS 84. Lengths are in metres. `orientation` and `start_ang
                 "answered_at": null,
                 "created_at": "2026-12-01T22:19:45.120Z",
                 "updated_at": "2026-12-01T22:19:45.120Z",
-                "ended_at": null
+                "ended_at": null,
+                "cut_off_by": null,
+                "cut_off_at": null
             }
         ]
     }
@@ -233,3 +237,11 @@ Ends an answered call for both the caller and the call taker.
 | Method | Path                        |
 | ------ | --------------------------- |
 | POST   | `/api/v1/calls/{id}/hangup` |
+
+## Mark a Call as Cut Off
+
+Marks an answered emergency call that ended as cut off before it was over, and returns it.
+
+| Method | Path                         |
+| ------ | ---------------------------- |
+| POST   | `/api/v1/calls/{id}/cut-off` |

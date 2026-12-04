@@ -1491,6 +1491,42 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/calls/{id}/cut-off:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      tags: [Calls]
+      operationId: markCallCutOff
+      summary: Mark a call as cut off
+      description: >-
+        Marks an answered emergency call that ended as cut off before it was over. The caller then waits for a
+        callback, like a caller who hung up before an answer.
+      responses:
+        "200":
+          description: The call
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/Call"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/texts:
     get:
       tags: [Texts]
@@ -2505,7 +2541,7 @@ components:
     Call:
       type: object
       required: [id, incident_id, direction, callback_of, placed_by, end_code, trunk, service, number, state, locations,
-        answered_by, answered_at, created_at, updated_at, ended_at]
+        answered_by, answered_at, created_at, updated_at, ended_at, cut_off_by, cut_off_at]
       properties:
         id:
           type: integer
@@ -2555,6 +2591,12 @@ components:
           type: string
           format: date-time
         ended_at:
+          type: [string, "null"]
+          format: date-time
+        cut_off_by:
+          type: [string, "null"]
+          description: The email of the call taker who marked the call cut off. null otherwise.
+        cut_off_at:
           type: [string, "null"]
           format: date-time
     Callback:
@@ -3525,12 +3567,13 @@ components:
       properties:
         kind:
           type: string
-          enum: [call, text, abandoned]
+          enum: [call, text, abandoned, cut_off]
+          description: cut_off is an answered call a call taker marked as cut off before it was over.
         incident_id:
           type: string
         call_id:
           type: [integer, "null"]
-          description: The ringing or abandoned call.
+          description: The ringing, abandoned or cut-off call.
         text_id:
           type: [integer, "null"]
           description: The first text of the conversation.

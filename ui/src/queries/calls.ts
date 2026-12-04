@@ -68,6 +68,8 @@ export interface Call {
   created_at: string;
   updated_at: string;
   ended_at: string | null;
+  cut_off_by: string | null;
+  cut_off_at: string | null;
 }
 
 export const listIncidentCalls = (incident: string) =>
@@ -89,6 +91,9 @@ export const callBack = (id: number, sdp: string) =>
 
 export const hangUpCall = (id: number) =>
   apiFetch<void>(`/api/v1/calls/${id}/hangup`, { method: "POST" });
+
+export const markCallCutOff = (id: number) =>
+  apiFetch<Call>(`/api/v1/calls/${id}/cut-off`, { method: "POST" });
 
 export interface CallCounts {
   start: string;

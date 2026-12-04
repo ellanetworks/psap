@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"sync"
@@ -255,7 +256,7 @@ func (a *auth) queue(ctx context.Context, version uint64) (Queue, error) {
 			WaitingSince: formatTime(it.WaitingSince),
 		}
 
-		if it.Kind == db.QueueAbandoned {
+		if it.Kind == db.QueueAbandoned || it.Kind == db.QueueCutOff {
 			resp.Abandoned = append(resp.Abandoned, out)
 		} else {
 			resp.Items = append(resp.Items, out)
@@ -414,4 +415,42 @@ func updateAvailability(a *auth, owner tokenOwner) http.Handler {
 		u.Available = *p.Available
 		writeResponse(r.Context(), w, userResponse(u), http.StatusOK, cfg.Logger)
 	})
+}
+
+func (a *auth) waiting(r *http.Request) []db.QueueItem {
+	if a.cfg.Queue == nil {
+		return nil
+	}
+
+	items, err := a.cfg.Queue.ListQueue(r.Context())
+	if err != nil {
+		a.cfg.Logger.WarnContext(r.Context(), "failed to list the queue", slog.Any("error", err))
+		return nil
+	}
+
+	return items
+}
+
+// NENA 57-750 section 4.1
+func (a *auth) auditOutOfOrder(r *http.Request, by string, items []db.QueueItem, taken func(db.QueueItem) bool, what string) {
+	var took *db.QueueItem
+
+	for i := range items {
+		if taken(items[i]) {
+			took = &items[i]
+			break
+		}
+	}
+
+	if took == nil {
+		return
+	}
+
+	for _, it := range items {
+		if (it.Kind == db.QueueCall || it.Kind == db.QueueText) && it.IncidentID != took.IncidentID &&
+			it.WaitingSince.Before(took.WaitingSince) {
+			a.audit(r, "answer_out_of_order", by, fmt.Sprintf("%s while incident %s waited longer", what, it.IncidentURN))
+			return
+		}
+	}
 }

@@ -145,7 +145,7 @@ describe("Dashboard", () => {
     ).toBeInTheDocument();
     expect(within(card("Waiting")).getByText("1")).toBeInTheDocument();
     expect(
-      within(card("Waiting")).getByText(/1 abandoned, not called back/),
+      within(card("Waiting")).getByText(/1 not called back/),
     ).toBeInTheDocument();
     expect(within(card("Call Takers")).getByText("0")).toBeInTheDocument();
     expect(

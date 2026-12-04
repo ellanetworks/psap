@@ -1,6 +1,7 @@
 package db
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -250,5 +251,60 @@ func TestQueueAbandonedPerCaller(t *testing.T) {
 
 	if got := queueKinds(t, d); len(got) != 1 || got["abandoned +15555550100"] != first.IncidentID {
 		t.Fatalf("queue after texting one caller = %v, want only the other", got)
+	}
+}
+
+func TestQueueCutOff(t *testing.T) {
+	t.Parallel()
+
+	d := openTestDB(t)
+	ctx := t.Context()
+
+	c, err := d.InsertCall(ctx, call("+15555550100"), urn())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.MarkCallCutOff(ctx, c.ID, "taker@example.com"); !errors.Is(err, ErrNotCutOff) {
+		t.Fatalf("cutting off a ringing call = %v", err)
+	}
+
+	if err := d.AnswerCall(ctx, c.ID, "taker@example.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.EndCall(ctx, c.ID, CallEnded, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := queueKinds(t, d); len(got) != 0 {
+		t.Fatalf("queue after a call that ended = %v", got)
+	}
+
+	if err := d.MarkCallCutOff(ctx, c.ID, "taker@example.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := d.GetCall(ctx, c.ID); got.CutOffBy != "taker@example.com" || got.CutOffAt == nil {
+		t.Fatalf("call = %+v", got)
+	}
+
+	if got := queueKinds(t, d); len(got) != 1 || got["cut_off +15555550100"] != c.IncidentID {
+		t.Fatalf("queue after a cut-off call = %v", got)
+	}
+
+	if _, err := d.InsertCall(ctx, Call{
+		Direction: DirectionOut, IncidentID: c.IncidentID, CallID: "back",
+		Trunk: "ims", Number: "+15555550100", PlacedBy: "taker@example.com", CallbackOf: &c.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := queueKinds(t, d); len(got) != 0 {
+		t.Fatalf("queue after a callback = %v", got)
+	}
+
+	if err := d.MarkCallCutOff(ctx, 999, "taker@example.com"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cutting off an unknown call = %v", err)
 	}
 }
