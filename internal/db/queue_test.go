@@ -187,3 +187,68 @@ func TestUserAvailability(t *testing.T) {
 		t.Fatal("an unknown user was updated")
 	}
 }
+
+func TestQueueFailedReply(t *testing.T) {
+	t.Parallel()
+
+	d := openTestDB(t)
+	ctx := t.Context()
+
+	first := insert(t, d, inbound("15555550100", "911", "help"))
+
+	reply := outbound("On our way", 0)
+	reply.IncidentID = first.IncidentID
+	reply.Number = "15555550100"
+	reply.Status = TextFailed
+
+	if _, err := d.InsertText(ctx, reply); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := queueKinds(t, d); got["text 15555550100"] != first.IncidentID {
+		t.Fatalf("queue after a failed reply = %v, want the text still waiting", got)
+	}
+}
+
+func TestQueueAbandonedPerCaller(t *testing.T) {
+	t.Parallel()
+
+	d := openTestDB(t)
+	ctx := t.Context()
+
+	first, err := d.InsertCall(ctx, call("+15555550100"), urn())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := d.InsertCall(ctx, call("+15555550101"), urn())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, c := range []Call{first, second} {
+		if err := d.EndCall(ctx, c.ID, CallAbandoned, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := d.MergeIncident(ctx, first.IncidentID, second.IncidentID, "taker@example.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := queueKinds(t, d); len(got) != 2 {
+		t.Fatalf("queue = %v, want both callers", got)
+	}
+
+	reply := outbound("Are you safe?", 0)
+	reply.IncidentID = first.IncidentID
+	reply.Number = "15555550101"
+
+	if _, err := d.InsertText(ctx, reply); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := queueKinds(t, d); len(got) != 1 || got["abandoned +15555550100"] != first.IncidentID {
+		t.Fatalf("queue after texting one caller = %v, want only the other", got)
+	}
+}

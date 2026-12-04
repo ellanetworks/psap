@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
+import { QueueProvider } from "@/contexts/QueueContext";
 import Dashboard from "@/pages/Dashboard";
 import { callTakerAuth, json, renderWithClient, stubApi } from "@/test/render";
 
@@ -92,15 +93,64 @@ describe("Dashboard", () => {
         "/api/v1/incidents/counts": () =>
           json(200, { result: { open: 3, active: 1 } }),
         "/api/v1/calls/counts": counts,
+        "/api/v1/queue": (url) =>
+          url.searchParams.has("version")
+            ? (new Promise(() => {}) as unknown as Response)
+            : json(200, {
+                result: {
+                  version: 1,
+                  now: new Date().toISOString(),
+                  warning_after_seconds: 15,
+                  available: 0,
+                  items: [
+                    {
+                      kind: "call",
+                      incident_id: "urn:emergency:uid:incidentid:x:y",
+                      call_id: 1,
+                      text_id: null,
+                      number: "+15555550100",
+                      service: "urn:service:sos",
+                      text: "",
+                      located: true,
+                      waiting_since: new Date().toISOString(),
+                    },
+                  ],
+                  abandoned: [
+                    {
+                      kind: "abandoned",
+                      incident_id: "urn:emergency:uid:incidentid:z:y",
+                      call_id: 2,
+                      text_id: null,
+                      number: "+15555550101",
+                      service: "urn:service:sos",
+                      text: "",
+                      located: false,
+                      waiting_since: new Date().toISOString(),
+                    },
+                  ],
+                },
+              }),
       }),
     );
 
-    renderWithClient(<Dashboard />, "/");
+    renderWithClient(
+      <QueueProvider>
+        <Dashboard />
+      </QueueProvider>,
+      "/",
+    );
 
     expect(
       await screen.findByText("1 with a call in progress"),
     ).toBeInTheDocument();
-    expect(within(card("Ringing")).getByText("2")).toBeInTheDocument();
+    expect(within(card("Waiting")).getByText("1")).toBeInTheDocument();
+    expect(
+      within(card("Waiting")).getByText(/1 abandoned, not called back/),
+    ).toBeInTheDocument();
+    expect(within(card("Call Takers")).getByText("0")).toBeInTheDocument();
+    expect(
+      within(card("Call Takers")).getByText("Nobody hears an emergency"),
+    ).toBeInTheDocument();
     expect(within(card("In Progress")).getByText("1")).toBeInTheDocument();
 
     const outcomes = await screen.findByRole("table", {
@@ -139,14 +189,15 @@ describe("Dashboard", () => {
 
     const titles = screen
       .getAllByText(
-        /^(Open Incidents|Ringing|In Progress|Last 24 Hours|Answer Time, Last 24 Hours|Connections|Process Memory)$/,
+        /^(Open Incidents|Waiting|In Progress|Call Takers|Last 24 Hours|Answer Time, Last 24 Hours|Connections|Process Memory)$/,
       )
       .filter((e) => e.closest(".MuiCardHeader-root"))
       .map((e) => e.textContent);
     expect(titles).toEqual([
       "Open Incidents",
-      "Ringing",
+      "Waiting",
       "In Progress",
+      "Call Takers",
       "Last 24 Hours",
       "Answer Time, Last 24 Hours",
       "Connections",

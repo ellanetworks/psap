@@ -3338,7 +3338,8 @@ components:
       additionalProperties: false
       properties:
         available:
-          type: boolean
+          type: [boolean, "null"]
+          description: Must not be null.
     CallTaker:
       type: object
       required: [email, role_id, online, available, call]

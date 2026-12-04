@@ -1,60 +1,40 @@
 ---
-description: How Ella PSAP makes sure an incoming emergency reaches a call taker.
+description: Why Ella PSAP queues and announces emergencies the way it does.
 ---
 
 # Answering Emergencies
 
-How Ella PSAP makes sure an incoming emergency reaches a call taker.
+Why Ella PSAP queues and announces emergencies the way it does.
 
-## What waits for an answer
+## One queue for calls and texts
 
-Calls and texts wait in one list, oldest first, because NENA-STA-020.2 counts texts in the same 15-second answer target as calls.
+Calls and texts wait in one queue, oldest first. NENA-STA-020.2 counts texts in the same answer target as calls, 90% within 15 seconds, so a text cannot wait behind calls that arrived after it.
 
-| | Waits until |
-| --- | --- |
-| Emergency call | A call taker answers it, or the caller hangs up. |
-| Emergency text | A call taker replies, or answers a call of the same incident. |
-| Abandoned call | A call taker calls or texts the caller back, or closes the incident. It never rings: NENA-STA-020.2 asks for at least one attempt to reach the caller. |
+A text counts as answered when a reply is sent or a call of its incident is answered. Opening the incident is not an answer: the caller does not know anyone has read the text. A failed reply is not an answer either.
 
-## How a call taker is alerted
+## Ring everyone
 
-Every available call taker who has Ella PSAP open is alerted at once, and the first to answer takes the emergency.
+Every available call taker hears every waiting emergency, and the first to answer takes it. NENA leaves call distribution to each PSAP. Offering a call to one call taker at a time is a common alternative, but a call offered to someone away from their desk waits for nothing, and the 15-second target leaves no room for that.
 
-| | Alert |
-| --- | --- |
-| Banner | On every page, with **Answer** or **Open** for the oldest emergency. |
-| Bell | In the top bar, with the count and the list of waiting and abandoned emergencies. |
-| Tab | The count before the page title. |
-| Sound | A ring for a call, a chime for a text, faster once an emergency waits too long, and a soft beep for a call taker already on a call. |
-| Desktop alert | One per emergency while Ella PSAP is not in front. |
+## Availability instead of a mute
 
-## Availability
+The ring cannot be muted, because a muted ring is how an emergency gets missed. A call taker who cannot answer becomes not available instead. Unlike a mute, that state is shared: admins see it, and when nobody online is available, everyone sees that no emergency will ring. The last available call taker is asked before becoming not available.
 
-A call taker is available or not available, the two states NENA i3 requires of every call-handling element.
+## Abandoned calls stay listed
 
-| | Effect |
-| --- | --- |
-| Available | Emergencies ring. |
-| Not available | Emergencies show, but do not ring. Admins see it on the Call Takers page. |
-
-The ring has no mute, because a muted ring is how an emergency gets missed. Becoming not available is the way to stop it, and it stays visible to everyone.
-
-## Staffing
-
-A call taker is online while Ella PSAP is open in their browser, and for 45 seconds after.
-
-When no call taker is online and available, nobody hears an emergency: NENA i3 calls this state Unstaffed. Every user sees a warning until a call taker becomes available, and the last available call taker is asked before becoming not available. Admins see who is online, available and on a call on the **Call Takers** page, and can change anyone's availability.
+NENA-STA-020.2 requires an attempt to reach every caller who hung up before an answer. An abandoned call therefore stays listed until someone calls or texts that caller back, a later call from them is answered, or the incident is closed. It does not ring, because the caller is no longer waiting on the line.
 
 ## Waiting too long
 
-An emergency that waits longer than a set time is marked as waiting too long, and the ring becomes more urgent. NENA 57-750 asks for a visual and an audible warning after a time each PSAP sets. The default, 15 seconds, is the NENA-STA-020.2 answer target. Admins change it on the **Call Takers** page.
+NENA 57-750 asks for a visible and an audible warning once an emergency waits longer than a time each PSAP sets. The default, 15 seconds, is the NENA-STA-020.2 answer target.
 
-## Browser limits
+## Why a browser can miss an emergency
 
-Browsers restrict sound and alerts from web pages.
+A web page is not a phone, and browsers limit what it can do in the background. Ella PSAP works around each limit, and says so when it cannot.
 
-| | Limit |
+| Limit | Consequence |
 | --- | --- |
-| Sound | Starts only after a click or key press on the page. Until then, a banner says that sound is off. |
-| Desktop alerts | Need the browser's permission, which a call taker turns on from **Profile**. |
-| Background tabs | Keep receiving emergencies, because Ella PSAP waits on the server for changes instead of using timers, which browsers slow down. |
+| Sound plays only after a click or key press on the page. | Until then, emergencies do not ring, and the call taker is told. |
+| Desktop alerts need the browser's permission. | Without it, a call taker away from the page sees nothing until they come back. |
+| Background tabs slow their timers. | Ella PSAP waits on the server for changes rather than polling on a timer, so a background tab still learns of an emergency at once. |
+| A session can end. | Emergencies then stop reaching the call taker, who gets a desktop alert. |

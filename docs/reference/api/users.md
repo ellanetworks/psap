@@ -88,6 +88,28 @@ Sets whether emergencies ring for the logged-in user.
 | ----------- | ------- | -------- | ----------- |
 | `available` | boolean | Yes      | `true`: emergencies ring for the user. |
 
+### Sample Request
+
+```json
+{
+    "available": false
+}
+```
+
+### Sample Response
+
+```json
+{
+    "result": {
+        "email": "taker@example.com",
+        "role_id": 2,
+        "password_set": true,
+        "oidc_linked": false,
+        "available": false
+    }
+}
+```
+
 ## List Users
 
 Returns the users of Ella PSAP and their roles.
@@ -114,14 +136,14 @@ Returns the users of Ella PSAP and their roles.
                 "role_id": 1,
                 "password_set": true,
                 "oidc_linked": false,
-        "available": true
+                "available": true
             },
             {
                 "email": "taker@example.com",
                 "role_id": 2,
                 "password_set": true,
                 "oidc_linked": false,
-        "available": true
+                "available": true
             }
         ],
         "page": 1,
@@ -235,6 +257,28 @@ Sets whether emergencies ring for a user.
 | ----------- | ------- | -------- | ----------- |
 | `available` | boolean | Yes      | `true`: emergencies ring for the user. |
 
+### Sample Request
+
+```json
+{
+    "available": false
+}
+```
+
+### Sample Response
+
+```json
+{
+    "result": {
+        "email": "taker@example.com",
+        "role_id": 2,
+        "password_set": true,
+        "oidc_linked": false,
+        "available": false
+    }
+}
+```
+
 ## Update a User's Password
 
 Sets a new password for a user, and ends their sessions.
@@ -315,7 +359,7 @@ Deletes a user with their sessions and API tokens.
 
 ## Create an API Token
 
-Creates an API token for the user, and returns it the only time it is shown.
+Creates an API token for an admin, and returns it the only time it is shown.
 
 | Method | Path                               |
 | ------ | ---------------------------------- |

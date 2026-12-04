@@ -369,3 +369,29 @@ func TestAPITokensCannotCreateCredentials(t *testing.T) {
 		}
 	}
 }
+
+func TestAPITokensAreForAdmins(t *testing.T) {
+	t.Parallel()
+
+	a := newTestAPI(t)
+	a.createUser(t, "taker@example.com", db.RoleCallTaker)
+
+	if code, _, _ := a.do(t, http.MethodPost, "/api/v1/users/taker@example.com/api-tokens",
+		`{"name": "script"}`); code != http.StatusConflict {
+		t.Fatalf("a token for a call taker = %d, want 409", code)
+	}
+
+	token := a.userToken(t, "ops@example.com")
+
+	if code, _, _ := a.doAs(t, token, http.MethodGet, "/api/v1/incidents", ""); code != http.StatusOK {
+		t.Fatalf("an admin's token = %d, want 200", code)
+	}
+
+	if code, _, msg := a.do(t, http.MethodPut, "/api/v1/users/ops@example.com", `{"role_id": 2}`); code != http.StatusOK {
+		t.Fatalf("demote = %d %q", code, msg)
+	}
+
+	if code, _, _ := a.doAs(t, token, http.MethodGet, "/api/v1/incidents", ""); code != http.StatusUnauthorized {
+		t.Fatalf("the token of a demoted admin = %d, want 401", code)
+	}
+}

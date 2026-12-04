@@ -41,7 +41,11 @@ export default function App() {
 
 const pages: { path: string; element: ReactElement; permission: Permission }[] =
   [
-    { path: "/dashboard", element: <Dashboard />, permission: "user:self" },
+    {
+      path: "/dashboard",
+      element: <Dashboard />,
+      permission: "settings:update",
+    },
     {
       path: "/incidents",
       element: <Incidents />,
@@ -80,6 +84,9 @@ const pages: { path: string; element: ReactElement; permission: Permission }[] =
     },
   ];
 
+export const homePath = (auth: { can: (p: Permission) => boolean }) =>
+  auth.can("settings:update") ? "/dashboard" : "/incidents";
+
 function Pages() {
   const auth = useAuth();
 
@@ -91,7 +98,7 @@ function Pages() {
           <Route key={path} path={path} element={element} />
         ))}
       <Route path="/profile" element={<Profile />} />
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<Navigate to={homePath(auth)} replace />} />
     </Routes>
   );
 }

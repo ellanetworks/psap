@@ -14,7 +14,7 @@ Ella PSAP holds callers' numbers, messages and locations, so access to it is by 
 Ella PSAP enforces authentication on API requests towards most endpoints. Two authentication methods are supported:
 
 - **Session-based authentication.** Users authenticate with email and password, or through [single sign-on](single_sign_on.md). A session cookie and a short-lived access token are issued. The login endpoint limits attempts per client address and per account.
-- **API tokens.** Per-user tokens that can expire and be revoked individually. A token has its user's role, but cannot create API tokens, change a password or manage users. Recommended for programmatic access.
+- **API tokens.** Tokens for programs, which can expire and be revoked individually. Only admins have them: a call taker works in the browser, and a token would let a program act as that person unseen. A token stops working if its admin becomes a call taker. It cannot create API tokens, change a password or manage users.
 
 ### Role-Based Access Control
 

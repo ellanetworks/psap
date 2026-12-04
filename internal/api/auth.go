@@ -222,6 +222,10 @@ func (a *auth) principal(r *http.Request) (principal, error) {
 		return principal{}, storeError("get user", err)
 	}
 
+	if isAPIToken && !allowed(u.Role, permManageUsers) {
+		return principal{}, errors.New("API token of a user who may not have one")
+	}
+
 	return principal{UserID: u.ID, Email: u.Email, Role: u.Role, APIToken: isAPIToken}, nil
 }
 

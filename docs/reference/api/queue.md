@@ -32,8 +32,8 @@ A request marks its user online for 45 seconds.
 | `warning_after_seconds` | integer | See [Update the Queue Settings](#update-the-queue-settings). |
 | `available` | integer | Call takers online and available. |
 | `items` | array | Ringing calls and unanswered texts, oldest first. |
-| `abandoned` | array | Abandoned calls of open incidents, with no call or text placed to the caller since, oldest first. |
-| `items[].kind` | string | `call`, `text` or `abandoned`. |
+| `abandoned` | array | The latest abandoned call of each caller of an open incident, until a call or a text is placed to that caller, or a later call from them is answered. Oldest first. |
+| `items[].kind` | string | `call` or `text`. `abandoned` in `abandoned`. |
 | `items[].incident_id` | string | The ID of the [incident](incidents.md). |
 | `items[].call_id` | integer | The ringing or abandoned [call](calls.md). `null` for a text. |
 | `items[].text_id` | integer | The first [text](texts.md) of the conversation. `null` for a call. |
@@ -109,3 +109,21 @@ Sets when a waiting emergency is waiting too long.
 | Field | Type | Required | Description |
 | ----- | ---- | -------- | ----------- |
 | `warning_after_seconds` | integer | Yes | From 5 to 300. |
+
+### Sample Request
+
+```json
+{
+    "warning_after_seconds": 20
+}
+```
+
+### Sample Response
+
+```json
+{
+    "result": {
+        "warning_after_seconds": 20
+    }
+}
+```

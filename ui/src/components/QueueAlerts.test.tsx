@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
-import AvailabilityButton from "@/components/AvailabilityButton";
+import { useAvailabilityToggle } from "@/components/AvailabilityToggle";
 import QueueAlerts from "@/components/QueueAlerts";
-import QueueButton from "@/components/QueueButton";
 import { QueueProvider } from "@/contexts/QueueContext";
 import type { Queue, QueueItem } from "@/queries/queue";
 import { incidentURN } from "@/test/fixtures";
@@ -90,11 +89,22 @@ function serve(q: Queue, me = { available: true }) {
   return puts;
 }
 
+function Toggle() {
+  const { available, ready, toggle, dialog } = useAvailabilityToggle();
+  return (
+    <>
+      <button type="button" disabled={!ready} onClick={toggle}>
+        {available ? "Available" : "Not available"}
+      </button>
+      {dialog}
+    </>
+  );
+}
+
 const renderAlerts = () =>
   renderWithClient(
     <QueueProvider>
-      <AvailabilityButton />
-      <QueueButton />
+      <Toggle />
       <QueueAlerts />
       <Routes>
         <Route path="/incidents/:id" element={<p>Incident page</p>} />
@@ -125,8 +135,8 @@ describe("queue alerts", () => {
     expect(banner).toHaveTextContent("Emergency text waiting");
     expect(document.title).toMatch(/^\(1\) /);
     expect(
-      screen.getByRole("button", { name: "Waiting emergencies: 1" }),
-    ).toBeInTheDocument();
+      within(banner).queryByRole("button", { name: "Show all" }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(within(banner).getByRole("button", { name: "Open" }));
     expect(await screen.findByText("Incident page")).toBeInTheDocument();
@@ -148,18 +158,19 @@ describe("queue alerts", () => {
     );
     renderAlerts();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Waiting emergencies: 1" }),
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "1 abandoned, not called back",
     );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
     const list = await screen.findByRole("list", {
       name: "Waiting and abandoned emergencies",
     });
     expect(within(list).getByText("15555550100")).toBeInTheDocument();
     expect(within(list).getByText("+15555550199")).toBeInTheDocument();
     expect(within(list).getByText("Abandoned call")).toBeInTheDocument();
-    expect(
-      screen.getByText("An abandoned call is not called back yet"),
-    ).toBeInTheDocument();
   });
 
   it("shows one desktop alert per emergency while the page is not in front", async () => {
@@ -213,19 +224,20 @@ describe("queue alerts", () => {
     );
     renderAlerts();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Waiting too long",
-    );
+    const banner = await screen.findByRole("alert");
+    expect(banner).toHaveAttribute("data-late", "true");
+    expect(banner).not.toHaveTextContent("too long");
   });
 
-  it("rings only for an available call taker", async () => {
+  it("neither shows nor rings for a call taker who is not available", async () => {
     serve(queue(), { available: false });
     renderAlerts();
 
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(
       await screen.findByRole("button", { name: /^Not available/ }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(document.title).not.toMatch(/^\(/);
     expect(started).toEqual([]);
   });
 
@@ -237,17 +249,18 @@ describe("queue alerts", () => {
     await waitFor(() => expect(started).toContain("start"));
   });
 
-  it("warns when nobody is available, and makes the call taker available", async () => {
-    const puts = serve(queue({ items: [], available: 0 }), {
-      available: false,
-    });
+  it("tells an available call taker about abandoned calls", async () => {
+    serve(
+      queue({
+        items: [],
+        abandoned: [{ ...text, kind: "abandoned", call_id: 3, text_id: null }],
+      }),
+    );
     renderAlerts();
 
-    expect(
-      await screen.findByText(/No call taker is available/),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Make me available" }));
-    await waitFor(() => expect(puts).toEqual([{ available: true }]));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "An abandoned call is not called back yet.",
+    );
   });
 
   it("reports a failed change of availability", async () => {

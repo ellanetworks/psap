@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { Alert, Box, Button, Stack } from "@mui/material";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Alert, Box, Button } from "@mui/material";
+import { keyframes } from "@mui/material/styles";
 import { useNavigate } from "react-router-dom";
 import {
   formatWait,
@@ -15,6 +16,7 @@ import {
   type DesktopAlert,
 } from "@/hooks/useDesktopNotifications";
 import { useTakeQueueItem } from "@/hooks/useTakeQueueItem";
+import QueueDialog from "@/components/QueueDialog";
 import { incidentPath } from "@/queries/incidents";
 import { queueKey } from "@/queries/queue";
 import { setWaitingCount } from "@/utils/title";
@@ -38,6 +40,10 @@ function useVisible() {
   return visible;
 }
 
+const pulse = keyframes`
+  50% { filter: brightness(0.7); }
+`;
+
 export function useAlertTone(): Tone | null {
   const { enabled, queue, connected, offset } = useQueue();
   const { available, loaded } = useAvailability();
@@ -54,23 +60,16 @@ export function useAlertTone(): Tone | null {
   return waiting.some((i) => i.kind === "call") ? "ring" : "chime";
 }
 
-const clock = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-
 export default function QueueAlerts() {
   const { enabled, queue, connected, offset } = useQueue();
-  const availability = useAvailability();
-  const { available } = availability;
+  const { available } = useAvailability();
   const navigate = useNavigate();
   const { take, label } = useTakeQueueItem();
   const visible = useVisible();
   const tone = useAlertTone();
   const sound = useAlertSound(tone);
   const [taking, setTaking] = useState(false);
+  const [showing, setShowing] = useState(false);
 
   const waiting = queue?.items;
   const abandoned = queue?.abandoned ?? [];
@@ -78,9 +77,9 @@ export default function QueueAlerts() {
   const now = useNow(count > 0);
 
   useEffect(() => {
-    setWaitingCount(count);
+    setWaitingCount(available ? count : 0);
     return () => setWaitingCount(0);
-  }, [count]);
+  }, [count, available]);
 
   const alerts = useMemo<DesktopAlert[]>(() => {
     if (!waiting || !available) return [];
@@ -96,35 +95,90 @@ export default function QueueAlerts() {
   }, [waiting, available, navigate]);
   useDesktopNotifications(alerts, !visible);
 
-  if (!enabled) return null;
+  if (!enabled || !available) return null;
 
   const oldest = waiting?.[0];
   const longest = oldest ? waitedSeconds(oldest.waiting_since, offset, now) : 0;
   const late = queue !== null && longest >= queue.warning_after_seconds;
-  const unstaffed = connected && queue !== null && queue.available === 0;
+  const target = oldest ?? abandoned[0];
+  const soundOff = sound.blocked
+    ? "Sound is off: click anywhere to turn it on."
+    : "";
+
+  let banner: { severity: "error" | "warning"; text: ReactNode } | null = null;
+  if (!connected) {
+    banner = {
+      severity: "error",
+      text: "Not receiving emergencies: the connection to Ella PSAP is lost. Retrying…",
+    };
+  } else if (oldest) {
+    banner = {
+      severity: "error",
+      text: (
+        <>
+          {count === 1
+            ? `Emergency ${oldest.kind === "call" ? "call" : "text"} waiting`
+            : `${count} emergencies waiting`}
+          <Box
+            component="span"
+            aria-hidden="true"
+            sx={{ fontWeight: late ? 700 : undefined }}
+          >{` · ${count > 1 ? "oldest " : ""}${formatWait(longest)}`}</Box>
+          {abandoned.length > 0 &&
+            ` · ${abandoned.length} abandoned, not called back`}
+          {soundOff && ` · ${soundOff}`}
+        </>
+      ),
+    };
+  } else if (abandoned.length > 0) {
+    banner = {
+      severity: "warning",
+      text: `${abandoned.length === 1 ? "An abandoned call is" : `${abandoned.length} abandoned calls are`} not called back yet.${soundOff && ` ${soundOff}`}`,
+    };
+  } else if (soundOff) {
+    banner = { severity: "warning", text: soundOff };
+  }
+  if (!banner) return null;
 
   return (
     <Box
+      component="section"
+      aria-label="Alerts"
       sx={{
         position: "sticky",
         top: { xs: 56, sm: 64 },
         zIndex: (t) => t.zIndex.appBar - 1,
       }}
     >
-      <Stack component="section" spacing={0} aria-label="Alerts">
-        {!connected && (
-          <Alert severity="error" variant="filled" square role="alert">
-            Not receiving emergencies: the connection to Ella PSAP is lost.
-            Retrying…
-          </Alert>
-        )}
-        {oldest && (
-          <Alert
-            severity="error"
-            variant="filled"
-            square
-            role="alert"
-            action={
+      <Alert
+        severity={banner.severity}
+        variant="filled"
+        square
+        role={banner.severity === "error" ? "alert" : "status"}
+        data-late={connected && late}
+        sx={
+          connected && late
+            ? {
+                animation: `${pulse} 1.6s ease-in-out infinite`,
+                "@media (prefers-reduced-motion: reduce)": {
+                  animation: "none",
+                },
+              }
+            : undefined
+        }
+        action={
+          connected &&
+          target && (
+            <Box sx={{ display: "flex", gap: 1 }}>
+              {count + abandoned.length > 1 && (
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={() => setShowing(true)}
+                >
+                  Show all
+                </Button>
+              )}
               <Button
                 color="inherit"
                 variant="outlined"
@@ -132,70 +186,18 @@ export default function QueueAlerts() {
                 disabled={taking}
                 onClick={() => {
                   setTaking(true);
-                  void take(oldest).finally(() => setTaking(false));
+                  void take(target).finally(() => setTaking(false));
                 }}
               >
-                {label(oldest)}
+                {label(target)}
               </Button>
-            }
-          >
-            {count === 1
-              ? `Emergency ${oldest.kind === "call" ? "call" : "text"} waiting`
-              : `${count} emergencies waiting`}
-            {late && " · Waiting too long"}
-            {!connected &&
-              ` · As of ${clock(queue?.now ?? oldest.waiting_since)}`}
-            <span aria-hidden="true">{` · longest ${formatWait(longest)}`}</span>
-          </Alert>
-        )}
-        {abandoned.length > 0 && (
-          <Alert
-            severity="warning"
-            square
-            action={
-              <Button
-                color="inherit"
-                size="small"
-                onClick={() => void take(abandoned[0])}
-              >
-                Open
-              </Button>
-            }
-          >
-            {abandoned.length === 1
-              ? "An abandoned call is not called back yet"
-              : `${abandoned.length} abandoned calls are not called back yet`}
-          </Alert>
-        )}
-        {unstaffed && (
-          <Alert
-            severity="warning"
-            variant="filled"
-            square
-            action={
-              !available && (
-                <Button
-                  color="inherit"
-                  variant="outlined"
-                  size="small"
-                  disabled={availability.pending}
-                  onClick={() => availability.set(true)}
-                >
-                  Make me available
-                </Button>
-              )
-            }
-          >
-            No call taker is available: incoming emergencies ring for nobody.
-          </Alert>
-        )}
-        {available && sound.blocked && (
-          <Alert severity="warning" variant="filled" square>
-            Sound is off, so emergencies do not ring. Click anywhere to turn it
-            on.
-          </Alert>
-        )}
-      </Stack>
+            </Box>
+          )
+        }
+      >
+        {banner.text}
+      </Alert>
+      {showing && <QueueDialog onClose={() => setShowing(false)} />}
     </Box>
   );
 }

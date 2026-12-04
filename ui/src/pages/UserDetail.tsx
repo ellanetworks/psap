@@ -21,6 +21,7 @@ import {
   getUser,
   removeUserPassword,
   unlinkUser,
+  RoleID,
 } from "@/queries/users";
 
 const removePasswordDescription = (
@@ -53,9 +54,11 @@ export default function UserDetail() {
     queryFn: () => getUser(email),
   });
   const oidc = useQuery({ queryKey: ["oidc"], queryFn: getOIDC });
+  const admin = user.data?.role_id === RoleID.Admin;
   const tokens = useQuery({
     queryKey: tokenQueryKey(email),
     queryFn: () => listAPITokens(email),
+    enabled: admin,
   });
 
   const remove = useMutation({
@@ -161,13 +164,15 @@ export default function UserDetail() {
           }
         />
       </Box>
-      <Box sx={{ mt: 3 }}>
-        {tokens.data ? (
-          <UserAPITokensCard tokens={tokens.data.items} email={email} />
-        ) : (
-          <Skeleton variant="rounded" height={240} />
-        )}
-      </Box>
+      {admin && (
+        <Box sx={{ mt: 3 }}>
+          {tokens.data ? (
+            <UserAPITokensCard tokens={tokens.data.items} email={email} />
+          ) : (
+            <Skeleton variant="rounded" height={240} />
+          )}
+        </Box>
+      )}
       {editing === "role" && user.data && (
         <EditRoleDialog user={user.data} onClose={() => setEditing(null)} />
       )}

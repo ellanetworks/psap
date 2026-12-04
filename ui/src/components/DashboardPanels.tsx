@@ -109,6 +109,7 @@ interface KpiCardProps {
   loading?: boolean;
   error?: boolean;
   to?: string;
+  onClick?: () => void;
 }
 
 export function KpiCard({
@@ -117,6 +118,7 @@ export function KpiCard({
   value,
   caption,
   to,
+  onClick,
   ...state
 }: KpiCardProps) {
   const content = (
@@ -135,6 +137,21 @@ export function KpiCard({
       </Box>
     </>
   );
+
+  if (onClick) {
+    return (
+      <Tooltip title={hint} arrow describeChild>
+        <CardActionArea
+          onClick={onClick}
+          sx={{ height: "100%", borderRadius: 3 }}
+        >
+          <Panel title={title} {...state}>
+            {content}
+          </Panel>
+        </CardActionArea>
+      </Tooltip>
+    );
+  }
 
   if (to) {
     return (

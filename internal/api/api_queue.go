@@ -52,7 +52,7 @@ type QueueSettings struct {
 }
 
 type AvailabilityParams struct {
-	Available *bool `json:"available,omitempty"`
+	Available *bool `json:"available"`
 }
 
 type CallTakerCall struct {

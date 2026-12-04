@@ -60,9 +60,11 @@ export default function Profile() {
   const ssoName = oidcLogin.data?.enabled
     ? oidcLogin.data.display_name
     : undefined;
+  const admin = auth.can("user:admin");
   const tokens = useQuery({
     queryKey: tokenQueryKey(),
     queryFn: () => listAPITokens(),
+    enabled: admin,
   });
 
   return (
@@ -70,7 +72,11 @@ export default function Profile() {
       <PageHeader
         id="profile-title"
         title="Profile"
-        description="Your account, your password, your alerts, and your API tokens."
+        description={
+          admin
+            ? "Your account, your password, your alerts, and your API tokens."
+            : "Your account, your password, and your alerts."
+        }
       />
       {linkResult && "error" in linkResult && (
         <Alert
@@ -130,13 +136,15 @@ export default function Profile() {
           <AlertsCard />
         </Box>
       )}
-      <Box sx={{ mt: 3 }}>
-        {tokens.data ? (
-          <UserAPITokensCard tokens={tokens.data.items} />
-        ) : (
-          <Skeleton variant="rounded" height={240} />
-        )}
-      </Box>
+      {admin && (
+        <Box sx={{ mt: 3 }}>
+          {tokens.data ? (
+            <UserAPITokensCard tokens={tokens.data.items} />
+          ) : (
+            <Skeleton variant="rounded" height={240} />
+          )}
+        </Box>
+      )}
       {changingPassword && (
         <PasswordDialog onClose={() => setChangingPassword(false)} />
       )}

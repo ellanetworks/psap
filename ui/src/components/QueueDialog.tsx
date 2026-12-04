@@ -1,22 +1,20 @@
-import { useState } from "react";
 import {
-  Badge,
   Box,
   Button,
-  Chip,
-  IconButton,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   List,
   ListItem,
   ListItemIcon,
   ListItemText,
   ListSubheader,
-  Popover,
   Typography,
 } from "@mui/material";
 import CallIcon from "@mui/icons-material/Call";
 import PhoneMissedIcon from "@mui/icons-material/PhoneMissed";
 import SmsIcon from "@mui/icons-material/Sms";
-import NotificationsIcon from "@mui/icons-material/Notifications";
 import {
   formatWait,
   useNow,
@@ -96,17 +94,12 @@ function Row({
             >
               {what}
             </Box>
-            <span>
+            <Box
+              component="span"
+              sx={late ? { color: "error.main", fontWeight: 700 } : undefined}
+            >
               {formatWait(waited)} · since {clock(item.waiting_since)}
-            </span>
-            {late && (
-              <Chip
-                size="small"
-                color="error"
-                variant="outlined"
-                label="Too long"
-              />
-            )}
+            </Box>
           </Box>
         }
       />
@@ -114,83 +107,52 @@ function Row({
   );
 }
 
-export default function QueueButton() {
-  const { enabled, queue } = useQueue();
+export default function QueueDialog({ onClose }: { onClose: () => void }) {
+  const { queue } = useQueue();
   const { take, label } = useTakeQueueItem();
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const now = useNow(anchor !== null);
-  if (!enabled) return null;
+  const now = useNow(true);
 
   const items = queue?.items ?? [];
   const abandoned = queue?.abandoned ?? [];
   const onTake = (item: QueueItem) => {
-    setAnchor(null);
+    onClose();
     void take(item);
   };
+  const rows = (list: QueueItem[]) =>
+    list.map((item) => (
+      <Row
+        key={queueKey(item)}
+        item={item}
+        now={now}
+        label={label(item)}
+        onTake={onTake}
+      />
+    ));
 
   return (
-    <>
-      <IconButton
-        color="inherit"
-        aria-label={`Waiting emergencies: ${items.length}`}
-        aria-haspopup="dialog"
-        aria-expanded={anchor !== null}
-        aria-controls={anchor !== null ? "queue-list" : undefined}
-        onClick={(e) => setAnchor(e.currentTarget)}
-        sx={{ mr: 1 }}
-      >
-        <Badge badgeContent={items.length} color="error">
-          <NotificationsIcon />
-        </Badge>
-      </IconButton>
-      <Popover
-        open={anchor !== null}
-        anchorEl={anchor}
-        onClose={() => setAnchor(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-        transformOrigin={{ vertical: "top", horizontal: "right" }}
-        slotProps={{
-          paper: {
-            id: "queue-list",
-            role: "dialog",
-            "aria-label": "Waiting emergencies",
-            sx: { width: 460, maxWidth: "100vw" },
-          },
-        }}
-      >
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>Waiting Emergencies</DialogTitle>
+      <DialogContent sx={{ px: 0 }}>
         <List dense aria-label="Waiting and abandoned emergencies">
           <ListSubheader>Waiting</ListSubheader>
-          {items.map((item) => (
-            <Row
-              key={queueKey(item)}
-              item={item}
-              now={now}
-              label={label(item)}
-              onTake={onTake}
-            />
-          ))}
+          {rows(items)}
           {items.length === 0 && (
             <Typography variant="body2" color="textSecondary" sx={{ px: 2 }}>
               No emergency is waiting.
             </Typography>
           )}
           <ListSubheader>Abandoned, not called back</ListSubheader>
-          {abandoned.map((item) => (
-            <Row
-              key={queueKey(item)}
-              item={item}
-              now={now}
-              label={label(item)}
-              onTake={onTake}
-            />
-          ))}
+          {rows(abandoned)}
           {abandoned.length === 0 && (
             <Typography variant="body2" color="textSecondary" sx={{ px: 2 }}>
               No abandoned call.
             </Typography>
           )}
         </List>
-      </Popover>
-    </>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
+    </Dialog>
   );
 }

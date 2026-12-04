@@ -560,6 +560,11 @@ func createAPIToken(a *auth, owner tokenOwner) http.Handler {
 			return
 		}
 
+		if !allowed(u.Role, permManageUsers) {
+			writeError(r.Context(), w, http.StatusConflict, "Only admins have API tokens", nil, cfg.Logger)
+			return
+		}
+
 		n, err := cfg.Auth.CountAPITokens(r.Context(), u.ID)
 		if err != nil {
 			writeError(r.Context(), w, http.StatusInternalServerError, "Failed to count API tokens", err, cfg.Logger)

@@ -51,24 +51,23 @@ describe("App", () => {
     expect(screen.getByRole("link", { name: "Users" })).toBeInTheDocument();
   });
 
-  it("shows a call taker only the dashboard and the incidents", async () => {
+  it("takes a call taker to the incidents, with no menu or dashboard", async () => {
     serve(RoleID.CallTaker);
 
-    renderWithClient(<App />, "/smscs");
+    renderWithClient(<App />, "/dashboard");
 
     expect(
-      await screen.findByRole("heading", { name: "Dashboard" }),
+      await screen.findByRole("heading", { name: /^Incidents/ }),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole("link", { name: "Incidents" }).length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.queryByRole("link", { name: "SMSCs" }),
+      screen.queryByRole("navigation", { name: "Main" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Users" }),
+      screen.queryByRole("heading", { name: "Dashboard" }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("SMSCs")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Ella PSAP home" }),
+    ).toHaveAttribute("href", "/incidents");
   });
 
   it("sends a visitor without a session to the login page", async () => {
