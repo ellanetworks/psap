@@ -1010,6 +1010,71 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/incidents/{id}/notes:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Incidents]
+      operationId: listIncidentNotes
+      summary: List an incident's notes
+      responses:
+        "200":
+          description: The notes, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ListNotesResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Incidents]
+      operationId: addIncidentNote
+      summary: Add a note to an incident
+      description: Adds a note to an open or closed incident. Notes cannot be changed or deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddNoteParams"
+      responses:
+        "201":
+          description: The note
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/Note"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/incidents/{id}/close:
     parameters:
       - name: id
@@ -2240,6 +2305,39 @@ components:
         sdp:
           type: string
           description: A WebRTC SDP offer with an audio stream in PCMU, with all its ICE candidates.
+    Note:
+      type: object
+      required: [id, author, text, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        author:
+          type: string
+          description: The email of the user who wrote the note.
+        text:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    ListNotesResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Note"
+    AddNoteParams:
+      type: object
+      required: [text]
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: Leading and trailing spaces are removed.
     MergeIncidentParams:
       type: object
       required: [with]

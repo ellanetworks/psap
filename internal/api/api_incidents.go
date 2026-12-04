@@ -32,6 +32,8 @@ type incidentStore interface {
 	CloseIncident(ctx context.Context, id int64, by string) error
 	ReopenIncident(ctx context.Context, id int64) error
 	MergeIncident(ctx context.Context, id, with int64, by string) (int64, error)
+	AddIncidentNote(ctx context.Context, incident int64, author, text string) (db.Note, error)
+	ListIncidentNotes(ctx context.Context, incident int64) ([]db.Note, error)
 	CountIncidents(ctx context.Context) (db.IncidentCounts, error)
 	DeleteIncidents(ctx context.Context, before time.Time) (int64, error)
 	GetRetention(ctx context.Context) (db.Retention, error)

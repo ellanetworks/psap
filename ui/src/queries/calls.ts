@@ -121,3 +121,18 @@ export const STATE_LABELS: Record<CallState, string> = {
 
 export const isLive = (c: Call) =>
   c.state === "ringing" || c.state === "calling" || c.state === "answered";
+
+const SERVICE_LABELS: Record<string, string> = {
+  "urn:service:sos.ambulance": "Ambulance",
+  "urn:service:sos.animal-control": "Animal control",
+  "urn:service:sos.fire": "Fire",
+  "urn:service:sos.gas": "Gas",
+  "urn:service:sos.marine": "Marine",
+  "urn:service:sos.mountain": "Mountain rescue",
+  "urn:service:sos.physician": "Physician",
+  "urn:service:sos.poison": "Poison control",
+  "urn:service:sos.police": "Police",
+};
+
+export const serviceLabel = (service: string): string | null =>
+  SERVICE_LABELS[service.toLowerCase()] ?? null;

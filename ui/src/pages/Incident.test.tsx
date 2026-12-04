@@ -5,7 +5,7 @@ import Incident from "@/pages/Incident";
 import type { AMLReport } from "@/queries/aml";
 import type { Call } from "@/queries/calls";
 import type { Text } from "@/queries/texts";
-import { incidentPath } from "@/queries/incidents";
+import { incidentPath, type Note } from "@/queries/incidents";
 import { incident, incidentAPI, incidentURN } from "@/test/fixtures";
 import { FakePeer, stubMedia } from "@/test/media";
 import { callTakerAuth, json, renderWithClient, stubApi } from "@/test/render";
@@ -96,11 +96,19 @@ function serve(
       "/api/v1/texts": () => json(200, { result: { items: [text] } }),
       [incidentAPI(incident.id, "/aml")]: () =>
         json(200, { result: { items: aml } }),
+      [incidentAPI(incident.id, "/notes")]: () =>
+        json(200, { result: { items: [] } }),
       "/api/v1/incidents": () => json(200, { result: { items: [incident] } }),
       ...overrides,
     }),
   );
 }
+
+const field = async (label: string) => {
+  const summary = await screen.findByLabelText("Incident summary");
+  const term = await within(summary).findByText(label, { selector: "dt" });
+  return term.nextElementSibling?.textContent;
+};
 
 const renderIncident = () =>
   renderWithClient(
@@ -125,7 +133,9 @@ describe("Incident", () => {
     expect(
       await screen.findByText("Emergency call from +15555550100"),
     ).toBeInTheDocument();
-    expect(screen.getByText(incident.id)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Copy the incident ID" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Incidents / JKMNPQRS" }),
     ).toBeInTheDocument();
@@ -134,7 +144,8 @@ describe("Incident", () => {
       within(out).getByText("Callback to +15555550100"),
     ).toBeInTheDocument();
     expect(within(out).getByText("Not answered")).toBeInTheDocument();
-    expect(within(out).getByText(/SIP 486/)).toBeInTheDocument();
+    expect(within(out).getByText(/ · busy$/)).toBeInTheDocument();
+    expect(within(out).queryByText(/SIP/)).not.toBeInTheDocument();
     expect(await screen.findByText("I cannot talk")).toBeInTheDocument();
     expect(
       screen.getByText("15555550100 texted 911 through ella-smsc"),
@@ -394,6 +405,146 @@ describe("Incident", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("adds a note", async () => {
+    const note: Note = {
+      id: 1,
+      author: "taker@example.com",
+      text: "Smoke on the second floor",
+      created_at: "2026-12-01T10:01:30Z",
+    };
+    let notes: Note[] = [];
+    const add = vi.fn((_: URL, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({ text: note.text });
+      notes = [note];
+      return json(201, { result: note });
+    });
+    serve({
+      [incidentAPI(incident.id, "/notes")]: (url, init) =>
+        init?.method === "POST"
+          ? add(url, init)
+          : json(200, { result: { items: notes } }),
+    });
+
+    renderIncident();
+
+    const log = await screen.findByRole("log", {
+      name: "Notes of the incident",
+    });
+    await within(log).findByText("No note yet.");
+    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), {
+      target: { value: note.text },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(add).toHaveBeenCalled());
+    expect(
+      await within(log).findByRole("article", {
+        name: "Note by taker@example.com",
+      }),
+    ).toHaveTextContent(note.text);
+    expect(screen.getByRole("textbox", { name: "Reply" })).toHaveValue("");
+    expect(
+      within(screen.getByRole("log", { name: "Calls and texts" })).queryByText(
+        note.text,
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("takes notes on a closed incident, without replies", async () => {
+    serve({
+      [incidentAPI(incident.id)]: () =>
+        json(200, {
+          result: {
+            ...incident,
+            state: "closed",
+            closed_by: "taker@example.com",
+            closed_at: "2026-12-01T11:00:00Z",
+          },
+        }),
+    });
+
+    renderIncident();
+
+    expect(
+      await screen.findByRole("textbox", { name: "Note" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Reply" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("sums up the incident under its title", async () => {
+    serve({}, [
+      { ...abandoned, service: "urn:service:sos.police" },
+      {
+        ...callback,
+        state: "answered",
+        placed_by: "other@example.com",
+        answered_at: "2026-12-01T10:02:05Z",
+        ended_at: null,
+      },
+    ]);
+
+    renderIncident();
+
+    await waitFor(async () =>
+      expect(await field("On the call")).toBe("other@example.com"),
+    );
+    expect(await field("Caller")).toBe("+15555550100");
+    expect(await field("Service")).toBe("Police");
+    expect(await field("Open for")).toMatch(
+      /^(\d+ h \d\d min|(\d+ min )?\d+ s)$/,
+    );
+    expect(screen.getByText("Open")).toBeInTheDocument();
+  });
+
+  it("gives how long a closed incident lasted, and who closed it", async () => {
+    serve({
+      [incidentAPI(incident.id)]: () =>
+        json(200, {
+          result: {
+            ...incident,
+            state: "closed",
+            closed_by: "taker@example.com",
+            closed_at: "2026-12-01T10:32:10Z",
+          },
+        }),
+    });
+
+    renderIncident();
+
+    expect(await field("Lasted")).toBe("32 minutes");
+    expect(await field("Closed")).toMatch(/ by taker@example\.com$/);
+    expect(
+      screen.queryByText("Open for", { selector: "dt" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("links to another open incident of the caller", async () => {
+    const other = {
+      ...incident,
+      id: incidentURN("01KBN2BBBBBBBBBBBBBBBBBBBB"),
+      created_at: "2026-12-01T09:00:00Z",
+    };
+    serve({
+      "/api/v1/incidents": () =>
+        json(200, { result: { items: [incident, other] } }),
+    });
+
+    renderIncident();
+
+    const summary = await screen.findByLabelText("Incident summary");
+    expect(
+      await within(summary).findByRole("link", { name: "BBBBBBBB" }),
+    ).toHaveAttribute(
+      "href",
+      incidentPath(incidentURN("01KBN2BBBBBBBBBBBBBBBBBBBB")),
+    );
+    expect(
+      within(summary).queryByRole("button", { name: "Merge" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("closes the incident", async () => {
     const close = vi.fn(() =>
       json(200, { result: { ...incident, state: "closed" } }),
@@ -454,7 +605,7 @@ describe("Incident", () => {
     renderIncident();
 
     expect(
-      await screen.findByRole("link", { name: "incident BBBBBBBB" }),
+      await screen.findByRole("link", { name: "Merged into BBBBBBBB →" }),
     ).toHaveAttribute(
       "href",
       incidentPath(incidentURN("01KBN2BBBBBBBBBBBBBBBBBBBB")),
@@ -466,6 +617,9 @@ describe("Incident", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("textbox", { name: "Reply" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Note" }),
     ).not.toBeInTheDocument();
   });
 

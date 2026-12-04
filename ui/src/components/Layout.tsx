@@ -47,7 +47,7 @@ import QueueAlerts from "@/components/QueueAlerts";
 import { useAuth, type Permission } from "@/contexts/AuthContext";
 import { useQueue } from "@/contexts/QueueContext";
 import { DOCS_URL } from "@/utils/docs";
-import { MAX_WIDTH, PAGE_PADDING_X } from "@/utils/layout";
+import { MAX_WIDTH, PAGE_PADDING_BOTTOM, PAGE_PADDING_X } from "@/utils/layout";
 
 const drawerWidth = 250;
 
@@ -139,6 +139,8 @@ const navSections: { title?: string; items: NavItem[] }[] = [
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
+  const wide = /^\/incidents\/[^/]+/.test(pathname);
+  const fillFrom = wide ? "xl" : pathname === "/incidents" ? "md" : null;
   const navigate = useNavigate();
   const auth = useAuth();
   const [accountEl, setAccountEl] = useState<HTMLElement | null>(null);
@@ -470,8 +472,14 @@ export default function Layout({ children }: { children: ReactNode }) {
             minWidth: 0,
             width: "100%",
             pt: 6,
-            pb: 4,
-            maxWidth: MAX_WIDTH,
+            pb: PAGE_PADDING_BOTTOM,
+            maxWidth: wide ? "none" : MAX_WIDTH,
+            ...(fillFrom && {
+              display: { [fillFrom]: "flex" },
+              flexDirection: "column",
+              flexBasis: { [fillFrom]: 0 },
+              minHeight: { [fillFrom]: 0 },
+            }),
             mx: "auto",
             px: PAGE_PADDING_X,
           }}

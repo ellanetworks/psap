@@ -70,7 +70,8 @@ const incidentColumns = `i.id, i.urn, i.state, i.merged_into,
 	EXISTS (SELECT 1 FROM calls WHERE incident_id = i.id AND state IN ('ringing', 'calling', 'answered')),
 	coalesce((SELECT state FROM calls WHERE incident_id = i.id ORDER BY id DESC LIMIT 1), ''),
 	max(i.updated_at, coalesce((SELECT max(updated_at) FROM calls WHERE incident_id = i.id), 0),
-		coalesce((SELECT max(updated_at) FROM texts WHERE incident_id = i.id), 0))`
+		coalesce((SELECT max(updated_at) FROM texts WHERE incident_id = i.id), 0),
+		coalesce((SELECT max(created_at) FROM incident_notes WHERE incident_id = i.id), 0))`
 
 func scanIncident(row scanner) (Incident, error) {
 	var (
@@ -464,6 +465,7 @@ func (d *DB) MergeIncident(ctx context.Context, id, with int64, by string) (_ in
 		for _, stmt := range []string{
 			`UPDATE calls SET incident_id = ? WHERE incident_id = ?`,
 			`UPDATE texts SET incident_id = ? WHERE incident_id = ?`,
+			`UPDATE incident_notes SET incident_id = ? WHERE incident_id = ?`,
 			`UPDATE incidents SET merged_into = ? WHERE merged_into = ?`,
 		} {
 			if _, err := tx.ExecContext(ctx, stmt, into, from); err != nil {

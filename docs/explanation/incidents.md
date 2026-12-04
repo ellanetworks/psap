@@ -16,6 +16,11 @@ An incident is one emergency, and the call taker works from its page.
 | Callbacks | The calls the call takers placed to the caller. |
 | Texts | The texts from the phone, and the replies. |
 | Handset location | The AML reports of the phones of the incident, sent while it is open. |
+| Notes | What the call takers learned, each with its author and time. |
+
+## Notes
+
+Notes hold what calls and texts don't show, such as what the caller said and what was done. As NENA asks, a note is never changed or deleted; a correction is a new note. Notes can be added after close, for example with the outcome of a callback.
 
 ## Where a call or text goes
 
@@ -34,7 +39,7 @@ The call taker decides when two incidents are one emergency, and when an emergen
 
 | | Effect |
 | --- | --- |
-| Merge | Two incidents become one, under the ID of the older one, as NENA i3 asks. The calls and texts of the newer one move to the older one. The newer one points to it, and is deleted with it. |
+| Merge | Two incidents become one, under the ID of the older one, as NENA i3 asks. The calls, texts and notes of the newer one move to the older one. The newer one points to it, and is deleted with it. |
 | Close | The incident stops taking calls and texts. The next contact from the caller opens a new incident. |
 | Reopen | A closed incident that was not merged takes calls and texts again. |
 

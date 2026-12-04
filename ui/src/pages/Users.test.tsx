@@ -110,9 +110,9 @@ describe("Users", () => {
     renderAt("/users");
 
     expect(
-      within(await screen.findByRole("grid", { name: "Users" })).getByText(
-        "No users.",
-      ),
+      await within(
+        await screen.findByRole("grid", { name: "Users" }),
+      ).findByText("No users."),
     ).toBeInTheDocument();
   });
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -40,10 +40,33 @@ import {
 } from "@/queries/incidents";
 import { STATE_LABELS } from "@/queries/calls";
 import { formatDateTime } from "@/utils/dates";
-import { GRID_SX } from "@/utils/layout";
+import { GRID_SX, GRID_LOADING } from "@/utils/layout";
 
 export const INCIDENTS_REFRESH_MS = 2000;
 const MAX_SEARCH_LENGTH = 200;
+const ROW_HEIGHT = 36;
+const HEADER_HEIGHT = 40;
+const FOOTER_HEIGHT = 54;
+const FALLBACK_PAGE_SIZE = 25;
+
+function useRowsThatFit() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(0);
+
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const observer = new ResizeObserver(() => setHeight(box.clientHeight));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+
+  const rows = Math.floor(
+    (height - HEADER_HEIGHT - FOOTER_HEIGHT) / ROW_HEIGHT,
+  );
+  return { ref, pageSize: rows > 0 ? rows : FALLBACK_PAGE_SIZE };
+}
+const MIN_GRID_HEIGHT = 320;
 
 const gridSx = {
   ...GRID_SX,
@@ -170,6 +193,8 @@ export default function Incidents() {
     defaultPreset: ANY_RANGE,
   });
   const timeFilter = useMemo(() => timeRangeFilter(timeRange), [timeRange]);
+  const grid = useRowsThatFit();
+  const [page, setPage] = useState(0);
   const incidents = useQuery({
     queryKey: ["incidents", "list", filter, q, timeFilter],
     queryFn: () =>
@@ -183,7 +208,15 @@ export default function Incidents() {
   });
 
   return (
-    <Box>
+    <Box
+      sx={{
+        display: { md: "flex" },
+        flexDirection: "column",
+        flexGrow: 1,
+        flexBasis: { md: 0 },
+        minHeight: 0,
+      }}
+    >
       <PageHeader
         id="incidents"
         title="Incidents"
@@ -265,24 +298,47 @@ export default function Incidents() {
       {incidents.isError && (
         <Alert severity="error">{incidents.error.message}</Alert>
       )}
-      <DataGrid
-        aria-labelledby="incidents"
-        rows={incidents.data ?? []}
-        columns={columns}
-        loading={incidents.isPending}
-        disableRowSelectionOnClick
-        hideFooter
-        autoHeight
-        localeText={{
-          noRowsLabel:
-            q !== "" || timeRange.preset !== ANY_RANGE
-              ? "No incident matches."
-              : filter === "open"
-                ? "No open incident."
-                : "No incidents.",
+      <Box
+        ref={grid.ref}
+        sx={{
+          height: { xs: 640, md: "auto" },
+          flexGrow: 1,
+          flexBasis: { md: 0 },
+          minHeight: { md: MIN_GRID_HEIGHT },
         }}
-        sx={gridSx}
-      />
+      >
+        <DataGrid
+          aria-labelledby="incidents"
+          rows={incidents.data ?? []}
+          columns={columns}
+          loading={incidents.isPending}
+          slotProps={GRID_LOADING}
+          disableRowSelectionOnClick
+          rowHeight={ROW_HEIGHT}
+          columnHeaderHeight={HEADER_HEIGHT}
+          paginationModel={{
+            page: Math.min(
+              page,
+              Math.max(
+                0,
+                Math.ceil((incidents.data?.length ?? 0) / grid.pageSize) - 1,
+              ),
+            ),
+            pageSize: grid.pageSize,
+          }}
+          onPaginationModelChange={(m) => setPage(m.page)}
+          pageSizeOptions={[grid.pageSize]}
+          localeText={{
+            noRowsLabel:
+              q !== "" || timeRange.preset !== ANY_RANGE
+                ? "No incident matches."
+                : filter === "open"
+                  ? "No open incident."
+                  : "No incidents.",
+          }}
+          sx={gridSx}
+        />
+      </Box>
       {creating && (
         <NewIncidentDialog
           onCreated={(i) => navigate(incidentPath(i.id))}
