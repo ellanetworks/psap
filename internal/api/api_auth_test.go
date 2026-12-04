@@ -119,7 +119,7 @@ func TestInitialize(t *testing.T) {
 	token, _ := a.login(t, "admin@example.com", "correct horse")
 
 	code, result, _ := a.doAs(t, token, http.MethodGet, "/api/v1/users/me", "")
-	if got := decode[api.User](t, result); code != http.StatusOK || got != (api.User{Email: "admin@example.com", RoleID: 1, PasswordSet: true}) {
+	if got := decode[api.User](t, result); code != http.StatusOK || got != (api.User{Email: "admin@example.com", RoleID: 1, PasswordSet: true, Available: true}) {
 		t.Fatalf("GET /api/v1/users/me = %d %+v", code, got)
 	}
 }

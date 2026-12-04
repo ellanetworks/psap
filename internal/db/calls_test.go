@@ -44,11 +44,11 @@ func TestCalls(t *testing.T) {
 	}
 
 	list, err := d.ListCalls(ctx, CallFilter{Newest: true})
-	if err != nil || len(list) != 2 || list[0].CallID != "c2" || list[0].State != CallEnded {
+	if err != nil || len(list) != 2 || list[0].CallID != "c2" || list[0].State != CallAbandoned {
 		t.Fatalf("ListCalls = %+v, %v", list, err)
 	}
 
-	if c, err := d.CountCalls(ctx, time.Now().Add(-time.Hour), time.Now()); err != nil || c != (CallCounts{Received: 2, Abandoned: 1}) {
+	if c, err := d.CountCalls(ctx, time.Now().Add(-time.Hour), time.Now()); err != nil || c != (CallCounts{Received: 2, Abandoned: 2}) {
 		t.Fatalf("CountCalls = %+v, %v", c, err)
 	}
 

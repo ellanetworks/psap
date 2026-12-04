@@ -95,8 +95,9 @@ type auth struct {
 	bcrypt     chan struct{}
 	initialize sync.Mutex
 
-	mu      sync.Mutex
-	touched map[int64]time.Time
+	mu       sync.Mutex
+	touched  map[int64]time.Time
+	presence *presence
 }
 
 func newAuth(cfg Config) *auth {
@@ -112,6 +113,7 @@ func newAuth(cfg Config) *auth {
 	go dummyHash()
 
 	return &auth{
+		presence:  newPresence(),
 		cfg:       cfg,
 		dummyHash: dummyHash,
 		logins:    newRateLimiter(LoginRateLimit, LoginRateWindow, cfg.Now),
@@ -218,6 +220,10 @@ func (a *auth) principal(r *http.Request) (principal, error) {
 	u, err := a.cfg.Auth.GetUserByID(r.Context(), userID)
 	if err != nil {
 		return principal{}, storeError("get user", err)
+	}
+
+	if isAPIToken && !allowed(u.Role, permManageUsers) {
+		return principal{}, errors.New("API token of a user who may not have one")
 	}
 
 	return principal{UserID: u.ID, Email: u.Email, Role: u.Role, APIToken: isAPIToken}, nil

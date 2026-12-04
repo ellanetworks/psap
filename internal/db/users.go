@@ -22,6 +22,7 @@ type User struct {
 	Role         Role
 	PasswordHash string
 	HasIdentity  bool
+	Available    bool
 }
 
 type NewUser struct {
@@ -232,7 +233,7 @@ func keepPasswordAdmin(ctx context.Context, tx querier, id int64) error {
 
 const userColumns = `id, email, role_id, password_hash,
 	EXISTS (SELECT 1 FROM user_identities JOIN oidc ON oidc.issuer = user_identities.issuer
-		WHERE user_identities.user_id = users.id)`
+		WHERE user_identities.user_id = users.id), available`
 
 func getUser(row scanner) (User, error) {
 	u, err := scanUser(row)
@@ -253,7 +254,7 @@ func scanUser(row scanner) (User, error) {
 		hash sql.NullString
 	)
 
-	err := row.Scan(&u.ID, &u.Email, &u.Role, &hash, &u.HasIdentity)
+	err := row.Scan(&u.ID, &u.Email, &u.Role, &hash, &u.HasIdentity, &u.Available)
 	u.PasswordHash = hash.String
 
 	return u, err
@@ -266,4 +267,47 @@ func updateUser(ctx context.Context, tx querier, query string, args ...any) erro
 	}
 
 	return checkAffected(res)
+}
+
+// NENA-STA-010.3e section 4.12.3.7
+func (d *DB) UpdateUserAvailability(ctx context.Context, id int64, available bool) (err error) {
+	ctx, done := d.observe(ctx, "UpdateUserAvailability", poolWrite)
+	defer done(&err)
+
+	return d.exec(ctx, "update user availability", func(tx querier) error {
+		res, err := tx.ExecContext(ctx, `UPDATE users SET available = ? WHERE id = ?`, available, id)
+		if err != nil {
+			return err
+		}
+
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return ErrNotFound
+		}
+
+		return nil
+	})
+}
+
+func (d *DB) ListAllUsers(ctx context.Context) (_ []User, err error) {
+	ctx, done := d.observe(ctx, "ListAllUsers", poolRead)
+	defer done(&err)
+
+	users := []User{}
+
+	if err := each(ctx, d.reader(), `SELECT `+userColumns+` FROM users ORDER BY email`, func(row scanner) error {
+		u, err := scanUser(row)
+		if err != nil {
+			return err
+		}
+
+		users = append(users, u)
+
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+
+	return users, nil
 }

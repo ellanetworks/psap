@@ -11,8 +11,10 @@ import {
   ListItemIcon,
   ListItemText,
   ListSubheader,
+  Badge,
   Menu,
   MenuItem,
+  Switch,
   Toolbar,
   Typography,
   useMediaQuery,
@@ -34,11 +36,16 @@ import PersonIcon from "@mui/icons-material/Person";
 import KeyIcon from "@mui/icons-material/Key";
 import LanIcon from "@mui/icons-material/Lan";
 import EmergencyIcon from "@mui/icons-material/Emergency";
+import HeadsetOffIcon from "@mui/icons-material/HeadsetOff";
+import HeadsetMicIcon from "@mui/icons-material/HeadsetMic";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useAvailabilityToggle } from "@/components/AvailabilityToggle";
 import DeploymentIdentity from "@/components/DeploymentIdentity";
 import Footer from "@/components/Footer";
 import Logo from "@/components/Logo";
+import QueueAlerts from "@/components/QueueAlerts";
 import { useAuth, type Permission } from "@/contexts/AuthContext";
+import { useQueue } from "@/contexts/QueueContext";
 import { DOCS_URL } from "@/utils/docs";
 import { MAX_WIDTH, PAGE_PADDING_X } from "@/utils/layout";
 
@@ -89,13 +96,19 @@ const navSections: { title?: string; items: NavItem[] }[] = [
         to: "/dashboard",
         label: "Dashboard",
         icon: <DashboardIcon color="primary" />,
-        permission: "user:self",
+        permission: "settings:update",
       },
       {
         to: "/incidents",
         label: "Incidents",
         icon: <EmergencyIcon color="primary" />,
         permission: "incidents:handle",
+      },
+      {
+        to: "/call-takers",
+        label: "Call Takers",
+        icon: <HeadsetMicIcon color="primary" />,
+        permission: "user:admin",
       },
     ],
   },
@@ -133,6 +146,12 @@ export default function Layout({ children }: { children: ReactNode }) {
   const isMobile = useMediaQuery(theme.breakpoints.down("lg"));
   const [mobileOpen, setMobileOpen] = useState(false);
   const { mode, setMode } = useColorScheme();
+  const availability = useAvailabilityToggle();
+  const showNav =
+    navSections
+      .flatMap(({ items }) => items)
+      .filter(({ permission }) => auth.can(permission)).length > 1;
+  const home = auth.can("settings:update") ? "/dashboard" : "/incidents";
 
   const isFirstRender = useRef(true);
   useEffect(() => {
@@ -187,7 +206,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       </Box>
       <AppBar position="fixed" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
         <Toolbar>
-          {isMobile && (
+          {isMobile && showNav && (
             <IconButton
               color="inherit"
               aria-label="open drawer"
@@ -198,10 +217,22 @@ export default function Layout({ children }: { children: ReactNode }) {
               <MenuIcon />
             </IconButton>
           )}
-          <Logo />
-          <Typography variant="h6" noWrap component="div" sx={{ ml: 2 }}>
-            Ella PSAP
-          </Typography>
+          <Box
+            component={Link}
+            to={home}
+            aria-label="Ella PSAP home"
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              color: "inherit",
+              textDecoration: "none",
+            }}
+          >
+            <Logo />
+            <Typography variant="h6" noWrap component="div" sx={{ ml: 2 }}>
+              Ella PSAP
+            </Typography>
+          </Box>
           <Box sx={{ flexGrow: 1 }} />
           <Box sx={{ mr: 2, minWidth: 0 }}>
             <DeploymentIdentity />
@@ -244,6 +275,34 @@ export default function Layout({ children }: { children: ReactNode }) {
               </ListItemIcon>
               <ListItemText primary="Profile" />
             </MenuItem>
+            {availability.enabled && (
+              <MenuItem
+                role="menuitemcheckbox"
+                aria-checked={availability.available}
+                disabled={!availability.ready}
+                onClick={() => {
+                  setAccountEl(null);
+                  availability.toggle();
+                }}
+              >
+                <ListItemIcon>
+                  {availability.available ? (
+                    <HeadsetMicIcon fontSize="small" color="primary" />
+                  ) : (
+                    <HeadsetOffIcon fontSize="small" color="primary" />
+                  )}
+                </ListItemIcon>
+                <ListItemText primary="Available" />
+                <Switch
+                  size="small"
+                  edge="end"
+                  checked={availability.available}
+                  tabIndex={-1}
+                  sx={{ my: -1, ml: 2 }}
+                  slotProps={{ input: { "aria-hidden": true } }}
+                />
+              </MenuItem>
+            )}
             <Divider />
             <ListSubheader disableSticky role="presentation">
               Theme
@@ -286,106 +345,109 @@ export default function Layout({ children }: { children: ReactNode }) {
               <ListItemText primary="Log Out" />
             </MenuItem>
           </Menu>
+          {availability.dialog}
         </Toolbar>
       </AppBar>
 
-      <Drawer
-        variant={isMobile ? "temporary" : "permanent"}
-        open={isMobile ? mobileOpen : true}
-        onClose={() => setMobileOpen(false)}
-        ModalProps={{ keepMounted: true }}
-        sx={{
-          "& .MuiDrawer-paper": {
-            width: drawerWidth,
-            boxSizing: "border-box",
-            display: "flex",
-            flexDirection: "column",
-          },
-        }}
-      >
-        <Toolbar />
-        <Box
-          component="nav"
-          aria-label="Main"
-          sx={{ flexGrow: 1, overflow: "auto" }}
+      {showNav && (
+        <Drawer
+          variant={isMobile ? "temporary" : "permanent"}
+          open={isMobile ? mobileOpen : true}
+          onClose={() => setMobileOpen(false)}
+          ModalProps={{ keepMounted: true }}
+          sx={{
+            "& .MuiDrawer-paper": {
+              width: drawerWidth,
+              boxSizing: "border-box",
+              display: "flex",
+              flexDirection: "column",
+            },
+          }}
         >
-          <List>
-            {navSections.map(({ title, items }) => {
-              const visible = items.filter(({ permission }) =>
-                auth.can(permission),
-              );
-              if (visible.length === 0) return null;
-              return (
-                <Fragment key={title ?? "main"}>
-                  {title && (
-                    <ListSubheader
-                      sx={{
-                        borderTop: 1,
-                        borderColor: "divider",
-                        mt: 1,
-                        pt: 1,
-                      }}
-                    >
-                      {title}
-                    </ListSubheader>
-                  )}
-                  {visible.map((item) => (
-                    <NavLink
-                      key={item.to}
-                      item={item}
-                      pathname={pathname}
-                      onClick={handleNavClick}
-                    />
-                  ))}
-                </Fragment>
-              );
-            })}
-          </List>
-        </Box>
+          <Toolbar />
+          <Box
+            component="nav"
+            aria-label="Main"
+            sx={{ flexGrow: 1, overflow: "auto" }}
+          >
+            <List>
+              {navSections.map(({ title, items }) => {
+                const visible = items.filter(({ permission }) =>
+                  auth.can(permission),
+                );
+                if (visible.length === 0) return null;
+                return (
+                  <Fragment key={title ?? "main"}>
+                    {title && (
+                      <ListSubheader
+                        sx={{
+                          borderTop: 1,
+                          borderColor: "divider",
+                          mt: 1,
+                          pt: 1,
+                        }}
+                      >
+                        {title}
+                      </ListSubheader>
+                    )}
+                    {visible.map((item) => (
+                      <NavLink
+                        key={item.to}
+                        item={item}
+                        pathname={pathname}
+                        onClick={handleNavClick}
+                      />
+                    ))}
+                  </Fragment>
+                );
+              })}
+            </List>
+          </Box>
 
-        <Divider />
-        <Box component="nav" aria-label="Support">
-          <List>
-            <ListSubheader>Support</ListSubheader>
-            <ListItem disablePadding>
-              <ListItemButton
-                component="a"
-                href={DOCS_URL}
-                target="_blank"
-                rel="noreferrer"
-                onClick={handleNavClick}
-                sx={drawerSelectedSx}
-              >
-                <ListItemIcon>
-                  <InfoIcon color="primary" />
-                </ListItemIcon>
-                <ListItemText primary="Documentation" />
-                <OpenInNewIcon
-                  sx={{ fontSize: 16, ml: 1, color: "action.active" }}
-                />
-              </ListItemButton>
-            </ListItem>
-            <ListItem disablePadding>
-              <ListItemButton
-                component="a"
-                href={NEW_ISSUE_URL}
-                target="_blank"
-                rel="noreferrer"
-                onClick={handleNavClick}
-                sx={drawerSelectedSx}
-              >
-                <ListItemIcon>
-                  <BugReportIcon color="primary" />
-                </ListItemIcon>
-                <ListItemText primary="Report a bug" />
-                <OpenInNewIcon
-                  sx={{ fontSize: 16, ml: 1, color: "action.active" }}
-                />
-              </ListItemButton>
-            </ListItem>
-          </List>
-        </Box>
-      </Drawer>
+          <Divider />
+          <Box component="nav" aria-label="Support">
+            <List>
+              <ListSubheader>Support</ListSubheader>
+              <ListItem disablePadding>
+                <ListItemButton
+                  component="a"
+                  href={DOCS_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={handleNavClick}
+                  sx={drawerSelectedSx}
+                >
+                  <ListItemIcon>
+                    <InfoIcon color="primary" />
+                  </ListItemIcon>
+                  <ListItemText primary="Documentation" />
+                  <OpenInNewIcon
+                    sx={{ fontSize: 16, ml: 1, color: "action.active" }}
+                  />
+                </ListItemButton>
+              </ListItem>
+              <ListItem disablePadding>
+                <ListItemButton
+                  component="a"
+                  href={NEW_ISSUE_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={handleNavClick}
+                  sx={drawerSelectedSx}
+                >
+                  <ListItemIcon>
+                    <BugReportIcon color="primary" />
+                  </ListItemIcon>
+                  <ListItemText primary="Report a bug" />
+                  <OpenInNewIcon
+                    sx={{ fontSize: 16, ml: 1, color: "action.active" }}
+                  />
+                </ListItemButton>
+              </ListItem>
+            </List>
+          </Box>
+        </Drawer>
+      )}
       <Box
         component="main"
         id="main-content"
@@ -394,13 +456,14 @@ export default function Layout({ children }: { children: ReactNode }) {
           outline: "none",
           flexGrow: 1,
           minWidth: 0,
-          ml: isMobile ? 0 : `${drawerWidth}px`,
+          ml: isMobile || !showNav ? 0 : `${drawerWidth}px`,
           minHeight: "100vh",
           display: "flex",
           flexDirection: "column",
         }}
       >
         <Toolbar />
+        <QueueAlerts />
         <Box
           sx={{
             flexGrow: 1,
@@ -431,6 +494,8 @@ function NavLink({
   onClick: () => void;
 }) {
   const current = pathname.startsWith(to);
+  const { queue } = useQueue();
+  const waiting = to === "/incidents" ? (queue?.items.length ?? 0) : 0;
 
   return (
     <ListItem disablePadding>
@@ -444,6 +509,14 @@ function NavLink({
       >
         <ListItemIcon>{icon}</ListItemIcon>
         <ListItemText primary={label} />
+        {waiting > 0 && (
+          <Badge
+            badgeContent={waiting}
+            color="error"
+            aria-label={`${waiting} waiting`}
+            sx={{ mr: 1 }}
+          />
+        )}
       </ListItemButton>
     </ListItem>
   );

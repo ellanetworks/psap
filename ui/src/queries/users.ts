@@ -25,6 +25,7 @@ export interface User {
   role_id: RoleID;
   password_set: boolean;
   oidc_linked: boolean;
+  available: boolean;
 }
 
 export const MIN_PASSWORD_LENGTH = 8;
@@ -45,6 +46,18 @@ const userPath = (email: string) =>
   `/api/v1/users/${encodeURIComponent(email)}`;
 
 export const getMyUser = () => apiFetch<User>("/api/v1/users/me");
+
+export const updateMyAvailability = (available: boolean) =>
+  apiFetch<User>("/api/v1/users/me/availability", {
+    method: "PUT",
+    body: { available },
+  });
+
+export const updateUserAvailability = (email: string, available: boolean) =>
+  apiFetch<User>(`/api/v1/users/${encodeURIComponent(email)}/availability`, {
+    method: "PUT",
+    body: { available },
+  });
 
 export const updateMyPassword = (currentPassword: string, password: string) =>
   apiFetch<void>("/api/v1/users/me/password", {

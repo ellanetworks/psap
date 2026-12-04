@@ -2,7 +2,9 @@ import type { ReactElement } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { AuthProvider, useAuth, type Permission } from "@/contexts/AuthContext";
+import { QueueProvider } from "@/contexts/QueueContext";
 import { VoiceProvider } from "@/contexts/VoiceContext";
+import CallTakers from "@/pages/CallTakers";
 import Connections from "@/pages/Connections";
 import Dashboard from "@/pages/Dashboard";
 import Incident from "@/pages/Incident";
@@ -24,9 +26,11 @@ export default function App() {
         element={
           <AuthProvider>
             <VoiceProvider>
-              <Layout>
-                <Pages />
-              </Layout>
+              <QueueProvider>
+                <Layout>
+                  <Pages />
+                </Layout>
+              </QueueProvider>
             </VoiceProvider>
           </AuthProvider>
         }
@@ -37,7 +41,11 @@ export default function App() {
 
 const pages: { path: string; element: ReactElement; permission: Permission }[] =
   [
-    { path: "/dashboard", element: <Dashboard />, permission: "user:self" },
+    {
+      path: "/dashboard",
+      element: <Dashboard />,
+      permission: "settings:update",
+    },
     {
       path: "/incidents",
       element: <Incidents />,
@@ -58,6 +66,11 @@ const pages: { path: string; element: ReactElement; permission: Permission }[] =
       element: <Connections />,
       permission: "settings:update",
     },
+    {
+      path: "/call-takers",
+      element: <CallTakers />,
+      permission: "user:admin",
+    },
     { path: "/users", element: <Users />, permission: "user:admin" },
     {
       path: "/single-sign-on",
@@ -71,6 +84,9 @@ const pages: { path: string; element: ReactElement; permission: Permission }[] =
     },
   ];
 
+export const homePath = (auth: { can: (p: Permission) => boolean }) =>
+  auth.can("settings:update") ? "/dashboard" : "/incidents";
+
 function Pages() {
   const auth = useAuth();
 
@@ -82,7 +98,7 @@ function Pages() {
           <Route key={path} path={path} element={element} />
         ))}
       <Route path="/profile" element={<Profile />} />
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<Navigate to={homePath(auth)} replace />} />
     </Routes>
   );
 }

@@ -47,6 +47,7 @@ interface ApiFetchOptions {
   method?: string;
   body?: unknown;
   anonymous?: boolean;
+  signal?: AbortSignal;
 }
 
 export async function apiFetch<T>(
@@ -54,13 +55,13 @@ export async function apiFetch<T>(
   options: ApiFetchOptions = {},
   retried = false,
 ): Promise<T> {
-  const { method = "GET", body, anonymous = false } = options;
+  const { method = "GET", body, anonymous = false, signal } = options;
 
   const headers: Record<string, string> = {};
   const token = anonymous ? null : accessToken;
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const init: RequestInit = { method };
+  const init: RequestInit = { method, signal };
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(body);

@@ -31,7 +31,7 @@ func TestUserLifecycle(t *testing.T) {
 	createTestUser(t, d, "first@example.com", RoleAdmin)
 
 	id := createTestUser(t, d, "admin@example.com", RoleAdmin)
-	want := User{ID: id, Email: "admin@example.com", Role: RoleAdmin, PasswordHash: "hash-admin@example.com"}
+	want := User{ID: id, Email: "admin@example.com", Role: RoleAdmin, PasswordHash: "hash-admin@example.com", Available: true}
 
 	for name, get := range map[string]func() (User, error){
 		"by email":         func() (User, error) { return d.GetUser(ctx, "admin@example.com") },
@@ -273,7 +273,7 @@ func TestUserWithoutPassword(t *testing.T) {
 		t.Fatalf("CreateUser without a password: %v", err)
 	}
 
-	want := User{ID: id, Email: "sso@example.com", Role: RoleAdmin}
+	want := User{ID: id, Email: "sso@example.com", Role: RoleAdmin, Available: true}
 	if got, err := d.GetUserByID(ctx, id); err != nil || got != want {
 		t.Fatalf("GetUserByID = %+v, %v, want %+v", got, err, want)
 	}

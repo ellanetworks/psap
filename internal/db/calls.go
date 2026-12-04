@@ -209,9 +209,9 @@ func (d *DB) EndActiveCalls(ctx context.Context) (_ int64, err error) {
 	now := time.Now().UnixMilli()
 
 	return write(ctx, d, "end active calls", func(tx querier) (int64, error) {
-		res, err := tx.ExecContext(ctx, `UPDATE calls SET state = CASE state WHEN ? THEN ? ELSE ? END, updated_at = ?,
-			ended_at = ? WHERE state IN (?, ?, ?)`, CallCalling, CallFailed, CallEnded, now, now, CallRinging, CallCalling,
-			CallAnswered)
+		res, err := tx.ExecContext(ctx, `UPDATE calls SET state = CASE state WHEN ? THEN ? WHEN ? THEN ? ELSE ? END,
+			updated_at = ?, ended_at = ? WHERE state IN (?, ?, ?)`, CallCalling, CallFailed, CallRinging, CallAbandoned,
+			CallEnded, now, now, CallRinging, CallCalling, CallAnswered)
 		if err != nil {
 			return 0, err
 		}
@@ -234,6 +234,29 @@ func (d *DB) GetCall(ctx context.Context, id int64) (_ Call, err error) {
 	}
 
 	return c, nil
+}
+
+func (d *DB) ListLiveCalls(ctx context.Context) (_ []Call, err error) {
+	ctx, done := d.observe(ctx, "ListLiveCalls", poolRead)
+	defer done(&err)
+
+	calls := []Call{}
+
+	if err := each(ctx, d.reader(), `SELECT `+callColumns+` FROM calls WHERE state IN ('calling', 'answered')
+		ORDER BY id`, func(row scanner) error {
+		c, err := scanCall(row)
+		if err != nil {
+			return err
+		}
+
+		calls = append(calls, c)
+
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("list live calls: %w", err)
+	}
+
+	return calls, nil
 }
 
 func (d *DB) ListCalls(ctx context.Context, f CallFilter) (_ []Call, err error) {

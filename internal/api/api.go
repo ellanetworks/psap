@@ -30,6 +30,7 @@ type Config struct {
 	SMSCs           smscStore
 	SIPTrunks       sipTrunkStore
 	Calls           callStore
+	Queue           queueStore
 	Voice           Voice
 	Sessions        SessionView
 	Auth            authStore
@@ -138,13 +139,19 @@ func routes(cfg Config, a *auth) []route {
 
 		{"GET /api/v1/users/me", permSelf, getMyUser(a)},
 		{"PUT /api/v1/users/me/password", permSelf, a.needsLogin(updateMyPassword(a))},
-		{"GET /api/v1/users/me/api-tokens", permSelf, listAPITokens(a, myself(cfg))},
-		{"POST /api/v1/users/me/api-tokens", permSelf, a.needsLogin(createAPIToken(a, myself(cfg)))},
-		{"DELETE /api/v1/users/me/api-tokens/{id}", permSelf, deleteAPIToken(a, myself(cfg))},
+		{"GET /api/v1/users/me/api-tokens", permManageUsers, listAPITokens(a, myself(cfg))},
+		{"POST /api/v1/users/me/api-tokens", permManageUsers, a.needsLogin(createAPIToken(a, myself(cfg)))},
+		{"DELETE /api/v1/users/me/api-tokens/{id}", permManageUsers, deleteAPIToken(a, myself(cfg))},
 
 		{"GET /api/v1/oidc", permReadOIDC, getOIDC(cfg)},
 		{"PUT /api/v1/oidc", permUpdateOIDC, a.needsLogin(updateOIDC(a))},
 
+		{"GET /api/v1/queue", permHandleIncidents, getQueue(a)},
+		{"GET /api/v1/queue/settings", permConfigure, getQueueSettings(cfg)},
+		{"PUT /api/v1/queue/settings", permConfigure, updateQueueSettings(a)},
+		{"GET /api/v1/call-takers", permManageUsers, listCallTakers(a)},
+		{"PUT /api/v1/users/me/availability", permHandleIncidents, updateMyAvailability(a)},
+		{"PUT /api/v1/users/{email}/availability", permManageUsers, updateUserAvailability(a)},
 		{"GET /api/v1/incidents", permHandleIncidents, listIncidents(cfg)},
 		{"POST /api/v1/incidents", permHandleIncidents, createIncident(a)},
 		{"DELETE /api/v1/incidents", permConfigure, deleteIncidents(a)},

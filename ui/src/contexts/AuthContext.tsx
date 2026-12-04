@@ -58,6 +58,17 @@ export const authFor = (
   logout,
 });
 
+function signedOutAlert() {
+  if (!("Notification" in window) || Notification.permission !== "granted") {
+    return;
+  }
+  const n = new Notification("Signed out of Ella PSAP", {
+    body: "Emergencies no longer reach you. Log in again.",
+    requireInteraction: true,
+  });
+  n.onclick = () => window.focus();
+}
+
 const REFRESH_LEEWAY_MS = 120_000;
 const MIN_REFRESH_DELAY_MS = 5_000;
 const RETRY_DELAY_MS = 30_000;
@@ -137,6 +148,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch (err) {
           if (over) return false;
           if (err instanceof ApiError && err.status === 401) {
+            signedOutAlert();
             leave({ from: fromRef.current });
           } else {
             schedule(RETRY_DELAY_MS);

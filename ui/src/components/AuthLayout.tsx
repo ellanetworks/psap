@@ -7,6 +7,7 @@ import {
   Toolbar,
   Typography,
 } from "@mui/material";
+import { setPageTitle } from "@/utils/title";
 import Logo from "@/components/Logo";
 
 export default function AuthLayout({
@@ -31,7 +32,7 @@ export default function AuthLayout({
   children: ReactNode;
 }) {
   useEffect(() => {
-    document.title = `${title} · Ella PSAP`;
+    setPageTitle(`${title} · Ella PSAP`);
   }, [title]);
 
   const submit = (event: FormEvent) => {

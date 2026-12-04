@@ -22,6 +22,7 @@ Returns the logged-in user and their role.
 | `role_id`      | int     | `1` or `2`. See [roles](index.md#roles). |
 | `password_set` | boolean | The user has a password. |
 | `oidc_linked`  | boolean | The user is linked to an account at the current [identity provider](oidc.md). |
+| `available`    | boolean | Emergencies ring for the user. See [call takers](call_takers.md). |
 
 The other paths that return users return the same fields.
 
@@ -33,7 +34,8 @@ The other paths that return users return the same fields.
         "email": "admin@example.com",
         "role_id": 1,
         "password_set": true,
-        "oidc_linked": false
+        "oidc_linked": false,
+        "available": true
     }
 }
 ```
@@ -72,6 +74,42 @@ Changes the password of the logged-in user, and ends their other sessions.
 }
 ```
 
+## Update My Availability
+
+Sets whether emergencies ring for the logged-in user.
+
+| Method | Path                            |
+| ------ | ------------------------------- |
+| PUT    | `/api/v1/users/me/availability` |
+
+### Request Body
+
+| Field       | Type    | Required | Description |
+| ----------- | ------- | -------- | ----------- |
+| `available` | boolean | Yes      | `true`: emergencies ring for the user. |
+
+### Sample Request
+
+```json
+{
+    "available": false
+}
+```
+
+### Sample Response
+
+```json
+{
+    "result": {
+        "email": "taker@example.com",
+        "role_id": 2,
+        "password_set": true,
+        "oidc_linked": false,
+        "available": false
+    }
+}
+```
+
 ## List Users
 
 Returns the users of Ella PSAP and their roles.
@@ -97,13 +135,15 @@ Returns the users of Ella PSAP and their roles.
                 "email": "admin@example.com",
                 "role_id": 1,
                 "password_set": true,
-                "oidc_linked": false
+                "oidc_linked": false,
+                "available": true
             },
             {
                 "email": "taker@example.com",
                 "role_id": 2,
                 "password_set": true,
-                "oidc_linked": false
+                "oidc_linked": false,
+                "available": true
             }
         ],
         "page": 1,
@@ -165,7 +205,8 @@ Returns one user and their role.
         "email": "taker@example.com",
         "role_id": 2,
         "password_set": true,
-        "oidc_linked": false
+        "oidc_linked": false,
+        "available": true
     }
 }
 ```
@@ -198,6 +239,42 @@ Changes the role of a user.
 {
     "result": {
         "message": "User updated successfully"
+    }
+}
+```
+
+## Update a User's Availability
+
+Sets whether emergencies ring for a user.
+
+| Method | Path                                 |
+| ------ | ------------------------------------ |
+| PUT    | `/api/v1/users/{email}/availability` |
+
+### Request Body
+
+| Field       | Type    | Required | Description |
+| ----------- | ------- | -------- | ----------- |
+| `available` | boolean | Yes      | `true`: emergencies ring for the user. |
+
+### Sample Request
+
+```json
+{
+    "available": false
+}
+```
+
+### Sample Response
+
+```json
+{
+    "result": {
+        "email": "taker@example.com",
+        "role_id": 2,
+        "password_set": true,
+        "oidc_linked": false,
+        "available": false
     }
 }
 ```
@@ -282,7 +359,7 @@ Deletes a user with their sessions and API tokens.
 
 ## Create an API Token
 
-Creates an API token for the user, and returns it the only time it is shown.
+Creates an API token for an admin, and returns it the only time it is shown.
 
 | Method | Path                               |
 | ------ | ---------------------------------- |

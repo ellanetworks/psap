@@ -199,6 +199,7 @@ func Run(ctx context.Context, cfg Config) (err error) {
 			Requests:        requests,
 			ElementID:       cfg.ElementID,
 			Incidents:       database,
+			Queue:           database,
 			Texts:           database,
 			Messaging:       messaging,
 			AML:             database,

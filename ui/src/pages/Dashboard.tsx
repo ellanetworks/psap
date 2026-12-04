@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Box,
   Chip,
@@ -26,8 +27,15 @@ import {
   type ShareColor,
 } from "@/components/DashboardPanels";
 import PageHeader from "@/components/PageHeader";
+import QueueDialog from "@/components/QueueDialog";
 import { getMetrics, sumOf } from "@/queries/metrics";
 import { useAuth } from "@/contexts/AuthContext";
+import {
+  formatWait,
+  useNow,
+  useQueue,
+  waitedSeconds,
+} from "@/contexts/QueueContext";
 import { listSIPTrunks } from "@/queries/sipTrunks";
 import { listSMSCs, smscStatus, type SMSC } from "@/queries/smscs";
 import { countCalls, type CallCounts } from "@/queries/calls";
@@ -257,13 +265,32 @@ export default function Dashboard() {
   const database = sumOf(samples, "ellapsap_database_storage_bytes");
   const startedAt = sumOf(samples, "process_start_time_seconds");
   const down = connectionsCaption(smscs.data ?? []);
+  const { queue, offset } = useQueue();
+  const [showingQueue, setShowingQueue] = useState(false);
+  const waiting = queue?.items ?? [];
+  const abandoned = queue?.abandoned.length ?? 0;
+  const now = useNow(waiting.length > 0);
+  const longest = waiting[0]
+    ? waitedSeconds(waiting[0].waiting_since, offset, now)
+    : 0;
+  const waitingCaption = [
+    waiting.length > 1
+      ? `Oldest ${formatWait(longest)}`
+      : waiting.length === 1
+        ? `Waiting ${formatWait(longest)}`
+        : "Calls and texts",
+    abandoned > 0 ? `${abandoned} abandoned, not called back` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <Box component="section" aria-labelledby="dashboard-title">
       <PageHeader id="dashboard-title" title="Dashboard" />
+      {showingQueue && <QueueDialog onClose={() => setShowingQueue(false)} />}
 
       <Section title="Overview" first>
-        <Grid size={THIRD}>
+        <Grid size={QUARTER}>
           <KpiCard
             title="Open Incidents"
             hint="Incidents open now."
@@ -278,25 +305,24 @@ export default function Dashboard() {
             to="/incidents"
           />
         </Grid>
-        <Grid size={THIRD}>
+        <Grid size={QUARTER}>
           <KpiCard
-            title="Ringing"
-            hint="Emergency calls waiting for a call taker now."
-            loading={calls.isPending}
-            error={failedToLoad(calls)}
+            title="Waiting"
+            hint="Emergency calls and texts waiting for a call taker now, and abandoned calls not called back."
+            loading={queue === null}
             value={
-              calls.data ? (
+              queue ? (
                 <Ratio
-                  value={String(calls.data.ringing)}
-                  color={calls.data.ringing > 0 ? "error.main" : undefined}
+                  value={String(waiting.length)}
+                  color={waiting.length > 0 ? "error.main" : undefined}
                 />
               ) : undefined
             }
-            caption="Waiting for a call taker"
-            to="/incidents"
+            caption={queue ? waitingCaption : undefined}
+            onClick={() => setShowingQueue(true)}
           />
         </Grid>
-        <Grid size={THIRD}>
+        <Grid size={QUARTER}>
           <KpiCard
             title="In Progress"
             hint="Calls answered now, and callbacks ringing at the caller now."
@@ -305,6 +331,29 @@ export default function Dashboard() {
             value={calls.data ? String(calls.data.in_progress) : undefined}
             caption="Answered or calling back"
             to="/incidents"
+          />
+        </Grid>
+        <Grid size={QUARTER}>
+          <KpiCard
+            title="Call Takers"
+            hint="Call takers with Ella PSAP open and available, for whom emergencies ring."
+            loading={queue === null}
+            value={
+              queue ? (
+                <Ratio
+                  value={String(queue.available)}
+                  color={queue.available === 0 ? "error.main" : undefined}
+                />
+              ) : undefined
+            }
+            caption={
+              queue
+                ? queue.available === 0
+                  ? "Nobody hears an emergency"
+                  : "Available"
+                : undefined
+            }
+            to={admin ? "/call-takers" : undefined}
           />
         </Grid>
       </Section>

@@ -98,11 +98,11 @@ On the phone, send a text to `911`:
 Help, I need an ambulance.
 ```
 
-In the Ella PSAP UI, go to **Incidents**. A new incident shows, with the phone's number and **1 text**.
+In the Ella PSAP UI, a red banner shows **Emergency text waiting**, and a chime sounds once you have clicked anywhere in the page.
 
 ## 7. Reply
 
-Click the incident's number. The incident shows your text. Type a reply:
+Click **Open** in the banner. The incident shows your text. Type a reply:
 
 ```
 This is 911. Where are you?

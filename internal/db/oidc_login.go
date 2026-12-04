@@ -157,7 +157,7 @@ func findOIDCUser(ctx context.Context, tx querier, l OIDCLogin) (OIDCLoginResult
 		return OIDCLoginResult{}, ErrNoRole
 	}
 
-	res.User = User{Email: l.LinkEmail, Role: l.Role}
+	res.User = User{Email: l.LinkEmail, Role: l.Role, Available: true}
 	if res.User.ID, err = createUser(ctx, tx, NewUser{Email: l.LinkEmail, Role: l.Role}, l.MaxUsers); err != nil {
 		return OIDCLoginResult{}, err
 	}

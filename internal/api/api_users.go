@@ -22,6 +22,7 @@ type User struct {
 	RoleID      db.Role `json:"role_id"`
 	PasswordSet bool    `json:"password_set"`
 	OIDCLinked  bool    `json:"oidc_linked"`
+	Available   bool    `json:"available"`
 }
 
 type CreateUserParams struct {
@@ -381,7 +382,7 @@ const lastPasswordAdmin = "At least one admin must keep a password" // #nosec G1
 func userResponse(u db.User) User {
 	return User{
 		Email: u.Email, RoleID: u.Role, PasswordSet: u.PasswordHash != "",
-		OIDCLinked: u.HasIdentity,
+		OIDCLinked: u.HasIdentity, Available: u.Available,
 	}
 }
 
@@ -556,6 +557,11 @@ func createAPIToken(a *auth, owner tokenOwner) http.Handler {
 
 		u, ok := owner(w, r)
 		if !ok {
+			return
+		}
+
+		if !allowed(u.Role, permManageUsers) {
+			writeError(r.Context(), w, http.StatusConflict, "Only admins have API tokens", nil, cfg.Logger)
 			return
 		}
 
