@@ -1,0 +1,2996 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="The incident types and dispositions of Ella PSAP.">
+      
+      
+      
+        <link rel="canonical" href="https://docs.ellanetworks.com/psap/reference/incident_codes/">
+      
+      
+      
+        <link rel="describedby" href="../../llms.txt">
+        
+          <link rel="alternate" type="text/markdown" href="./index.md">
+        
+      
+      
+        <link rel="prev" href="../connectivity/">
+      
+      
+        <link rel="next" href="../observability/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../images/favicon.svg">
+      <meta name="generator" content="zensical-0.1.5">
+    
+    
+      
+        <title>Incident Codes - Ella PSAP Documentation</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/classic/main.0006804e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/classic/palette.813d4b3f.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Code+Pro:300,300i,400,400i,500,500i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Source Code Pro";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  <meta property="og:type" content="website" />
+<meta property="og:title" content="Incident Codes - Ella PSAP Documentation" />
+<meta property="og:description" content="The incident types and dispositions of Ella PSAP." />
+<meta property="og:image" content="https://docs.ellanetworks.com/psap/assets/images/social/reference/incident_codes.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:url" content="https://docs.ellanetworks.com/psap/reference/incident_codes/" />
+<meta property="twitter:card" content="summary_large_image" />
+<meta property="twitter:title" content="Incident Codes - Ella PSAP Documentation" />
+<meta property="twitter:description" content="The incident types and dispositions of Ella PSAP." />
+<meta property="twitter:image" content="https://docs.ellanetworks.com/psap/assets/images/social/reference/incident_codes.png" />
+</head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Ella PSAP Documentation" class="md-header__button md-logo" aria-label="Ella PSAP Documentation" data-md-component="logo">
+      
+  <img src="../../images/logo-mark.svg" alt="Ella PSAP Documentation">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Ella PSAP Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Incident Codes
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/ellanetworks/psap" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ellanetworks/psap
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Ella PSAP Documentation" class="md-nav__button md-logo" aria-label="Ella PSAP Documentation" data-md-component="logo">
+      
+  <img src="../../images/logo-mark.svg" alt="Ella PSAP Documentation">
+
+    </a>
+    Ella PSAP Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/ellanetworks/psap" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ellanetworks/psap
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../tutorials/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tutorials
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Tutorials
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tutorials/receive_your_first_emergency_text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Receive Your First Emergency Text
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../how_to/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How-to Guides
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  How-to Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how_to/install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Install
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how_to/connect_to_ella_ims/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Connect to Ella IMS
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how_to/connect_to_ella_smsc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Connect to Ella SMSC
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how_to/configure_single_sign_on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configure Single Sign-On
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how_to/manage_single_sign_on_users/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Manage Single Sign-On Users
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../api/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_2" id="__nav_4_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  API
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/initialize/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Initialize
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/auth/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Authentication
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/users/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Users
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/oidc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Single Sign-On
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/aml/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  AML
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/audit_logs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Audit Logs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/call_takers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Call Takers
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/calls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Calls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/incidents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Incidents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/incident_data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Incident Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/sip_trunks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SIP Trunks
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/smscs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SMSCs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/texts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Texts
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/status/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Status
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Metrics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/pprof/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Pprof
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/queue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Queue
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../config_file/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration File
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../connectivity/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Connectivity
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+        <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Incident Codes
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Incident Codes
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#incident-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Incident Types
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#dispositions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Dispositions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Observability
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sip/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SIP
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../smpp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SMPP
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../explanation/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Explanation
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Explanation
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/incidents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Incidents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/answering_emergencies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answering Emergencies
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/emergency_calls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Emergency Calls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/emergency_texts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Emergency Texts
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Security
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../explanation/single_sign_on/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Single Sign-On
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#incident-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Incident Types
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#dispositions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Dispositions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="incident-codes">Incident Codes<a class="headerlink" href="#incident-codes" title="Permanent link">&para;</a></h1>
+<p>The incident types and dispositions a call taker can give an incident.</p>
+<h2 id="incident-types">Incident Types<a class="headerlink" href="#incident-types" title="Permanent link">&para;</a></h2>
+<p>The incident types are the EIDO-IncidentType-Common registry of NENA-STA-021.1b section 3.2, adopted from APCO ANS 2.103.2-2019.</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NONEMERG</code></td>
+<td>Not an emergency</td>
+</tr>
+<tr>
+<td><code>911H</code></td>
+<td>9-1-1 Hang Up</td>
+</tr>
+<tr>
+<td><code>911OPN</code></td>
+<td>9-1-1 Open Line</td>
+</tr>
+<tr>
+<td><code>ABDOM</code></td>
+<td>Abdominal Pain or Problems</td>
+</tr>
+<tr>
+<td><code>ABDUCTF</code></td>
+<td>Abduction Family</td>
+</tr>
+<tr>
+<td><code>ABDUCTNF</code></td>
+<td>Abduction Non-Family</td>
+</tr>
+<tr>
+<td><code>ABUSE</code></td>
+<td>Abuse</td>
+</tr>
+<tr>
+<td><code>ACCIND</code></td>
+<td>Industrial Accident</td>
+</tr>
+<tr>
+<td><code>ACTSHOOT</code></td>
+<td>Active Shooter</td>
+</tr>
+<tr>
+<td><code>ADMIN</code></td>
+<td>Administrative</td>
+</tr>
+<tr>
+<td><code>AIR</code></td>
+<td>Aircraft Related Incidents</td>
+</tr>
+<tr>
+<td><code>AIRINC</code></td>
+<td>Airport Incident (not Aircraft)</td>
+</tr>
+<tr>
+<td><code>ALIEN</code></td>
+<td>Immigration</td>
+</tr>
+<tr>
+<td><code>ALLERGIC</code></td>
+<td>Allergic Reaction, Insect Stings</td>
+</tr>
+<tr>
+<td><code>ALMA</code></td>
+<td>Alarm Audible</td>
+</tr>
+<tr>
+<td><code>ALMB</code></td>
+<td>Commercial Alarm</td>
+</tr>
+<tr>
+<td><code>ALMH</code></td>
+<td>Panic/Duress/Hold Up Alarm</td>
+</tr>
+<tr>
+<td><code>ALMR</code></td>
+<td>Resdential Alarm</td>
+</tr>
+<tr>
+<td><code>ALRBA</code></td>
+<td>Burglar Alarm-Audible</td>
+</tr>
+<tr>
+<td><code>ALRBOX</code></td>
+<td>Box Alarm</td>
+</tr>
+<tr>
+<td><code>ALRBS</code></td>
+<td>Burglar Alarm - Silent</td>
+</tr>
+<tr>
+<td><code>ALRCO</code></td>
+<td>Carbon Monoxide</td>
+</tr>
+<tr>
+<td><code>ALRCO2</code></td>
+<td>Fire Alarm - CO2</td>
+</tr>
+<tr>
+<td><code>ALRDEFIB</code></td>
+<td>Automated Implantable Cardiac Defibrillator (AICD) Alarm or Event</td>
+</tr>
+<tr>
+<td><code>ALRF</code></td>
+<td>Generic Fire Alarm</td>
+</tr>
+<tr>
+<td><code>ALRGAS</code></td>
+<td>Fire Alarm - Gas</td>
+</tr>
+<tr>
+<td><code>ALRHEAT</code></td>
+<td>Fire Alarm - Heat</td>
+</tr>
+<tr>
+<td><code>ALRKPAD</code></td>
+<td>Fire Alarm - Keypad</td>
+</tr>
+<tr>
+<td><code>ALRMED</code></td>
+<td>Medical Alarm</td>
+</tr>
+<tr>
+<td><code>ALRNGAS</code></td>
+<td>Fire Alarm - Natural Gas</td>
+</tr>
+<tr>
+<td><code>ALRPANA</code></td>
+<td>Panic Alarm Audible</td>
+</tr>
+<tr>
+<td><code>ALRPANS</code></td>
+<td>Panic Alarm Silent</td>
+</tr>
+<tr>
+<td><code>ALRPROPN</code></td>
+<td>Fire Alarm - Propane</td>
+</tr>
+<tr>
+<td><code>ALRPULL</code></td>
+<td>Fire Alarm - Pull Station</td>
+</tr>
+<tr>
+<td><code>ALRROBA</code></td>
+<td>Robbery Alarm Audible</td>
+</tr>
+<tr>
+<td><code>ALRROBS</code></td>
+<td>Robbery Alarm Silent</td>
+</tr>
+<tr>
+<td><code>ALRU</code></td>
+<td>Alarm Unknown</td>
+</tr>
+<tr>
+<td><code>ALRVEH</code></td>
+<td>Vehicle Alarm</td>
+</tr>
+<tr>
+<td><code>ALRWTR</code></td>
+<td>Fire Alarm - Water Flow</td>
+</tr>
+<tr>
+<td><code>ALS</code></td>
+<td>Advanced Life Support Incident</td>
+</tr>
+<tr>
+<td><code>ANIMAL</code></td>
+<td>Animal</td>
+</tr>
+<tr>
+<td><code>ASSAULT</code></td>
+<td>With or Without Injury</td>
+</tr>
+<tr>
+<td><code>ASSIST</code></td>
+<td>Assist to Other Agency or Request for Manpower</td>
+</tr>
+<tr>
+<td><code>ATL</code></td>
+<td>ATL</td>
+</tr>
+<tr>
+<td><code>BACK</code></td>
+<td>Non-Traumatic</td>
+</tr>
+<tr>
+<td><code>BARICADE</code></td>
+<td>Barricaded</td>
+</tr>
+<tr>
+<td><code>BIO</code></td>
+<td>Biological Threat</td>
+</tr>
+<tr>
+<td><code>BITE</code></td>
+<td>Animal Bites or Attack by an Animal</td>
+</tr>
+<tr>
+<td><code>BLDCLPSE</code></td>
+<td>Collapsed Building Includes Technical Rescue Incidents</td>
+</tr>
+<tr>
+<td><code>BLEEDING</code></td>
+<td>Includes Rectal, Vaginal, Non-Traumatic</td>
+</tr>
+<tr>
+<td><code>BLS</code></td>
+<td>Basic Life Support Incident</td>
+</tr>
+<tr>
+<td><code>BOMB</code></td>
+<td>Bomb Threat Or Investigation</td>
+</tr>
+<tr>
+<td><code>BRGCLPSE</code></td>
+<td>Bridge Collapse</td>
+</tr>
+<tr>
+<td><code>BURGLARY</code></td>
+<td>Burglary</td>
+</tr>
+<tr>
+<td><code>BURN</code></td>
+<td>Burns</td>
+</tr>
+<tr>
+<td><code>CARDIAC</code></td>
+<td>Cardiac Related Event, Heart Attack, Chest Pain</td>
+</tr>
+<tr>
+<td><code>CARJACK</code></td>
+<td>Carjack</td>
+</tr>
+<tr>
+<td><code>CDX</code></td>
+<td>Civil Dispute</td>
+</tr>
+<tr>
+<td><code>CHEMICAL</code></td>
+<td>Includes Chemical and Environmental Incidents</td>
+</tr>
+<tr>
+<td><code>CHESPAIN</code></td>
+<td>Chest Pain Non-Cardiac</td>
+</tr>
+<tr>
+<td><code>CHOKE</code></td>
+<td>Choking</td>
+</tr>
+<tr>
+<td><code>CITASST</code></td>
+<td>Public Assistance, Citizen Standby, Public Service</td>
+</tr>
+<tr>
+<td><code>CIVDIS</code></td>
+<td>Civil Disobedience</td>
+</tr>
+<tr>
+<td><code>CIVIL</code></td>
+<td>Civil</td>
+</tr>
+<tr>
+<td><code>CNTRFT</code></td>
+<td>Counterfeit Money</td>
+</tr>
+<tr>
+<td><code>COURT</code></td>
+<td>Court Order Serve</td>
+</tr>
+<tr>
+<td><code>CRIMPS</code></td>
+<td>Impersonation</td>
+</tr>
+<tr>
+<td><code>CRIMTRAF</code></td>
+<td>Criminal Traffic</td>
+</tr>
+<tr>
+<td><code>CRWD</code></td>
+<td>Large, Rowdy Crowd</td>
+</tr>
+<tr>
+<td><code>CU1</code></td>
+<td>Civil Unrest Violent</td>
+</tr>
+<tr>
+<td><code>CU2</code></td>
+<td>Civil Unrest Non-Violent</td>
+</tr>
+<tr>
+<td><code>CU3</code></td>
+<td>Civil Unrest Information</td>
+</tr>
+<tr>
+<td><code>CURFEW</code></td>
+<td>Curfew Violation</td>
+</tr>
+<tr>
+<td><code>CUST</code></td>
+<td>Custodial Issues</td>
+</tr>
+<tr>
+<td><code>DEATH</code></td>
+<td>Obvious Death, Found Body</td>
+</tr>
+<tr>
+<td><code>DEATHNTF</code></td>
+<td>Death Notification</td>
+</tr>
+<tr>
+<td><code>DIABETIC</code></td>
+<td>Diabetic</td>
+</tr>
+<tr>
+<td><code>DISORD</code></td>
+<td>Disorderly</td>
+</tr>
+<tr>
+<td><code>DISVEH</code></td>
+<td>Disabled Vehicle</td>
+</tr>
+<tr>
+<td><code>DMPX</code></td>
+<td>Person Dumping Rubbish, In Progress</td>
+</tr>
+<tr>
+<td><code>DROWN</code></td>
+<td>Drowning</td>
+</tr>
+<tr>
+<td><code>DRUGPAR</code></td>
+<td>Drug Paraphernalia</td>
+</tr>
+<tr>
+<td><code>DRUGS</code></td>
+<td>Drugs</td>
+</tr>
+<tr>
+<td><code>DUI</code></td>
+<td>DUI</td>
+</tr>
+<tr>
+<td><code>DVA</code></td>
+<td>Domestic Violent</td>
+</tr>
+<tr>
+<td><code>DVNA</code></td>
+<td>Domestic Non-Violent</td>
+</tr>
+<tr>
+<td><code>EDP</code></td>
+<td>EDP, Emotional Disturbance, Abnormal Behavior</td>
+</tr>
+<tr>
+<td><code>ELEC</code></td>
+<td>Includes Struck By Lightning</td>
+</tr>
+<tr>
+<td><code>ELECHZD</code></td>
+<td>Electrical Hazard</td>
+</tr>
+<tr>
+<td><code>ELUDING</code></td>
+<td>Eluding</td>
+</tr>
+<tr>
+<td><code>ENTRAP</code></td>
+<td>Includes Accidental Entrapments and Inaccessible Incidents</td>
+</tr>
+<tr>
+<td><code>ESCAPE</code></td>
+<td>Escape</td>
+</tr>
+<tr>
+<td><code>EXPLOS</code></td>
+<td>Explosion</td>
+</tr>
+<tr>
+<td><code>EXPOSURE</code></td>
+<td>Heat or Cold Exposure</td>
+</tr>
+<tr>
+<td><code>EXTORT</code></td>
+<td>Extort</td>
+</tr>
+<tr>
+<td><code>EYE</code></td>
+<td>Eye Problems or Injury</td>
+</tr>
+<tr>
+<td><code>FAIRC</code></td>
+<td>Fire Aircraft</td>
+</tr>
+<tr>
+<td><code>FALL</code></td>
+<td>Fall</td>
+</tr>
+<tr>
+<td><code>FAM</code></td>
+<td>Family Offense</td>
+</tr>
+<tr>
+<td><code>FAPT</code></td>
+<td>Fire Apartment</td>
+</tr>
+<tr>
+<td><code>FARSON</code></td>
+<td>Fire Arson</td>
+</tr>
+<tr>
+<td><code>FAS</code></td>
+<td>Felonious Assault - No Suspect</td>
+</tr>
+<tr>
+<td><code>FASX</code></td>
+<td>Felonious Assault - Suspect In Area</td>
+</tr>
+<tr>
+<td><code>FBRUSH</code></td>
+<td>Includes Trees, Brush, Grass, Controlled Burns with No Structural Exposure, Outdoor Fires</td>
+</tr>
+<tr>
+<td><code>FELEC</code></td>
+<td>Fire Electrical, Includes Arcing Wires, Shorted Electrical Equipment, Light Ballast, Transformers.</td>
+</tr>
+<tr>
+<td><code>FFUEL</code></td>
+<td>Includes Gas Stations, Fuel Refinery</td>
+</tr>
+<tr>
+<td><code>FIGHT</code></td>
+<td>Fight</td>
+</tr>
+<tr>
+<td><code>FIREWRKS</code></td>
+<td>Fireworks</td>
+</tr>
+<tr>
+<td><code>FMARINE</code></td>
+<td>Fire Marine, Includes Marine Vessels &amp; Boats On Waterways (For Boats On Land Use Fire Vehicle)</td>
+</tr>
+<tr>
+<td><code>FORCENTR</code></td>
+<td>Includes Breech, Forcible Entry Required For Structure, Residential Lock Outs</td>
+</tr>
+<tr>
+<td><code>FOTHER</code></td>
+<td>Includes Other Types Not Listed</td>
+</tr>
+<tr>
+<td><code>FRAUD</code></td>
+<td>Fraud, Bad Checks, ID Theft, Counterfeit Money</td>
+</tr>
+<tr>
+<td><code>FREPORT</code></td>
+<td>Response to take Fire Report Only, No Active Fire, Incident Not In Progress</td>
+</tr>
+<tr>
+<td><code>FSMOKE</code></td>
+<td>Fire Smoke, Includes Fire Investigations, Smoke Odors No Flames Seen</td>
+</tr>
+<tr>
+<td><code>FSTRU</code></td>
+<td>Includes Sheds, Attached Garages, House Fires</td>
+</tr>
+<tr>
+<td><code>FTRAILER</code></td>
+<td>Fire Trailer</td>
+</tr>
+<tr>
+<td><code>FTRAIN</code></td>
+<td>Any Type of Railway Fire, Locomotive, Rail Car, Passenger Car, Etc.</td>
+</tr>
+<tr>
+<td><code>FTRASH</code></td>
+<td>Fire Trash, Refuse Fires, Garbage Cans, Dumpsters</td>
+</tr>
+<tr>
+<td><code>FTRUCK</code></td>
+<td>Includes Large Vehicles Such As Rv, Tractor Trailers, Dump Trucks, Buses</td>
+</tr>
+<tr>
+<td><code>FUNK</code></td>
+<td>Fire Unknown</td>
+</tr>
+<tr>
+<td><code>FVEH</code></td>
+<td>Fire Vehicle</td>
+</tr>
+<tr>
+<td><code>GASLEAK</code></td>
+<td>Includes Natural Gas, Liquid Fuel or Propane Leaks</td>
+</tr>
+<tr>
+<td><code>GASLEAKI</code></td>
+<td>Gas Leak Inside</td>
+</tr>
+<tr>
+<td><code>GASLEAKO</code></td>
+<td>Gas Leak Outside</td>
+</tr>
+<tr>
+<td><code>HARR</code></td>
+<td>Harassment</td>
+</tr>
+<tr>
+<td><code>HATE</code></td>
+<td>Hate Crime</td>
+</tr>
+<tr>
+<td><code>HAZ</code></td>
+<td>Wires Down, Other Natural Hazards</td>
+</tr>
+<tr>
+<td><code>HAZMAT</code></td>
+<td>Hazardous Materials Incident Can Include Large Fuel Spill (&gt;100 Gallons), Chemical, Biological, Radiological or Nuclear</td>
+</tr>
+<tr>
+<td><code>HEADACHE</code></td>
+<td>Headache</td>
+</tr>
+<tr>
+<td><code>HEMRG</code></td>
+<td>Hemorrhage</td>
+</tr>
+<tr>
+<td><code>HLP1</code></td>
+<td>Police/Fire/EMS In Trouble</td>
+</tr>
+<tr>
+<td><code>HLP2</code></td>
+<td>Police/Fire/EMS Nonemergency</td>
+</tr>
+<tr>
+<td><code>HOLD</code></td>
+<td>Citizen/Security Holding Suspect</td>
+</tr>
+<tr>
+<td><code>HOMICIDE</code></td>
+<td>Homicide</td>
+</tr>
+<tr>
+<td><code>HOSTAGE</code></td>
+<td>Hostage</td>
+</tr>
+<tr>
+<td><code>IMP</code></td>
+<td>Impersonation</td>
+</tr>
+<tr>
+<td><code>INDECENT</code></td>
+<td>Indecent</td>
+</tr>
+<tr>
+<td><code>INFO</code></td>
+<td>Information</td>
+</tr>
+<tr>
+<td><code>INTERNET</code></td>
+<td>Internet Crimes</td>
+</tr>
+<tr>
+<td><code>INTOX</code></td>
+<td>Intoxicated</td>
+</tr>
+<tr>
+<td><code>INVEST</code></td>
+<td>Investigation</td>
+</tr>
+<tr>
+<td><code>JUV</code></td>
+<td>Juvenile Offense</td>
+</tr>
+<tr>
+<td><code>LARCENY</code></td>
+<td>Larceny</td>
+</tr>
+<tr>
+<td><code>LIQUOR</code></td>
+<td>Liquor Violation</td>
+</tr>
+<tr>
+<td><code>MAJORINC</code></td>
+<td>Major Incident</td>
+</tr>
+<tr>
+<td><code>MAYDAY</code></td>
+<td>Mayday</td>
+</tr>
+<tr>
+<td><code>MCI</code></td>
+<td>MCI - Typically Used As A Code Declared By Incident Command</td>
+</tr>
+<tr>
+<td><code>MISBOATR</code></td>
+<td>Missing Boater</td>
+</tr>
+<tr>
+<td><code>MISCON</code></td>
+<td>Misconduct</td>
+</tr>
+<tr>
+<td><code>MNTL</code></td>
+<td>Mental Person Non-Violent</td>
+</tr>
+<tr>
+<td><code>MTLV</code></td>
+<td>Mental Person Violent</td>
+</tr>
+<tr>
+<td><code>MVA</code></td>
+<td>Motor Vehicle Accident, No Injury - Can Be Received As Automated Crash Notification</td>
+</tr>
+<tr>
+<td><code>MVAHR</code></td>
+<td>Hit &amp; Run</td>
+</tr>
+<tr>
+<td><code>MVAINJY</code></td>
+<td>Motor Vehicle Accident With Injury - can be received rs Automated Crash Notification, includes Car, Pedestrian, ATV Accidents</td>
+</tr>
+<tr>
+<td><code>MVAUNK</code></td>
+<td>MVA Unk</td>
+</tr>
+<tr>
+<td><code>MVCP</code></td>
+<td>Motor Vehicle Collision on Private Property</td>
+</tr>
+<tr>
+<td><code>NCIC</code></td>
+<td>NCIC Hit</td>
+</tr>
+<tr>
+<td><code>NCRASLTWF</code></td>
+<td>Assault with Weapon</td>
+</tr>
+<tr>
+<td><code>NCRCPRF</code></td>
+<td>Medical - Cardiopulmonary Resuscitation</td>
+</tr>
+<tr>
+<td><code>NCRELEV</code></td>
+<td>Rescue - Elevator</td>
+</tr>
+<tr>
+<td><code>NCRFACTR</code></td>
+<td>Approved, Field Infusion Of Blood Products Necessary For Life-Saving Intervention</td>
+</tr>
+<tr>
+<td><code>NCRMUAIDF</code></td>
+<td>Mutual Aid Fire</td>
+</tr>
+<tr>
+<td><code>NCRNDE</code></td>
+<td>Notification Event, Local Only, No Units Dispatched</td>
+</tr>
+<tr>
+<td><code>NCRNONE</code></td>
+<td>None - No Code Found</td>
+</tr>
+<tr>
+<td><code>NCRTASKFORCE</code></td>
+<td>Task Force</td>
+</tr>
+<tr>
+<td><code>NCRTESTF</code></td>
+<td>Test Call - Fire</td>
+</tr>
+<tr>
+<td><code>NCRTRANS</code></td>
+<td>Transportation Incident, includes Planes, Trains, Subway, Etc.</td>
+</tr>
+<tr>
+<td><code>NEGLECT</code></td>
+<td>Neglect</td>
+</tr>
+<tr>
+<td><code>NOISE</code></td>
+<td>Noise</td>
+</tr>
+<tr>
+<td><code>OD</code></td>
+<td>Overdose - Accidental, Poisoning, Accidental Ingestion</td>
+</tr>
+<tr>
+<td><code>ODOR</code></td>
+<td>Odor Investigation - any type</td>
+</tr>
+<tr>
+<td><code>OPEN</code></td>
+<td>Unsecure-Bldg</td>
+</tr>
+<tr>
+<td><code>ORDERV</code></td>
+<td>Order Violation</td>
+</tr>
+<tr>
+<td><code>PANDEMIC</code></td>
+<td>Pandemic Flu or Illness Outbreak, Epidemic</td>
+</tr>
+<tr>
+<td><code>PARKING</code></td>
+<td>Parking</td>
+</tr>
+<tr>
+<td><code>PERFND</code></td>
+<td>Found Person</td>
+</tr>
+<tr>
+<td><code>PERMISS</code></td>
+<td>Missing Person</td>
+</tr>
+<tr>
+<td><code>PERSUSP</code></td>
+<td>Suspicious Person</td>
+</tr>
+<tr>
+<td><code>PERUNCON</code></td>
+<td>Unconscious Person, includes Fainting and Near Fainting</td>
+</tr>
+<tr>
+<td><code>PERWANT</code></td>
+<td>Wanted Person</td>
+</tr>
+<tr>
+<td><code>PHANDLE</code></td>
+<td>Panhandling</td>
+</tr>
+<tr>
+<td><code>PREG</code></td>
+<td>Pregnancy Problems, Childbirth, Miscarriage</td>
+</tr>
+<tr>
+<td><code>PROPFND</code></td>
+<td>Found Property</td>
+</tr>
+<tr>
+<td><code>PROPLOST</code></td>
+<td>Lost Property</td>
+</tr>
+<tr>
+<td><code>PROPSTLN</code></td>
+<td>Stolen Property</td>
+</tr>
+<tr>
+<td><code>PROW</code></td>
+<td>Prowler</td>
+</tr>
+<tr>
+<td><code>PUBWKS</code></td>
+<td>Public Works / Utilities</td>
+</tr>
+<tr>
+<td><code>PURSUIT</code></td>
+<td>Pursuit</td>
+</tr>
+<tr>
+<td><code>RADIAT</code></td>
+<td>Includes Nuclear Incidents</td>
+</tr>
+<tr>
+<td><code>RECKDRV</code></td>
+<td>Reckless Driver</td>
+</tr>
+<tr>
+<td><code>REPO</code></td>
+<td>Repo</td>
+</tr>
+<tr>
+<td><code>RESCUE</code></td>
+<td>Includes Lock-Ins, High Angle Rescue</td>
+</tr>
+<tr>
+<td><code>RESIST</code></td>
+<td>Resisting Arrest</td>
+</tr>
+<tr>
+<td><code>RESP</code></td>
+<td>Difficulty Breathing, Shortness Of Breath, Respiratory Issue</td>
+</tr>
+<tr>
+<td><code>RESPARR</code></td>
+<td>Respiratory Arrest</td>
+</tr>
+<tr>
+<td><code>ROBBERY</code></td>
+<td>Robbery</td>
+</tr>
+<tr>
+<td><code>RUNAWAY</code></td>
+<td>Runaway</td>
+</tr>
+<tr>
+<td><code>SAR</code></td>
+<td>Search And Rescue</td>
+</tr>
+<tr>
+<td><code>SCH</code></td>
+<td>School Offense</td>
+</tr>
+<tr>
+<td><code>SCRM</code></td>
+<td>Person Screaming</td>
+</tr>
+<tr>
+<td><code>SEIZURE</code></td>
+<td>Includes Convulsions</td>
+</tr>
+<tr>
+<td><code>SEXOFFNS</code></td>
+<td>Sex Offense</td>
+</tr>
+<tr>
+<td><code>SHOOT</code></td>
+<td>Shooting</td>
+</tr>
+<tr>
+<td><code>SHOPLIFT</code></td>
+<td>Shoplifting</td>
+</tr>
+<tr>
+<td><code>SICK</code></td>
+<td>Sick Person Non-Specific, General Illness, Flu</td>
+</tr>
+<tr>
+<td><code>SLMP</code></td>
+<td>Person Slumped In Vehicle</td>
+</tr>
+<tr>
+<td><code>SMOKING</code></td>
+<td>Smoking</td>
+</tr>
+<tr>
+<td><code>SOL</code></td>
+<td>Solicitors</td>
+</tr>
+<tr>
+<td><code>STABBING</code></td>
+<td>Stabbing</td>
+</tr>
+<tr>
+<td><code>STDBY</code></td>
+<td>Police, Fire Or EMS</td>
+</tr>
+<tr>
+<td><code>STKX</code></td>
+<td>Stalking With Suspect On Scene</td>
+</tr>
+<tr>
+<td><code>STROKE</code></td>
+<td>Stroke Or Cerebral Vascular Accident (Cva)</td>
+</tr>
+<tr>
+<td><code>SUBJSTP</code></td>
+<td>Subject Stop</td>
+</tr>
+<tr>
+<td><code>SUICIDE</code></td>
+<td>Suicide</td>
+</tr>
+<tr>
+<td><code>SUICTHRT</code></td>
+<td>Attempt Or Threatening Suicide</td>
+</tr>
+<tr>
+<td><code>SUSP</code></td>
+<td>Suspicious Incident,Circumstances, Unknown Problems</td>
+</tr>
+<tr>
+<td><code>TERROR</code></td>
+<td>Terrorist Activity</td>
+</tr>
+<tr>
+<td><code>THAZ</code></td>
+<td>Traffic Hazard</td>
+</tr>
+<tr>
+<td><code>THREATS</code></td>
+<td>Threats</td>
+</tr>
+<tr>
+<td><code>TOW</code></td>
+<td>Tow</td>
+</tr>
+<tr>
+<td><code>TRAIN</code></td>
+<td>Incidents Other Than Fires or Derailments Related to Trains</td>
+</tr>
+<tr>
+<td><code>TRAINDRL</code></td>
+<td>Train Derail</td>
+</tr>
+<tr>
+<td><code>TRANSFER</code></td>
+<td>Inter-Facility Transfer, Palliative Care, also Used For Transfer of Apparatus Between Jurisdictions.</td>
+</tr>
+<tr>
+<td><code>TRAUMA</code></td>
+<td>Traumatic Injury including Head Injury</td>
+</tr>
+<tr>
+<td><code>TRAUMAP</code></td>
+<td>Penetrating Trauma</td>
+</tr>
+<tr>
+<td><code>TRESPASS</code></td>
+<td>Trespass</td>
+</tr>
+<tr>
+<td><code>TROUBLE</code></td>
+<td>Unknown Type Trouble</td>
+</tr>
+<tr>
+<td><code>TRUANT</code></td>
+<td>Truant</td>
+</tr>
+<tr>
+<td><code>TSTOP</code></td>
+<td>Traffic Stop</td>
+</tr>
+<tr>
+<td><code>VAG</code></td>
+<td>Vagrant/Panhandler</td>
+</tr>
+<tr>
+<td><code>VANDAL</code></td>
+<td>Vandalism</td>
+</tr>
+<tr>
+<td><code>VEHABND</code></td>
+<td>Abandoned Veh</td>
+</tr>
+<tr>
+<td><code>VEHASST</code></td>
+<td>Motorist Assist</td>
+</tr>
+<tr>
+<td><code>VEHLOCK</code></td>
+<td>Vehicle Lock Out</td>
+</tr>
+<tr>
+<td><code>VEHREC</code></td>
+<td>Recovered Vehicle</td>
+</tr>
+<tr>
+<td><code>VEHSTLN</code></td>
+<td>Stolen Vehicle</td>
+</tr>
+<tr>
+<td><code>VEHSUSP</code></td>
+<td>Suspicious Vehicle</td>
+</tr>
+<tr>
+<td><code>VICE</code></td>
+<td>Vice</td>
+</tr>
+<tr>
+<td><code>WARRANT</code></td>
+<td>Search Warrant</td>
+</tr>
+<tr>
+<td><code>WATER</code></td>
+<td>All Water Incidents, Diving &amp; Scuba Accidents, Boat/Jet Ski Accident, Water</td>
+</tr>
+<tr>
+<td><code>WEAPON</code></td>
+<td>Weapon Violation</td>
+</tr>
+<tr>
+<td><code>WELFARE</code></td>
+<td>Man Down Check, Welfare Check</td>
+</tr>
+<tr>
+<td><code>WILDLIFE</code></td>
+<td>Wildlife Violations</td>
+</tr>
+<tr>
+<td><code>WIRES</code></td>
+<td>Wires Down</td>
+</tr>
+<tr>
+<td><code>XTRICATE</code></td>
+<td>Confined Space Rescue, Vehicle Extrication</td>
+</tr>
+</tbody>
+</table>
+<h2 id="dispositions">Dispositions<a class="headerlink" href="#dispositions" title="Permanent link">&para;</a></h2>
+<p>The dispositions are Ella PSAP's own, each with the closest code of the EIDO-CommonDispositionCode registry (APCO ANS 1.111.2-2018).</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Description</th>
+<th>APCO</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>responders_requested</code></td>
+<td>Responders requested</td>
+<td>15</td>
+</tr>
+<tr>
+<td><code>transferred</code></td>
+<td>Transferred to another PSAP or agency</td>
+<td>15</td>
+</tr>
+<tr>
+<td><code>handled</code></td>
+<td>Handled by the call taker</td>
+<td>05</td>
+</tr>
+<tr>
+<td><code>information</code></td>
+<td>Information or administrative</td>
+<td>13</td>
+</tr>
+<tr>
+<td><code>duplicate</code></td>
+<td>Duplicate of another incident</td>
+<td>22</td>
+</tr>
+<tr>
+<td><code>cancelled</code></td>
+<td>Cancelled by the caller</td>
+<td>10</td>
+</tr>
+<tr>
+<td><code>misdial</code></td>
+<td>Misdial, no emergency</td>
+<td>13</td>
+</tr>
+<tr>
+<td><code>no_contact</code></td>
+<td>Caller not reached</td>
+<td>13</td>
+</tr>
+<tr>
+<td><code>misuse</code></td>
+<td>Prank or intentional misuse</td>
+<td>13</td>
+</tr>
+<tr>
+<td><code>test</code></td>
+<td>Test call</td>
+<td>13</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../connectivity/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Connectivity">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Connectivity
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../observability/" class="md-footer__link md-footer__link--next" aria-label="Next: Observability">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Observability
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2026 Ella Networks
+    </div>
+  
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://www.ellanetworks.com" target="_blank" rel="noopener" title="Ella Networks website" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M351.9 280H161c2.9 64.5 17.2 123.9 37.5 167.4 11.4 24.5 23.7 41.8 35.1 52.4 11.2 10.5 18.9 12.2 22.9 12.2s11.7-1.7 22.9-12.2c11.4-10.6 23.7-28 35.1-52.4 20.3-43.5 34.6-102.9 37.5-167.4zm-191-48h190.9c-2.8-64.5-17.1-123.9-37.4-167.4-11.4-24.4-23.7-41.8-35.1-52.4C268.1 1.7 260.4 0 256.4 0s-11.7 1.7-22.9 12.2c-11.4 10.6-23.7 28-35.1 52.4-20.3 43.5-34.6 102.9-37.5 167.4m-48 0c3.5-85.6 25.6-165.1 57.9-217.3C78.7 47.3 10.9 131.2 1.5 232zM1.5 280c9.4 100.8 77.2 184.7 169.3 217.3-32.3-52.2-54.4-131.7-57.9-217.3zm398.4 0c-3.5 85.6-25.6 165.1-57.9 217.3 92.1-32.7 159.9-116.5 169.3-217.3zm111.4-48C501.9 131.2 434.1 47.3 342 14.7c32.3 52.2 54.4 131.7 57.9 217.3z"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://www.youtube.com/@ellanetworks" target="_blank" rel="noopener" title="Ella Networks on YouTube" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M549.7 124.1c-6.2-23.7-24.8-42.3-48.3-48.6C458.9 64 288.1 64 288.1 64S117.3 64 74.7 75.5c-23.5 6.3-42 24.9-48.3 48.6C15 167 15 256.4 15 256.4s0 89.4 11.4 132.3c6.3 23.6 24.8 41.5 48.3 47.8C117.3 448 288.1 448 288.1 448s170.8 0 213.4-11.5c23.5-6.3 42-24.2 48.3-47.8 11.4-42.9 11.4-132.3 11.4-132.3s0-89.4-11.4-132.3zM232.2 337.6V175.2l142.7 81.2z"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://www.linkedin.com/company/ellanetworks" target="_blank" rel="noopener" title="Ella Networks on LinkedIn" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M416 32H31.9C14.3 32 0 46.5 0 64.3v383.4C0 465.5 14.3 480 31.9 480H416c17.6 0 32-14.5 32-32.3V64.3c0-17.8-14.4-32.3-32-32.3M135.4 416H69V202.2h66.5V416zM102.2 96a38.5 38.5 0 1 1 0 77 38.5 38.5 0 1 1 0-77m282.1 320h-66.4V312c0-24.8-.5-56.7-34.5-56.7-34.6 0-39.9 27-39.9 54.9V416h-66.4V202.2h63.7v29.2h.9c8.9-16.8 30.6-34.5 62.9-34.5 67.2 0 79.7 44.3 79.7 101.9z"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://www.github.com/ellanetworks/psap" target="_blank" rel="noopener" title="Ella Networks on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["navigation.sections","navigation.footer","navigation.indexes","content.code.copy","content.tabs.link"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.ef37db6d.min.js"></script>
+      
+      
+    
+  </body>
+</html>
