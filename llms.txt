@@ -1,0 +1,61 @@
+# Ella PSAP Documentation
+
+> A test Public Safety Answering Point for emergency calls and texts.
+
+A test Public Safety Answering Point for emergency calls and texts.
+
+## Home
+
+- [Home](<https://docs.ellanetworks.com/psap/index.md>)
+
+## Tutorials
+
+- [Tutorials](<https://docs.ellanetworks.com/psap/tutorials/index.md>)
+- [Receive Your First Emergency Text](<https://docs.ellanetworks.com/psap/tutorials/receive_your_first_emergency_text/index.md>)
+
+## How-to Guides
+
+- [Configure Single Sign-On](<https://docs.ellanetworks.com/psap/how_to/configure_single_sign_on/index.md>)
+- [Connect to Ella IMS](<https://docs.ellanetworks.com/psap/how_to/connect_to_ella_ims/index.md>)
+- [Connect to Ella SMSC](<https://docs.ellanetworks.com/psap/how_to/connect_to_ella_smsc/index.md>)
+- [How-to Guides](<https://docs.ellanetworks.com/psap/how_to/index.md>)
+- [Install](<https://docs.ellanetworks.com/psap/how_to/install/index.md>)
+- [Manage Single Sign-On Users](<https://docs.ellanetworks.com/psap/how_to/manage_single_sign_on_users/index.md>)
+
+## Reference
+
+- [AML](<https://docs.ellanetworks.com/psap/reference/api/aml/index.md>)
+- [Audit Logs](<https://docs.ellanetworks.com/psap/reference/api/audit_logs/index.md>)
+- [Authentication](<https://docs.ellanetworks.com/psap/reference/api/auth/index.md>)
+- [Call Takers](<https://docs.ellanetworks.com/psap/reference/api/call_takers/index.md>)
+- [Calls](<https://docs.ellanetworks.com/psap/reference/api/calls/index.md>)
+- [Incident Data](<https://docs.ellanetworks.com/psap/reference/api/incident_data/index.md>)
+- [Incidents](<https://docs.ellanetworks.com/psap/reference/api/incidents/index.md>)
+- [API](<https://docs.ellanetworks.com/psap/reference/api/index.md>)
+- [Initialize](<https://docs.ellanetworks.com/psap/reference/api/initialize/index.md>)
+- [Metrics](<https://docs.ellanetworks.com/psap/reference/api/metrics/index.md>)
+- [Single Sign-On](<https://docs.ellanetworks.com/psap/reference/api/oidc/index.md>)
+- [Pprof](<https://docs.ellanetworks.com/psap/reference/api/pprof/index.md>)
+- [Queue](<https://docs.ellanetworks.com/psap/reference/api/queue/index.md>)
+- [SIP Trunks](<https://docs.ellanetworks.com/psap/reference/api/sip_trunks/index.md>)
+- [SMSCs](<https://docs.ellanetworks.com/psap/reference/api/smscs/index.md>)
+- [Status](<https://docs.ellanetworks.com/psap/reference/api/status/index.md>)
+- [Texts](<https://docs.ellanetworks.com/psap/reference/api/texts/index.md>)
+- [Users](<https://docs.ellanetworks.com/psap/reference/api/users/index.md>)
+- [Configuration File](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>)
+- [Connectivity](<https://docs.ellanetworks.com/psap/reference/connectivity/index.md>)
+- [Incident Codes](<https://docs.ellanetworks.com/psap/reference/incident_codes/index.md>)
+- [Reference](<https://docs.ellanetworks.com/psap/reference/index.md>)
+- [Observability](<https://docs.ellanetworks.com/psap/reference/observability/index.md>)
+- [SIP](<https://docs.ellanetworks.com/psap/reference/sip/index.md>)
+- [SMPP](<https://docs.ellanetworks.com/psap/reference/smpp/index.md>)
+
+## Explanation
+
+- [Answering Emergencies](<https://docs.ellanetworks.com/psap/explanation/answering_emergencies/index.md>)
+- [Emergency Calls](<https://docs.ellanetworks.com/psap/explanation/emergency_calls/index.md>)
+- [Emergency Texts](<https://docs.ellanetworks.com/psap/explanation/emergency_texts/index.md>)
+- [Incidents](<https://docs.ellanetworks.com/psap/explanation/incidents/index.md>)
+- [Explanation](<https://docs.ellanetworks.com/psap/explanation/index.md>)
+- [Security](<https://docs.ellanetworks.com/psap/explanation/security/index.md>)
+- [Single Sign-On](<https://docs.ellanetworks.com/psap/explanation/single_sign_on/index.md>)
