@@ -1,0 +1,3915 @@
+# Ella PSAP Documentation
+
+> A test Public Safety Answering Point for emergency calls and texts.
+
+A test Public Safety Answering Point for emergency calls and texts.
+
+# Home
+
+# Ella PSAP
+
+[![Ella PSAP Logo](<https://docs.ellanetworks.com/psap/images/logo.svg>)](<https://docs.ellanetworks.com/psap/images/logo.svg>)
+
+**Ella PSAP** answers the emergency calls and texts in a 4G or 5G network. It is a Public Safety Answering Point (PSAP). It receives calls over SIP from an IMS, such as Ella IMS, and texts and handset locations over SMPP from an SMSC, such as Ella SMSC.
+
+## Key features
+
+- **Emergency calls**: answer calls in the browser from SIP trunks over UDP, TCP or TLS, and call the caller back. No phone or softphone to install.
+- **Emergency texts**: read and reply to texts sent to an emergency number, such as 911 or 112, from any SMSC over SMPP 3.4.
+- **Caller location**: see the location sent with the call and the phone's own Advanced Mobile Location (AML) on a map.
+- **NG9-1-1 standards**: NENA i3 incident and call identifiers, PIDF-LO locations, and incidents shared with dispatch systems as NENA EIDOs.
+- **Single Sign-On**: users log in through an identity provider, such as Google, Microsoft or Okta, over OpenID Connect.
+- **Secure**: users with roles, API tokens, HTTPS, SIP and SMPP over TLS, and audit events for every action on an emergency.
+- **Lightweight**: a single binary with an embedded UI, API and database. Run it with Docker or Kubernetes, or from source.
+- **Easy to operate**: manage it through a web interface or a RESTful API with an OpenAPI specification, and monitor it with logs, metrics (Prometheus), traces (OTel) and profiles.
+
+## In this documentation
+
+- [**Tutorials**](<https://docs.ellanetworks.com/psap/tutorials/index.md>)
+
+  ---
+
+  **Start here**: a hands-on introduction to Ella PSAP.
+- [**How-to Guides**](<https://docs.ellanetworks.com/psap/how_to/index.md>)
+
+  ---
+
+  **Step-by-step guides** covering key operations and common tasks.
+- [**Reference**](<https://docs.ellanetworks.com/psap/reference/index.md>)
+
+  ---
+
+  **Technical information** - API, configuration, metrics, and more.
+- [**Explanation**](<https://docs.ellanetworks.com/psap/explanation/index.md>)
+
+  ---
+
+  **Discussion and clarification** of key topics.
+
+# Tutorials
+
+# Tutorials
+
+These tutorials are a hands-on introduction to Ella PSAP.
+
+- [Receive Your First Emergency Text](<https://docs.ellanetworks.com/psap/tutorials/receive_your_first_emergency_text/index.md>)
+
+# Receive Your First Emergency Text
+
+In this tutorial, we will add Ella PSAP to a network running Ella Core and Ella SMSC, text 911 from a phone, and reply to it from Ella PSAP.
+
+You can expect to spend about 15 minutes completing this tutorial.
+
+## Pre-requisites
+
+To complete this tutorial, you will need:
+
+- A host running Ella Core and Ella SMSC, integrated.
+- A phone attached to Ella Core, with an MSISDN, that can send and receive SMS.
+- [Docker](<https://www.docker.com/>) on the host.
+
+## 1\. Create the ESME of the emergency service
+
+In the Ella SMSC UI, go to **SMPP** and click **Add ESME**. Set:
+
+- **System ID**: `tcc`
+- **User**: the email you log in with
+- **Password**: `tcc12345`
+- **Allowed networks**: `127.0.0.1/32`
+
+Click **Add**. The ESME `tcc` shows in the list, with no session.
+
+## 2\. Create the emergency service
+
+Go to **Emergency** and click **Add Service**. Set:
+
+- **Name**: `text-to-911`
+- **Numbers**: `911`
+- **ESMEs**: `tcc`
+- **Bounce-back text**: `Text to 911 is not available. Please make a voice call to 911.`
+
+Click **Add**. The service shows `tcc` as not bound.
+
+## 3\. Start Ella PSAP
+
+On the host, create a directory for Ella PSAP and its configuration file:
+
+```
+mkdir ella-psap
+cd ella-psap
+```
+
+Create `psap.yaml`:
+
+psap.yaml
+
+```
+element_id: psap.example.org
+db:
+  path: /data/psap.db
+api:
+  address: 0.0.0.0
+  port: 5040
+```
+
+Start Ella PSAP:
+
+```
+docker run -d --name ella-psap --network host \
+  -v "$PWD/psap.yaml:/psap.yaml:ro" -v ella-psap-data:/data \
+  ghcr.io/ellanetworks/ella-psap:latest
+```
+
+## 4\. Initialize Ella PSAP
+
+Open your browser at `http://<host-ip>:5040`. The **Initialize Ella PSAP** page opens.
+
+Create the first user:
+
+- Email: `admin@ellanetworks.com`
+- Password: `adminadmin`
+
+Click **Create**. The **Dashboard** opens.
+
+## 5\. Connect Ella PSAP to Ella SMSC
+
+In the Ella PSAP UI, go to **Connections**, open the **SMSCs** tab, and click **Add**. Set:
+
+- **Name**: `ella-smsc`
+- **Addresses**: `127.0.0.1:2775`
+- **Texts system ID**: `tcc`
+- **Texts password**: `tcc12345`
+
+Click **Add**. Within a few seconds, the SMSC's status turns **Bound**.
+
+In the Ella SMSC UI, on the **Emergency** page, `tcc` shows as bound.
+
+## 6\. Text 911
+
+On the phone, send a text to `911`:
+
+```
+Help, I need an ambulance.
+```
+
+In the Ella PSAP UI, a red banner shows **Emergency text waiting**, and a chime sounds once you have clicked anywhere in the page.
+
+## 7\. Reply
+
+Click **Open** in the banner. The incident shows your text. Type a reply:
+
+```
+This is 911. Where are you?
+```
+
+Press **Enter**. The reply shows **Sent**, then **Delivered**.
+
+The phone receives the reply from `911`.
+
+## 8\. Clean up
+
+Stop and remove Ella PSAP and its data:
+
+```
+docker rm -f ella-psap
+docker volume rm ella-psap-data
+```
+
+# How-to Guides
+
+# Configure Single Sign-On
+
+This guide lets users log in to the Ella PSAP UI through an OpenID Connect identity provider.
+
+## Prerequisites
+
+- **Ella PSAP**: reached by users over HTTPS, at a URL with no path.
+- **Identity provider**: an OpenID Connect provider, reachable from Ella PSAP over HTTPS.
+- **Ella PSAP account**: an Admin that logs in with a password.
+
+The examples use these values:
+
+| Value | Role |
+| --- | --- |
+| `https://psap.example.com` | Ella PSAP's external URL |
+| `https://psap.example.com/api/v1/auth/oidc/callback` | Redirect URL: the external URL followed by `/api/v1/auth/oidc/callback` |
+| `https://psap.example.com/login` | Post-logout redirect URL: the external URL followed by `/login` |
+
+## 1\. Register Ella PSAP at the identity provider
+
+In the realm users log in to:
+
+1. Go to **Clients** and click **Create client**.
+2. Set **Client type** to **OpenID Connect** and **Client ID** to `psap`. Click **Next**.
+3. Turn on **Client authentication**. Keep **Standard flow** checked. Click **Next**.
+4. Set **Valid redirect URIs** to the redirect URL and **Valid post logout redirect URIs** to the post-logout redirect URL. Click **Save**.
+5. In the client's **Credentials** tab, copy the **Client Secret**.
+
+In **Users**, turn on **Email verified** for each user.
+
+1. Register a web application, or confidential client, with the redirect URL and the post-logout redirect URL.
+2. Create a client secret for it.
+3. Allow the `openid`, `email` and `profile` scopes.
+
+If the provider does not send `email_verified`, turn on **Trust email addresses from this provider** in step 2.
+
+## 2\. Configure Ella PSAP
+
+In the UI, go to **Single Sign-On**.
+
+1. In **URLs**, click **Edit**, set **External URL** to `https://psap.example.com`, and click **Update**. Check that the **Redirect URL** and **Post-logout redirect URL** are the ones registered in step 1.
+2. In **Provider**, click **Edit**, set these fields, and click **Update**:
+
+   | Field | Value |
+   | --- | --- |
+   | **Display name** | The name on the login button, such as `Keycloak` |
+   | **Issuer URL** | Keycloak: `https://<keycloak-host>/realms/<realm>`. Otherwise, from the provider. |
+   | **CA certificate** | The PEM CA certificate of the identity provider, only if a private CA signs its certificate |
+   | **Client ID** | Keycloak: `psap`. Otherwise, from the provider. |
+   | **Client secret** | The secret from step 1 |
+   | **Scopes** | `openid email profile` |
+   | **Session lifetime** | `24` hours |
+   | **Trust email addresses from this provider** | Off, unless the provider does not send `email_verified` |
+
+## 3\. Enable single sign-on
+
+On the **Single Sign-On** page, turn on **Enabled**.
+
+## 4\. Log in
+
+1. Give a user access: [create their user](<https://docs.ellanetworks.com/psap/how_to/manage_single_sign_on_users/index.md#give-a-user-access>), or [map their groups to a role](<https://docs.ellanetworks.com/psap/how_to/manage_single_sign_on_users/index.md#map-groups-to-roles>).
+2. In a private browser window, open `https://psap.example.com`, and click **Log in with** your display name.
+3. Log in at the identity provider. Ella PSAP opens.
+
+# Connect to Ella IMS
+
+Receive emergency calls from Ella IMS, and call callers back through it.
+
+## Prerequisites
+
+- **Ella IMS**: connected to the core network, with SIP trunks enabled.
+- **Ella PSAP**: with SIP enabled in its [configuration file](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>).
+
+The examples use `10.90.3.10` for Ella PSAP and `10.90.3.2` for Ella IMS.
+
+## 1\. Add the PSAP trunk to Ella IMS
+
+In Ella IMS, go to **SIP Trunks** and click **Create Trunk**:
+
+- **Name**: `ella-psap`.
+- **Domain**: `10.90.3.10`.
+- **Host**: `10.90.3.10`, **Port** `5060`, **Transport** `TCP`.
+- **Inbound CIDRs**: `10.90.3.10/32`.
+- Check **Trusted** and **Emergency**.
+
+Click **Create**.
+
+## 2\. Route emergency calls to it
+
+In Ella IMS, go to **Emergency Calls**:
+
+- On the **Routes** tab, click **Create Route**. Set **Name** to `ella-psap`, **Covers** to **Default**, add `ella-psap` under **Trunks**, and click **Create**.
+- On the **Settings** tab, set **Provider** to your name and 24/7 support line, then turn on **Emergency Calls**.
+
+## 3\. Add the trunk to Ella PSAP
+
+In Ella PSAP, go to **Connections**, open the **SIP Trunks** tab, and click **Add**. Set:
+
+- **Name**: `ella-ims`.
+- **Inbound networks**: `10.90.3.2/32`.
+- **Callback address**: `sip:10.90.3.2:5060;transport=tcp`.
+- **Callback number**: the number callers see on a callback, such as `+16135550100`.
+- **SMSC**: the SMSC of the same network, if Ella PSAP is [connected to Ella SMSC](<https://docs.ellanetworks.com/psap/how_to/connect_to_ella_smsc/index.md>).
+
+Click **Add**.
+
+In Ella IMS, the trunk's **State** on the **SIP Trunks** page turns `up`.
+
+The same can be done with the [SIP Trunks API](<https://docs.ellanetworks.com/psap/reference/api/sip_trunks/index.md>).
+
+# Connect to Ella SMSC
+
+Receive emergency texts and AML from Ella SMSC.
+
+## 1\. Prepare Ella SMSC
+
+In Ella SMSC:
+
+- Go to **SMPP** and add an ESME for texts, such as `tcc`, with Ella PSAP's address in **Allowed networks**.
+- Go to **Emergency** and add a service, such as `text-to-911`, with the numbers, such as `911`, and `tcc` in **ESMEs**.
+- For AML, add a second ESME, such as `aml`, and a service with **AML** checked and `aml` in **ESMEs**.
+
+## 2\. Add the SMSC
+
+In Ella PSAP, go to **Connections**, open the **SMSCs** tab, and click **Add**. Set:
+
+- **Name**, such as `ella-smsc`.
+- **Addresses**: the SMPP address of each Ella SMSC node, such as `10.90.3.5:2775`.
+- **Texts system ID** and **Texts password**: the `tcc` ESME's.
+- If Ella SMSC serves SMPP over TLS, turn on **TLS**.
+- For AML, turn on **The SMSC sends AML**, and set **AML system ID** and **AML password**: the `aml` ESME's.
+
+Click **Add**.
+
+The SMSC's status turns **Bound** within a few seconds. In Ella SMSC, the **Emergency** page shows `tcc` and `aml` as bound.
+
+The same can be done with the [SMSCs API](<https://docs.ellanetworks.com/psap/reference/api/smscs/index.md>).
+
+# How-to Guides
+
+These how-to guides cover key operations and common tasks in Ella PSAP.
+
+- [Install](<https://docs.ellanetworks.com/psap/how_to/install/index.md>)
+- [Connect to Ella IMS](<https://docs.ellanetworks.com/psap/how_to/connect_to_ella_ims/index.md>)
+- [Connect to Ella SMSC](<https://docs.ellanetworks.com/psap/how_to/connect_to_ella_smsc/index.md>)
+- [Configure Single Sign-On](<https://docs.ellanetworks.com/psap/how_to/configure_single_sign_on/index.md>)
+- [Manage Single Sign-On Users](<https://docs.ellanetworks.com/psap/how_to/manage_single_sign_on_users/index.md>)
+
+# Install
+
+Choose one of the installation methods below.
+
+In an empty directory, write the configuration file:
+
+psap.yaml
+
+```
+db:
+  path: /data/psap.db
+api:
+  address: 0.0.0.0
+  port: 5040
+```
+
+Start Ella PSAP:
+
+```
+docker run -d --name ella-psap --network host \
+  -v "$PWD/psap.yaml:/psap.yaml:ro" -v ella-psap-data:/data \
+  ghcr.io/ellanetworks/ella-psap:latest
+```
+
+Install the Helm chart:
+
+```
+helm install ella-psap oci://ghcr.io/ellanetworks/charts/ella-psap \
+  --namespace ella --create-namespace
+```
+
+See the [chart's values](<https://github.com/ellanetworks/psap/tree/main/charts/ella-psap>).
+
+Install the required dependencies:
+
+```
+sudo snap install go --channel=1.27/stable --classic
+sudo snap install node --channel=24/stable --classic
+sudo apt update
+sudo apt -y install gcc
+```
+
+Clone the Ella PSAP repository:
+
+```
+git clone https://github.com/ellanetworks/psap.git
+cd psap
+```
+
+Build the frontend:
+
+```
+npm install --prefix ui
+npm run build --prefix ui
+```
+
+Build Ella PSAP:
+
+```
+go build -o psap -ldflags "-s -w -X github.com/ellanetworks/psap/version.GitCommit=$(git rev-parse HEAD)" ./cmd/psap
+```
+
+Write the configuration file:
+
+psap.yaml
+
+```
+db:
+  path: psap.db
+api:
+  address: 0.0.0.0
+  port: 5040
+```
+
+Start Ella PSAP:
+
+```
+./psap --config psap.yaml
+```
+
+Then open `http://<host-ip>:5040` in a browser.
+
+# Manage Single Sign-On Users
+
+This guide manages the users who log in through single sign-on. [Configure single sign-on](<https://docs.ellanetworks.com/psap/how_to/configure_single_sign_on/index.md>) first.
+
+## Give a user access
+
+Create a user so that they can log in through the identity provider.
+
+1. In the UI, go to **Users** and click **Add**. Set:
+
+   - **Email**: the user's email address at the identity provider
+   - **Password**: off
+   - **Role**: the user's role
+2. Click **Add**.
+
+## Map groups to roles
+
+Map groups at the identity provider to roles so that their members get a role, and a user, when they log in.
+
+### 1\. Send groups to Ella PSAP
+
+1. Go to **Clients**, open the `psap` client, and open the **Client scopes** tab.
+2. Click `psap-dedicated`, then **Configure a new mapper**, or **Add mapper** \> **By configuration**, then **Group Membership**.
+3. Set **Name** and **Token Claim Name** to `groups`. Turn off **Full group path**. Keep **Add to ID token** on.
+4. Click **Save**.
+
+Configure the provider to send the user's groups in a claim, such as `groups`, as a list of group names or IDs.
+
+### 2\. Map the groups in Ella PSAP
+
+1. Go to **Single Sign-On** and, in **Roles from groups**, click **Edit**.
+2. Set **Groups claim** to `groups`.
+3. Click **Add group** for each group, and set the group and its role.
+4. Click **Update**.
+
+## Link a user who has a password
+
+Link a user who has a password to their account at the identity provider.
+
+1. Log in to Ella PSAP with the password.
+2. Go to **Profile** and click **Link** *display name* **account**.
+3. Log in at the identity provider.
+
+## Unlink a user
+
+Unlink a user from their account at the identity provider.
+
+1. Go to **Users** and open the user.
+2. In **Account**, click **Unlink**, then **Unlink**.
+
+## Offboard a user
+
+Offboard a user to end their access to Ella PSAP.
+
+1. Remove or disable the user at the identity provider.
+2. In Ella PSAP, go to **Users**, open the user, and click **Delete**. This also deletes their API tokens.
+
+To keep the user instead, open the user and:
+
+1. In **Account**, click **Unlink**, then **Unlink**.
+2. Click **Remove Password**, then **Remove**, if they have one.
+3. In **API Tokens**, delete each token.
+
+# Reference
+
+# AML
+
+The AML reports that phones send through the SMSCs' AML accounts.
+
+## List AML Reports
+
+Returns the AML reports that phones sent through the SMSCs.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/aml` |
+
+### Query Parameters
+
+| Name | Description |
+| --- | --- |
+| `msisdn` | Only reports from this phone. |
+| `after` | Only reports with a greater `id`. |
+| `limit` | 1 to 500. Default: `100`. |
+| `order` | `asc`, oldest first, or `desc`, newest first. Default: `asc`. |
+| `wait` | Seconds, 0 to 30, to wait for a matching report when there is none yet. On timeout, `items` is empty. Default: `0`. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `items` | array | The reports. |
+| `items[].id` | integer | ID of the report. |
+| `items[].msisdn` | string | The phone. |
+| `items[].smsc` | string | The SMSC. |
+| `items[].raw` | string | The AML message, decoded. |
+| `items[].encoding` | string | `text`: a `data_coding` read as text. `packed`: binary, packed GSM 7-bit. `packed_big_endian`: binary, packed GSM 7-bit in the legacy big-endian order. `octets`: binary, one GSM 7-bit character per octet, or no form starts with the header. |
+| `items[].version` | string | The interface version of the header. |
+| `items[].latitude`, `items[].longitude` | number | Degrees, WGS 84. `null` when missing or malformed. |
+| `items[].radius` | integer | Metres. `null` when `N`, missing or malformed. |
+| `items[].time_of_positioning` | string | When the phone determined its location. `null` when missing or malformed. |
+| `items[].confidence` | integer | Percent. `null` when missing or malformed. |
+| `items[].method` | string | The `pm` value: `G` (GNSS), `W` (Wi-Fi), `C` (cell) or `N` (no location). Empty when missing. |
+| `items[].imsi`, `items[].imei` | string | IMSI of the SIM, IMEI of the phone. Empty when missing. |
+| `items[].mcc`, `items[].mnc` | string | MCC and MNC of the network the phone used. Empty when missing. |
+| `items[].findings` | array | The rules the report breaks. See [Findings](<#findings>). |
+| `items[].created_at` | string | Time the report was received. |
+
+### Findings
+
+The fields of one finding.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `rule` | string | ID of the rule, such as `AML-5`. |
+| `severity` | string | `error`, a shall of the spec, or `warning`, a should. |
+| `attribute` | string | The AML attribute, such as `top`. |
+| `value` | string | The attribute's value, empty when missing. |
+| `message` | string | What is wrong. |
+| `citation` | string | The clause or table of ETSI TS 103 625. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "items": [
+            {
+                "id": 1,
+                "msisdn": "15551230001",
+                "smsc": "ella-smsc",
+                "raw": "A\"ML=1;lt=+45.42153;lg=-75.69719;rd=18;lc=68;pm=G;top=20261201142642;si=001010000000001;ei=356708041746734;mcc=001;mnc=01;ml=128",
+                "encoding": "packed",
+                "version": "1",
+                "latitude": 45.42153,
+                "longitude": -75.69719,
+                "radius": 18,
+                "time_of_positioning": "2026-12-01T14:26:42Z",
+                "confidence": 68,
+                "method": "G",
+                "imsi": "001010000000001",
+                "imei": "356708041746734",
+                "mcc": "001",
+                "mnc": "01",
+                "findings": [],
+                "created_at": "2026-12-01T14:26:43.000Z"
+            }
+        ]
+    }
+}
+```
+
+## Get an AML Report
+
+Returns one AML report, with the location it carries and any findings.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/aml/{id}` |
+
+# Audit Logs
+
+Who did what in Ella PSAP, and when. These paths require Admin.
+
+## List Audit Logs
+
+Returns the audit logs, newest first.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/logs/audit` |
+
+### Query Parameters
+
+| Name | Description |
+| --- | --- |
+| `page` | 1-based page number. Default: `1`. |
+| `per_page` | Logs per page, 1 to 100. Default: `25`. |
+| `user` | Only the logs of this user's email, ignoring case. |
+| `action` | Only the logs of this action, such as `close_incident` or `auth_login`. |
+| `start` | Only the logs at or after this time, in RFC 3339. |
+| `end` | Only the logs before this time, in RFC 3339. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `items[].id` | integer | ID of the log. |
+| `items[].timestamp` | string | When it happened, in RFC 3339. |
+| `items[].user` | string | Email of the user. Empty when unknown, such as for a rejected token. |
+| `items[].action` | string | What was done, such as `close_incident`. |
+| `items[].ip` | string | The address of the client. |
+| `items[].details` | string | A description. It never holds the content of a text or a note. |
+| `page` | integer | The page. |
+| `per_page` | integer | Logs per page. |
+| `total_count` | integer | Logs that match the filters. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "items": [
+            {
+                "id": 1204,
+                "timestamp": "2026-12-04T17:10:00.000Z",
+                "user": "taker@example.com",
+                "action": "close_incident",
+                "ip": "10.90.3.21",
+                "details": "Incident urn:emergency:uid:incidentid:01M8Y7CAN3N9GYZWWWAD7QMJSE:psap.example.org closed: handled"
+            }
+        ],
+        "page": 1,
+        "per_page": 25,
+        "total_count": 1
+    }
+}
+```
+
+## List the Audit Log Filters
+
+Returns the users and actions that appear in the audit logs, to filter them by.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/logs/audit/filters` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `users` | array | The emails in the audit logs, deleted users included, at most 1000. |
+| `actions` | array | The actions in the audit logs, at most 1000. |
+
+## Get the Audit Log Retention
+
+Returns how many days audit logs are kept.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/logs/audit/retention` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `days` | integer | Audit logs older than this are deleted. |
+
+## Update the Audit Log Retention
+
+Sets how many days audit logs are kept.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/logs/audit/retention` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `days` | integer | Yes | 1 to 3650. Default: `31`. |
+
+# Authentication
+
+Logging in and out, and renewing the access token.
+
+## Log In
+
+Logs a user in with their email and password, and starts a session.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/auth/login` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `email` | string | Yes | Email address, in any case. |
+| `password` | string | Yes | Password. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `message` | string | `Login successful`. |
+| `token` | string | Access token, valid for 15 minutes. |
+
+### Sample Request
+
+```
+{
+    "email": "admin@example.com",
+    "password": "correct horse"
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "Login successful",
+        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+    }
+}
+```
+
+## Refresh the Access Token
+
+Returns a new access token for the current session.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/auth/refresh` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `token` | string | Access token, valid for 15 minutes. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+    }
+}
+```
+
+## Log Out
+
+Ends the current session, and logs out of the identity provider for a single sign-on session.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/auth/logout` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `redirect_url` | string | Logout URL of the identity provider. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "redirect_url": "https://idp.example.com/realms/psap/protocol/openid-connect/logout?client_id=psap&post_logout_redirect_uri=https%3A%2F%2Fpsap.example.com%2Flogin"
+    }
+}
+```
+
+## Get the Single Sign-On Option
+
+Returns whether users can log in through the identity provider.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/auth/oidc` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `enabled` | boolean | Single sign-on is enabled. |
+| `display_name` | string | Name on the login button. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "enabled": true,
+        "display_name": "Keycloak"
+    }
+}
+```
+
+## Log In Through the Identity Provider
+
+Sends the browser to the identity provider to log in.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/auth/oidc/login` |
+
+### Query Parameters
+
+| Name | In | Type | Description |
+| --- | --- | --- | --- |
+| `link` | query | string | `1` links the identity provider account to the user of the session cookie, and redirects to `/profile`, or `/profile?error=<error>`. |
+
+## Return From the Identity Provider
+
+Completes a login through the identity provider and starts a session.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/auth/oidc/callback` |
+
+### Errors
+
+| Error | Description |
+| --- | --- |
+| `rate_limited` | Too many logins from the address. |
+| `unavailable` | Single sign-on is off, or the identity provider cannot be reached. |
+| `failed` | The login expired, was already used or is invalid, the single sign-on settings changed during it, or the identity provider returned an error. |
+| `denied` | The user or the identity provider refused access. |
+| `not_set_up` | The identity provider gives no email, or no user has it and no group mapping is set. |
+| `email_not_verified` | The identity provider marks the email as not verified, or does not say and [`trust_unverified_email`](<https://docs.ellanetworks.com/psap/reference/api/oidc/index.md#update-the-oidc-settings>) is off. |
+| `linked_elsewhere` | The user with the email is linked to another account at the identity provider. |
+| `link_required` | The user has a password and must link the account from their profile. |
+| `no_group` | None of the user's groups is mapped to a role. |
+| `groups_overage` | The user is in too many groups for the identity provider to list them. |
+| `too_many_users` | 50 users exist. |
+| `error` | Internal error. |
+
+# Call Takers
+
+The users who handle incidents, and whether emergencies ring for them.
+
+## List Call Takers
+
+Returns each user who can handle incidents, whether they are online and available, and the call they are on.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/call-takers` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `items` | array | The call takers, by email. |
+| `items[].email` | string | Email address. |
+| `items[].role_id` | int | `1` or `2`. See [roles](<https://docs.ellanetworks.com/psap/reference/api/index.md#roles>). |
+| `items[].online` | boolean | The user has read the [queue](<https://docs.ellanetworks.com/psap/reference/api/queue/index.md#get-the-queue>) in the last 45 seconds. |
+| `items[].available` | boolean | Emergencies ring for the user. |
+| `items[].call` | object | The call the user is on: `id`, `incident_id` and `number`. `null` when none. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "items": [
+            {
+                "email": "taker@example.com",
+                "role_id": 2,
+                "online": true,
+                "available": true,
+                "call": null
+            }
+        ]
+    }
+}
+```
+
+# Calls
+
+The emergency calls Ella PSAP receives over [SIP](<https://docs.ellanetworks.com/psap/reference/sip/index.md>), and their callbacks, each in an [incident](<https://docs.ellanetworks.com/psap/reference/api/incidents/index.md>).
+
+## List Calls
+
+Returns the emergency calls and the calls placed by call takers, with their incident, number, locations and state.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/calls` |
+
+### Query Parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `incident` | string | Only the calls of the incident with this ID. |
+| `order` | string | `asc`, oldest first, or `desc`, newest first. Default: `asc`. |
+| `after` | integer | Only calls with a greater `id`. |
+| `limit` | integer | 1 to 500. Default: 100. |
+| `wait` | integer | Seconds, 0 to 30, to wait for a call when none matches. Default: 0. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `items` | array | The calls. |
+| `items[].id` | integer | ID of the call. |
+| `items[].incident_id` | string | The ID of the [incident](<https://docs.ellanetworks.com/psap/reference/api/incidents/index.md>) of the call. |
+| `items[].direction` | string | `in` for an emergency call, `out` for a call placed by a call taker. |
+| `items[].callback_of` | integer | The emergency call that an `out` call returns. `null` for another `out` call and for an `in` call. |
+| `items[].placed_by` | string | Email of the call taker who placed an `out` call. `null` for an `in` call. |
+| `items[].end_code` | integer | The SIP status code that ended an `out` call that was not answered, or failed. `null` otherwise. |
+| `items[].trunk` | string | The [SIP trunk](<https://docs.ellanetworks.com/psap/reference/api/sip_trunks/index.md>) the call came through. |
+| `items[].service` | string | The Request-URI of the INVITE, such as `urn:service:sos`. |
+| `items[].number` | string | The other party: for an `in` call, the callback number or SIP URI from `P-Asserted-Identity`, empty when there is none; for an `out` call, the number dialled. |
+| `items[].state` | string | See [States](<#states>). |
+| `items[].locations` | array | See [Locations](<#locations>). Empty when the call carries none. |
+| `items[].answered_by` | string | Email of the call taker who answered. `null` until a call taker answers. |
+| `items[].answered_at` | string | Time a call taker answered. `null` until a call taker answers. |
+| `items[].created_at` | string | Time the call arrived. |
+| `items[].updated_at` | string | Time of the last change. |
+| `items[].ended_at` | string | Time the call ended. `null` while it rings or is answered. |
+| `items[].cut_off_by` | string | Email of the call taker who marked the call cut off. `null` otherwise. |
+| `items[].cut_off_at` | string | Time the call was marked cut off. `null` otherwise. |
+
+### States
+
+The state of a call.
+
+| State | Meaning |
+| --- | --- |
+| `ringing` | The call waits for a call taker. |
+| `calling` | The `out` call rings at the other party. |
+| `answered` | A call taker answered the call, or the other party answered the `out` call, and the call is in progress. |
+| `abandoned` | A CANCEL or a BYE ended the call while it rang. |
+| `unanswered` | The other party did not answer the `out` call, was busy, declined it, or the call taker hung up first. |
+| `failed` | The network refused the `out` call, or Ella PSAP restarted while it rang. |
+| `ended` | The call ended after an answer, or for another reason, such as a restart of Ella PSAP. |
+
+### Locations
+
+One location carried in the call, by value in PIDF-LO or by reference.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `shape` | object | See [Shapes](<#shapes>). Absent for a civic address or a reference. |
+| `civic` | array | The civic address elements, in order, each a `name` (such as `RD` or `HNO`) and a `value`. An element outside the civic address namespaces is named `namespace:name`. |
+| `lang` | string | The language of the civic address. |
+| `method` | string | How the location was found, such as `Cell` or `GPS`. |
+| `provided_by` | string | Who provided the location. |
+| `confidence` | number | Percent. Absent means 95 for a shape other than a point, unless `confidence_unknown` is `true`. |
+| `confidence_unknown` | boolean | The confidence is `unknown`, or could not be read. |
+| `timestamp` | string | Time the location was found. |
+| `reference` | string | A location URI from `Geolocation`. Ella PSAP does not fetch it. |
+| `loc_src` | string | The `loc-src` of the `Geolocation` entry. |
+
+### Shapes
+
+A geodetic shape, in WGS 84. Lengths are in metres. `orientation` and `start_angle` are in degrees clockwise from north; `opening_angle` is in degrees clockwise from `start_angle`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `type` | string | `Point`, `Polygon`, `Circle`, `Ellipse`, `ArcBand`, `Sphere`, `Ellipsoid` or `Prism`. |
+| `positions` | array | `latitude`, `longitude` and `altitude` in 3D. The centre, the site of an arc band, or the polygon's points. |
+| `radius` | number | Circle and sphere. |
+| `inner_radius`, `outer_radius`, `start_angle`, `opening_angle` | number | Arc band. |
+| `semi_major_axis`, `semi_minor_axis`, `orientation` | number | Ellipse and ellipsoid. |
+| `vertical_axis` | number | Ellipsoid. |
+| `height` | number | Prism. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "items": [
+            {
+                "id": 3,
+                "incident_id": "urn:emergency:uid:incidentid:01M8Y7C5PW042B23ZTJQKQEQQ8:psap.example.org",
+                "direction": "in",
+                "placed_by": null,
+                "end_code": null,
+                "trunk": "ella-ims",
+                "service": "urn:service:sos",
+                "callback_of": null,
+                "number": "+16135550142",
+                "state": "ringing",
+                "locations": [
+                    {
+                        "shape": {
+                            "type": "Circle",
+                            "positions": [{"latitude": 45.42153, "longitude": -75.69719}],
+                            "radius": 120
+                        },
+                        "method": "Cell",
+                        "provided_by": "ims.example.com",
+                        "confidence": 90
+                    }
+                ],
+                "answered_by": null,
+                "answered_at": null,
+                "created_at": "2026-12-01T22:19:45.120Z",
+                "updated_at": "2026-12-01T22:19:45.120Z",
+                "ended_at": null,
+                "cut_off_by": null,
+                "cut_off_at": null
+            }
+        ]
+    }
+}
+```
+
+## Count Calls
+
+Returns how many emergency calls arrived in a time window, how fast they were answered, and how many ring now.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/calls/counts` |
+
+### Query Parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `start` | string | RFC 3339 time. Default: 24 hours before `end`. |
+| `end` | string | RFC 3339 time, not before `start`. Default: now. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `start`, `end` | string | The window of the count. |
+| `received` | integer | Emergency calls that arrived in the window. |
+| `ringing` | integer | Emergency calls that ring now. |
+| `in_progress` | integer | Calls answered now, and callbacks that ring at the caller now. |
+| `answered` | integer | Calls that arrived in the window and that a call taker answered. |
+| `answered_within_15s` | integer | Answered calls answered 15 seconds or less after they arrived. |
+| `answered_within_20s` | integer | Answered calls answered 20 seconds or less after they arrived. |
+| `abandoned` | integer | Calls that arrived in the window and that the caller hung up while they rang. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "start": "2026-11-30T22:30:00Z",
+        "end": "2026-12-01T22:30:00Z",
+        "received": 5,
+        "ringing": 1,
+        "in_progress": 1,
+        "answered": 3,
+        "answered_within_15s": 3,
+        "answered_within_20s": 3,
+        "abandoned": 1
+    }
+}
+```
+
+## Get a Call
+
+Returns one call, with its incident, number, locations and state.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/calls/{id}` |
+
+## Answer a Call
+
+Answers a ringing call and connects the caller's audio to the call taker's browser.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/calls/{id}/answer` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `sdp` | string | Yes | A WebRTC SDP offer with an audio stream in PCMU, with all its ICE candidates. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `sdp` | string | The WebRTC SDP answer of Ella PSAP, with all its ICE candidates. |
+
+## Call Back
+
+Calls the caller of an ended call back, in the call's open incident, and connects them to the call taker's browser.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/calls/{id}/callback` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `sdp` | string | Yes | A WebRTC SDP offer with an audio stream in PCMU, with all its ICE candidates. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | integer | ID of the callback, a call of direction `out` whose `callback_of` is the call. |
+| `sdp` | string | The WebRTC SDP answer of Ella PSAP, with all its ICE candidates. |
+
+## Hang Up a Call
+
+Ends an answered call for both the caller and the call taker.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/calls/{id}/hangup` |
+
+## Mark a Call as Cut Off
+
+Marks an answered emergency call that ended as cut off before it was over, and returns it.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/calls/{id}/cut-off` |
+
+# Incident Data
+
+The incidents of Ella PSAP as NENA Emergency Incident Data Objects (EIDOs), for dispatch systems and other agencies. These paths are under `/IncidentData`, not `/api/v1`, and their responses are not wrapped in `result`.
+
+## Retrieve an Incident's EIDO
+
+Returns the current state of an [incident](<https://docs.ellanetworks.com/psap/reference/api/incidents/index.md>) as an EIDO 1.0, the EIDO Retrieval Service of NENA-STA-024.1.1.
+
+| Method | Path |
+| --- | --- |
+| GET | `/IncidentData/v1/incidents/{id}` |
+
+`{id}` is the incident ID, URL-encoded.
+
+### Request Headers
+
+The headers the request may carry.
+
+| Header | Description |
+| --- | --- |
+| `Accept` | `application/emergency.eido+json; version="<majors>"`, with the comma-separated EIDO major versions the client supports. Default: version 1. A request for no media type or version that Ella PSAP supports returns `406`. |
+
+### Response
+
+The body is the EIDO, with `Content-Type: application/emergency.eido+json; version="1"`.
+
+| EIDO component | Holds |
+| --- | --- |
+| `agencyComponent` | The agency of [`agency_id`](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>), with the role `CallReceiving` and the type `psap`. |
+| `agentComponent` | Each call taker of the incident, with the role `Call Taking`. |
+| `incidentComponent` | The [type](<https://docs.ellanetworks.com/psap/reference/incident_codes/index.md#incident-types>), the status `Active` or `Closed`, the emergency location, the notes and, once closed, the [disposition](<https://docs.ellanetworks.com/psap/reference/incident_codes/index.md#dispositions>). Absent until a type is set. |
+| `callComponent` | Each call and callback, with its call identifier, direction, state, answer time, locations and caller. |
+| `personComponent` | Each phone that called or texted, as a `Caller`. |
+| `callbackComponent` | How to reach each caller: the URIs the network asserted for a call, or a `tel:` URI for a text, and the Contact header of the phone. |
+| `locationComponent` | The emergency location (`CurrentIncident`), the locations sent with calls and the AML locations (`Caller`), each as a PIDF-LO. |
+| `notesComponent` | Each note, with its author. |
+| `mergeComponent` | The incidents merged into this one (`REPLACED`), or the incident this one was merged into (`REPLACING`). |
+
+### Sample Request
+
+```
+GET /IncidentData/v1/incidents/urn%3Aemergency%3Auid%3Aincidentid%3A01M8Y7CAN3N9GYZWWWAD7QMJSE%3Apsap.example.org
+Accept: application/emergency.eido+json; version="1"
+Authorization: Bearer ellapsap_...
+```
+
+## Get the Versions
+
+Returns the versions of the incident data service. It takes no token.
+
+| Method | Path |
+| --- | --- |
+| GET | `/IncidentData/Versions` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `fingerprint` | string | The Ella PSAP release. |
+| `versions[].major` | integer | A supported major version. |
+| `versions[].minor` | integer | Its minor version. |
+
+### Sample Response
+
+```
+{
+    "fingerprint": "ella-psap-v0.0.1",
+    "versions": [{"major": 1, "minor": 0}]
+}
+```
+
+# Incidents
+
+The emergencies Ella PSAP handles, each with its [calls](<https://docs.ellanetworks.com/psap/reference/api/calls/index.md>), [texts](<https://docs.ellanetworks.com/psap/reference/api/texts/index.md>) and [AML reports](<https://docs.ellanetworks.com/psap/reference/api/aml/index.md>).
+
+## List Incidents
+
+Returns the incidents that match a state, a number or a search, with a summary of their calls and texts.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/incidents` |
+
+### Query Parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `state` | string | `open`, `closed` for the closed incidents that were not merged, or `merged`. Default: all. |
+| `number` | string | Only the incidents with a call or a text from or to this number, with or without `+`. |
+| `start` | string | Only the incidents that started at or after this RFC 3339 time. |
+| `end` | string | Only the incidents that started at or before this RFC 3339 time. Not before `start`. |
+| `q` | string | Only the incidents whose ID, number or SIP `Call-ID` matches. Part of an ID or a number matches; digits alone match a number. Up to 200 characters. |
+| `order` | string | `asc`, oldest first, or `desc`, newest first. Default: `asc`. |
+| `limit` | integer | 1 to 500. Default: 100. |
+| `wait` | integer | Seconds, 0 to 30, to wait for an incident when none matches. Default: 0. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `items` | array | The incidents. |
+| `items[].id` | string | The incident tracking identifier, `urn:emergency:uid:incidentid:<unique string>:<element ID>`. |
+| `items[].state` | string | `open`, `closed`, or `merged` into another incident. |
+| `items[].merged_into` | string | The ID of the incident this one was merged into. `null` otherwise. |
+| `items[].closed_by` | string | Email of the call taker who closed or merged the incident. `null` while it is open. |
+| `items[].numbers` | array | The numbers of the callers, of the phones that texted, and the number given when the incident was created, the first contact first. |
+| `items[].calls` | integer | Calls of the incident, callbacks included. |
+| `items[].texts` | integer | Texts of the incident, in both directions. |
+| `items[].ringing` | boolean | A call of the incident rings. |
+| `items[].live` | boolean | A call of the incident rings, calls the caller back, or is answered. |
+| `items[].last_call` | string | The [state](<https://docs.ellanetworks.com/psap/reference/api/calls/index.md#states>) of the incident's latest call. `null` when it has none. |
+| `items[].created_at` | string | Time the incident opened. |
+| `items[].updated_at` | string | Time of the last change to the incident. |
+| `items[].last_activity_at` | string | Time of the last change to the incident, its calls or its texts. |
+| `items[].closed_at` | string | Time the incident closed. `null` while it is open. |
+| `items[].location` | object | Where the emergency is, as a call taker set it. `null` until set, or once cleared. |
+| `items[].location.shape` | object | Coordinates. `null` when only an address was given. |
+| `items[].location.civic` | array | The address, as civic address elements. |
+| `items[].location.method` | string | `Manual` when entered, else the method of the copied location. |
+| `items[].location.verified` | boolean | The call taker verified the location. |
+| `items[].location.source` | object | Where it came from, as in [Set the Emergency Location](<#set-the-emergency-location>). |
+| `items[].location.set_by` | string | Email of the call taker who set it. |
+| `items[].location.set_at` | string | Time it was set. |
+| `items[].caller_location` | object | Where the caller is: the latest handset (AML) location of the incident's phones, else the first location of its latest call. `null` when none was received. |
+| `items[].caller_location.source` | string | `aml` or `call`. |
+| `items[].caller_location.id` | integer | ID of the AML report or of the call. |
+| `items[].caller_location.at` | string | Time the AML report arrived, or the call last changed. |
+| `items[].caller_location.location` | object | The location, as in a [call's locations](<https://docs.ellanetworks.com/psap/reference/api/calls/index.md>). |
+| `items[].type` | string | The [incident type](<https://docs.ellanetworks.com/psap/reference/incident_codes/index.md#incident-types>). `null` until set. |
+| `items[].type_label` | string | The description of the type. `null` until set. |
+| `items[].disposition` | string | The [disposition](<https://docs.ellanetworks.com/psap/reference/incident_codes/index.md#dispositions>) of the last close, kept on reopen. `null` until first closed. |
+| `items[].disposition_label` | string | The description of the disposition. `null` until first closed. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "items": [
+            {
+                "id": "urn:emergency:uid:incidentid:01M8Y7CAN3N9GYZWWWAD7QMJSE:psap.example.org",
+                "state": "open",
+                "merged_into": null,
+                "closed_by": null,
+                "numbers": ["+16135550177"],
+                "calls": 1,
+                "texts": 0,
+                "ringing": false,
+                "live": false,
+                "last_call": "abandoned",
+                "created_at": "2026-12-03T15:11:46.520Z",
+                "updated_at": "2026-12-03T15:11:46.520Z",
+                "last_activity_at": "2026-12-03T15:11:50.611Z",
+                "closed_at": null,
+                "location": null,
+                "caller_location": {
+                    "source": "call",
+                    "id": 12,
+                    "at": "2026-12-03T15:11:50.611Z",
+                    "location": {
+                        "shape": {
+                            "type": "Circle",
+                            "positions": [{"latitude": 45.4215, "longitude": -75.6972}],
+                            "radius": 50
+                        },
+                        "method": "Cell"
+                    }
+                },
+                "type": "CARDIAC",
+                "type_label": "Cardiac Related Event, Heart Attack, Chest Pain",
+                "disposition": null,
+                "disposition_label": null
+            }
+        ]
+    }
+}
+```
+
+## Create an Incident
+
+Opens an incident with no call or text yet, for a person to call or text, and returns it.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/incidents` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `number` | string | No | The number of the person, in international format, such as `+16135550100`. |
+
+## Count Incidents
+
+Returns how many incidents are open, and how many of those have a call in progress.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/incidents/counts` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `open` | integer | Open incidents. |
+| `active` | integer | Open incidents with a call that rings, calls the caller back, or is answered. |
+
+## List the Incident Codes
+
+Returns the [incident types and dispositions](<https://docs.ellanetworks.com/psap/reference/incident_codes/index.md>), each with its code and description.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/incidents/codes` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `types[].code` | string | An incident type. |
+| `types[].label` | string | Its description. |
+| `dispositions[].code` | string | A disposition. |
+| `dispositions[].label` | string | Its description. |
+
+## Get an Incident
+
+Returns one incident, with a summary of its calls and texts.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/incidents/{id}` |
+
+## List an Incident's AML Reports
+
+Returns the AML locations that the phones of the incident sent while it was open.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/incidents/{id}/aml` |
+
+## Set the Incident Type
+
+Sets the type of an open incident, and returns the incident.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/incidents/{id}/type` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `type` | string | Yes | An [incident type](<https://docs.ellanetworks.com/psap/reference/incident_codes/index.md#incident-types>). |
+
+## Set the Emergency Location
+
+Sets where the emergency is on an open incident, and returns the incident.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/incidents/{id}/location` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `shape` | object | No | Coordinates, as a shape of a [call's locations](<https://docs.ellanetworks.com/psap/reference/api/calls/index.md>). |
+| `civic` | array | No | The address, as `{name, value}` civic address elements of RFC 5139 and RFC 6848, at most 40. `country` is two upper case letters. |
+| `verified` | boolean | No | The call taker verified the location. Default: `false`. |
+| `source.kind` | string | Yes | `manual`, `call` or `aml`. |
+| `source.call_id` | integer | For `call` | The call of the incident whose location was copied. |
+| `source.index` | integer | For `call` | The position of the copied location among the call's locations, from 0. |
+| `source.aml_id` | integer | For `aml` | The AML report of the incident whose location was copied. |
+
+A location needs a shape, a civic address, or both.
+
+### Sample Request
+
+```
+{
+    "civic": [
+        {"name": "HNO", "value": "12"},
+        {"name": "RD", "value": "Main St"},
+        {"name": "A3", "value": "Ottawa"},
+        {"name": "country", "value": "CA"}
+    ],
+    "shape": {"type": "Point", "positions": [{"latitude": 45.4215, "longitude": -75.6972}]},
+    "verified": true,
+    "source": {"kind": "manual"}
+}
+```
+
+## Clear the Emergency Location
+
+Clears the emergency location of an open incident, and returns the incident.
+
+| Method | Path |
+| --- | --- |
+| DELETE | `/api/v1/incidents/{id}/location` |
+
+## List an Incident's Changes
+
+Returns the type, emergency location, close, reopen and merge changes of an incident, oldest first.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/incidents/{id}/entries` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `items[].kind` | string | `type`, `location`, `closed`, `reopened` or `merged`. |
+| `items[].actor` | string | Email of the call taker. `null` when a call or text reopened the incident. |
+| `items[].code` | string | The type set, or the disposition of the close. `null` otherwise. |
+| `items[].label` | string | The description of `code`. `null` otherwise. |
+| `items[].incident` | string | The ID of the incident merged into this one. `null` otherwise. |
+| `items[].location` | object | The emergency location set, as in `location` of an incident. `null` otherwise, and when cleared. |
+| `items[].created_at` | string | When it changed, in RFC 3339. |
+
+## List an Incident's Notes
+
+Returns the notes of an incident, oldest first.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/incidents/{id}/notes` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `items[].id` | integer | ID of the note. |
+| `items[].author` | string | Email of the user who wrote it. |
+| `items[].text` | string | The note. |
+| `items[].created_at` | string | When it was written, in RFC 3339. |
+
+## Add a Note to an Incident
+
+Adds a note to an open or closed incident, and returns it.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/incidents/{id}/notes` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `text` | string | Yes | The note, up to 4000 characters. Leading and trailing spaces are removed. |
+
+### Sample Request
+
+```
+{
+    "text": "Smoke on the second floor"
+}
+```
+
+## Close an Incident
+
+Closes an open incident without a call in progress, and returns it.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/incidents/{id}/close` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `disposition` | string | Yes | A [disposition](<https://docs.ellanetworks.com/psap/reference/incident_codes/index.md#dispositions>). |
+| `note` | string | No | A closing note, at most 4000 characters, added to the notes. |
+
+## Call From an Incident
+
+Calls a number from an open incident, through the SIP trunk of its latest emergency call or else the only enabled SIP trunk, and connects the call to the call taker's browser.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/incidents/{id}/call` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `number` | string | Yes | The number to call, in international format. |
+| `sdp` | string | Yes | A WebRTC SDP offer with an audio stream in PCMU, with all its ICE candidates. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | integer | ID of the call, a call of direction `out`. |
+| `sdp` | string | The WebRTC SDP answer of Ella PSAP, with all its ICE candidates. |
+
+## Reopen an Incident
+
+Opens a closed incident that was not merged, and returns it.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/incidents/{id}/reopen` |
+
+## Merge Incidents
+
+Merges two open incidents into the older one, and returns it.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/incidents/{id}/merge` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `with` | string | Yes | The ID of the other open incident. |
+
+## Delete Incidents
+
+Deletes every incident without a call in progress, with its calls and texts, and every AML report.
+
+| Method | Path |
+| --- | --- |
+| DELETE | `/api/v1/incidents` |
+
+## Get the Retention
+
+Returns how long Ella PSAP keeps closed incidents and AML reports.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/incidents/retention` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `max_age_days` | integer | Incidents closed more than this many days ago are deleted, with their calls and texts, and so are older AML reports. An open incident is kept. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "max_age_days": 31
+    }
+}
+```
+
+## Update the Retention
+
+Sets how long Ella PSAP keeps closed incidents and AML reports.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/incidents/retention` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `max_age_days` | integer | Yes | From 1 to 3650. |
+
+# API
+
+The RESTful API of Ella PSAP, under `/api/v1`, and the [incident data](<https://docs.ellanetworks.com/psap/reference/api/incident_data/index.md>) shared with other agencies, under `/IncidentData`.
+
+## Authentication
+
+Requests send a token in the `Authorization` header:
+
+```
+Authorization: Bearer <token>
+```
+
+The token is either:
+
+- an access token, from [log in](<https://docs.ellanetworks.com/psap/reference/api/auth/index.md#log-in>), [refresh the access token](<https://docs.ellanetworks.com/psap/reference/api/auth/index.md#refresh-the-access-token>) or [initialize](<https://docs.ellanetworks.com/psap/reference/api/initialize/index.md>), valid for 15 minutes;
+- an [API token](<https://docs.ellanetworks.com/psap/reference/api/users/index.md#create-an-api-token>), which starts with `ellapsap_`.
+
+These paths take no token: `GET /IncidentData/Versions`, `GET /api/v1/livez`, `GET /api/v1/readyz`, `GET /api/v1/status`, `GET /api/v1/metrics`, `GET /api/v1/openapi.yaml`, `POST /api/v1/init`, `POST /api/v1/auth/login`, `/refresh` and `/logout`, and `GET /api/v1/auth/oidc`, `/oidc/login` and `/oidc/callback`.
+
+### Roles
+
+The roles a user can have.
+
+| Role | `role_id` | Allows |
+| --- | --- | --- |
+| Admin | `1` | Everything. |
+| Call Taker | `2` | Handling [incidents](<https://docs.ellanetworks.com/psap/reference/api/incidents/index.md>), with their [calls](<https://docs.ellanetworks.com/psap/reference/api/calls/index.md>), [texts](<https://docs.ellanetworks.com/psap/reference/api/texts/index.md>) and [AML reports](<https://docs.ellanetworks.com/psap/reference/api/aml/index.md>), and managing their own password and [availability](<https://docs.ellanetworks.com/psap/reference/api/users/index.md#update-my-availability>). |
+| Dispatch System | `3` | [Listing incidents](<https://docs.ellanetworks.com/psap/reference/api/incidents/index.md#list-incidents>) and [retrieving their EIDOs](<https://docs.ellanetworks.com/psap/reference/api/incident_data/index.md>), with an API token only. |
+
+## Responses
+
+Ella PSAP's API responses are JSON objects. A successful response carries a `result`:
+
+```
+{
+    "result": "Result content"
+}
+```
+
+A failed response carries an `error`:
+
+```
+{
+    "error": "Error message"
+}
+```
+
+## OpenAPI Specification
+
+An [OpenAPI 3.1](<https://spec.openapis.org/oas/v3.1.0>) specification describes the full API:
+
+```
+GET /api/v1/openapi.yaml
+```
+
+## Status codes
+
+HTTP status codes the API answers with.
+
+- 200 - Success.
+- 201 - Created.
+- 204 - No content.
+- 400 - Bad request.
+- 401 - Unauthorized.
+- 403 - Forbidden.
+- 404 - Not found.
+- 405 - Method not allowed.
+- 409 - Conflict.
+- 429 - Too many requests.
+- 500 - Internal server error.
+- 502 - Bad gateway.
+- 503 - Not ready. See [Check readiness](<https://docs.ellanetworks.com/psap/reference/api/status/index.md#check-readiness>).
+
+# Initialize
+
+The creation of the first user.
+
+## Initialize Ella PSAP
+
+Creates the first Admin user of a new Ella PSAP and logs them in.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/init` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `email` | string | Yes | Email address. ASCII letters are stored in lower case. |
+| `password` | string | Yes | 8 to 72 bytes. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `message` | string | `System initialized successfully`. |
+| `token` | string | Access token, valid for 15 minutes. |
+
+### Sample Request
+
+```
+{
+    "email": "admin@example.com",
+    "password": "correct horse"
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "System initialized successfully",
+        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+    }
+}
+```
+
+# Metrics
+
+Prometheus metrics of Ella PSAP, for monitoring.
+
+## Get Metrics
+
+Returns the [metrics](<https://docs.ellanetworks.com/psap/reference/observability/index.md#metrics>) in a [Prometheus exposition format](<https://prometheus.io/docs/instrumenting/exposition_formats/>).
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/metrics` |
+
+### Sample Response
+
+```
+# HELP ellapsap_build_info A metric with a constant '1' value labeled by version, revision, branch, goversion from which ellapsap was built, and the goos and goarch for the build.
+# TYPE ellapsap_build_info gauge
+ellapsap_build_info{branch="",goarch="amd64",goos="linux",goversion="go1.27.4",revision="",tags="unknown",version="v0.0.1"} 1
+```
+
+# Single Sign-On
+
+The single sign-on settings. These paths require Admin. [Update the OIDC settings](<#update-the-oidc-settings>) also requires an access token.
+
+## Get the OIDC Settings
+
+Returns how Ella PSAP connects to the identity provider for single sign-on.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/oidc` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `enabled` | boolean | Single sign-on is enabled. |
+| `external_url` | string | URL of Ella PSAP. |
+| `redirect_url` | string | Redirect URL to register at the identity provider. |
+| `post_logout_redirect_url` | string | Post-logout redirect URL to register at the identity provider. |
+| `issuer` | string | Issuer URL. |
+| `client_id` | string | Client ID. |
+| `client_secret_set` | boolean | A client secret is stored. |
+| `display_name` | string | Name on the login button. |
+| `scopes` | array | Scopes. Default `openid`, `email`, `profile`. |
+| `session_lifetime_seconds` | int | Session lifetime. Default `86400`. |
+| `trust_unverified_email` | boolean | Accept emails without `email_verified`. |
+| `ca_certificate` | string | PEM CA certificates of the identity provider. |
+| `ca_certificates` | array | `subject` and `not_after` (RFC 3339) of each certificate in `ca_certificate`. |
+| `groups_claim` | string | Claim holding the user's groups. |
+| `group_roles` | array | `group` to `role_id` mappings. See [Group Roles](<#group-roles>). |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "enabled": true,
+        "external_url": "https://psap.example.com",
+        "redirect_url": "https://psap.example.com/api/v1/auth/oidc/callback",
+        "post_logout_redirect_url": "https://psap.example.com/login",
+        "issuer": "https://idp.example.com/realms/psap",
+        "client_id": "psap",
+        "client_secret_set": true,
+        "display_name": "Keycloak",
+        "scopes": ["openid", "email", "profile"],
+        "session_lifetime_seconds": 86400,
+        "trust_unverified_email": false,
+        "ca_certificate": "",
+        "ca_certificates": [],
+        "groups_claim": "groups",
+        "group_roles": [
+            {"group": "psap-admins", "role_id": 1},
+            {"group": "call-takers", "role_id": 2}
+        ]
+    }
+}
+```
+
+## Update the OIDC Settings
+
+Sets how Ella PSAP connects to the identity provider for single sign-on.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/oidc` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `enabled` | boolean | Yes | `true` is refused unless the discovery document of `issuer` can be fetched. |
+| `external_url` | string | When enabled | https URL with no path. |
+| `issuer` | string | When enabled | https URL with no query or fragment. |
+| `client_id` | string | When enabled | At most 255 characters. |
+| `client_secret` | string | When enabled | At most 255 characters. Empty keeps the stored secret, unless `issuer` or `client_id` changes. |
+| `display_name` | string | When enabled | At most 64 characters. |
+| `scopes` | array | Yes | At most 20. Includes `openid` and `email`. |
+| `session_lifetime_seconds` | int | Yes | `300` to `2592000`. |
+| `trust_unverified_email` | boolean | No | Default `false`. |
+| `ca_certificate` | string | No | PEM certificates. |
+| `groups_claim` | string | With `group_roles` | Claim name. |
+| `group_roles` | array | No | At most 100 `{group, role_id}` objects. Each group at most once. `role_id` is `1` or `2`. |
+
+### Group Roles
+
+| `group_roles` | Role at login through the identity provider |
+| --- | --- |
+| Empty | Set by an Admin. A user must exist. |
+| Not empty | The highest role among the user's mapped groups: Admin, then Call Taker. A user in no mapped group is refused. A user is created if none exists. The last Admin with a password stays an Admin. |
+
+# Pprof
+
+Go runtime profiles of the Ella PSAP process, for diagnosing CPU, memory and goroutine use with [`go tool pprof`](<https://pkg.go.dev/net/http/pprof>).
+
+## Profiling Endpoints
+
+Each path returns one profile.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/v1/pprof/` | An HTML page listing the available profiles. |
+| GET | `/api/v1/pprof/allocs` | A sampling of all past memory allocations. |
+| GET | `/api/v1/pprof/cmdline` | The command line invocation of the program. |
+| GET | `/api/v1/pprof/goroutine` | Stack traces of all current goroutines. |
+| GET | `/api/v1/pprof/heap` | A sampling of memory allocations of live objects. |
+| GET | `/api/v1/pprof/profile` | A CPU profile, of 30 seconds by default. |
+| GET | `/api/v1/pprof/threadcreate` | Stack traces that led to the creation of new OS threads. |
+| GET | `/api/v1/pprof/trace` | An execution trace, of 1 second by default. |
+| GET, POST | `/api/v1/pprof/symbol` | Function names of program counters. |
+
+### Query Parameters
+
+| Parameter | Paths | Description |
+| --- | --- | --- |
+| `seconds` | `profile`, `trace` | Duration of the capture. |
+| `seconds` | `allocs`, `goroutine`, `heap` | Returns the difference of the profile over this duration. |
+| `debug` | `allocs`, `goroutine`, `heap`, `threadcreate` | `0`: protobuf. `1`: text. `2` (`goroutine`): stack traces in the format of a panic. |
+| `gc` | `heap` | `1`: runs a garbage collection first. |
+
+# Queue
+
+The emergencies waiting for a call taker, and when a wait is too long.
+
+## Get the Queue
+
+Returns the calls and texts waiting for an answer, and the abandoned and cut-off calls nobody has called back.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/queue` |
+
+A request marks its user online for 45 seconds.
+
+### Query Parameters
+
+| Name | Description |
+| --- | --- |
+| `version` | The `version` the client has. |
+| `wait` | Seconds, 0 to 30, to wait for a change when `version` is the current version. On timeout, the queue returns unchanged. Default: `0`. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `version` | integer | Changes whenever the queue may have changed. |
+| `now` | string | Time of the server. |
+| `warning_after_seconds` | integer | See [Update the Queue Settings](<#update-the-queue-settings>). |
+| `available` | integer | Call takers online and available. |
+| `items` | array | Ringing calls and unanswered texts, oldest first. |
+| `abandoned` | array | The latest abandoned or cut-off call of each caller of an open incident, until a call or a text is placed to that caller, or a later call from them is answered. Oldest first. |
+| `items[].kind` | string | `call` or `text`. `abandoned` or `cut_off` in `abandoned`. |
+| `items[].incident_id` | string | The ID of the [incident](<https://docs.ellanetworks.com/psap/reference/api/incidents/index.md>). |
+| `items[].call_id` | integer | The ringing, abandoned or cut-off [call](<https://docs.ellanetworks.com/psap/reference/api/calls/index.md>). `null` for a text. |
+| `items[].text_id` | integer | The first [text](<https://docs.ellanetworks.com/psap/reference/api/texts/index.md>) of the conversation. `null` for a call. |
+| `items[].number` | string | The caller. |
+| `items[].service` | string | The service URN of a call, or the emergency number of a text. |
+| `items[].text` | string | The first 160 characters of the first text. |
+| `items[].located` | boolean | The call came with a location. |
+| `items[].waiting_since` | string | When the call arrived, the first text arrived, or the call was abandoned or ended. |
+
+`abandoned[]` has the same fields as `items[]`.
+
+### Sample Response
+
+```
+{
+    "result": {
+        "version": 42,
+        "now": "2026-12-01T12:00:12.000Z",
+        "warning_after_seconds": 15,
+        "available": 2,
+        "items": [
+            {
+                "kind": "call",
+                "incident_id": "urn:emergency:uid:incidentid:01M8Y7C5PM7FKCY9P1VEKRJMB1:psap.example.org",
+                "call_id": 12,
+                "text_id": null,
+                "number": "+15551230001",
+                "service": "urn:service:sos",
+                "text": "",
+                "located": true,
+                "waiting_since": "2026-12-01T12:00:04.000Z"
+            }
+        ],
+        "abandoned": []
+    }
+}
+```
+
+## Get the Queue Settings
+
+Returns when a waiting emergency is waiting too long.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/queue/settings` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `warning_after_seconds` | integer | Seconds after which a waiting emergency is waiting too long. Default: `15`, the NENA-STA-020.2 answer target. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "warning_after_seconds": 15
+    }
+}
+```
+
+## Update the Queue Settings
+
+Sets when a waiting emergency is waiting too long.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/queue/settings` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `warning_after_seconds` | integer | Yes | From 5 to 300. |
+
+### Sample Request
+
+```
+{
+    "warning_after_seconds": 20
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "warning_after_seconds": 20
+    }
+}
+```
+
+# SIP Trunks
+
+The networks Ella PSAP accepts emergency calls from, over [SIP](<https://docs.ellanetworks.com/psap/reference/sip/index.md>).
+
+## List SIP Trunks
+
+Returns the SIP trunks that Ella PSAP accepts emergency calls from.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/sip-trunks` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `items` | array | The SIP trunks, by name. |
+| `items[].name` | string | Name of the trunk. |
+| `items[].enabled` | boolean | Whether Ella PSAP accepts requests from the trunk. |
+| `items[].inbound_cidrs` | array | The networks the trunk's requests come from, in CIDR notation. |
+| `items[].callback_uri` | string | The SIP URI that callbacks are sent to. Empty when the trunk places no callbacks. |
+| `items[].callback_number` | string | The number that callbacks come from. Empty when none. |
+| `items[].smsc` | string | The [SMSC](<https://docs.ellanetworks.com/psap/reference/api/smscs/index.md>) that texts to the trunk's callers go through. Empty when none. |
+| `items[].created_at` | string | Time the trunk was added. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "items": [
+            {
+                "name": "ella-ims",
+                "enabled": true,
+                "inbound_cidrs": ["10.90.3.0/24"],
+                "callback_uri": "sip:10.90.3.2:5060",
+                "callback_number": "+16135550100",
+    "smsc": "ella-smsc",
+                "smsc": "ella-smsc",
+                "created_at": "2026-12-01T12:00:00.000Z"
+            }
+        ]
+    }
+}
+```
+
+## Add a SIP Trunk
+
+Adds a SIP trunk that Ella PSAP accepts emergency calls from.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/sip-trunks` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | string | Yes | 1 to 63 lowercase letters, digits and inner hyphens. |
+| `enabled` | boolean | No | Default: `true`. |
+| `inbound_cidrs` | array | Yes | 1 to 16 distinct networks in CIDR notation. |
+| `callback_uri` | string | No | A `sip:` or `sips:` URI with no user part, such as `sip:10.90.3.2:5060`. Default empty. |
+| `callback_number` | string | No | A number in international format, such as `+16135550100`. Default empty. |
+| `smsc` | string | No | The name of an [SMSC](<https://docs.ellanetworks.com/psap/reference/api/smscs/index.md>). Default empty. |
+
+### Sample Request
+
+```
+{
+    "name": "ella-ims",
+    "inbound_cidrs": ["10.90.3.0/24"],
+    "callback_uri": "sip:10.90.3.2:5060",
+    "callback_number": "+16135550100",
+    "smsc": "ella-smsc"
+}
+```
+
+## Get a SIP Trunk
+
+Returns one SIP trunk and the addresses it accepts calls from.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/sip-trunks/{name}` |
+
+## Update a SIP Trunk
+
+Changes the settings of a SIP trunk.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/sip-trunks/{name}` |
+
+The request body is as in [Add a SIP Trunk](<#add-a-sip-trunk>).
+
+## Delete a SIP Trunk
+
+Deletes a SIP trunk, so Ella PSAP stops accepting new calls from it.
+
+| Method | Path |
+| --- | --- |
+| DELETE | `/api/v1/sip-trunks/{name}` |
+
+# SMSCs
+
+SMSCs that deliver emergency texts and AML to Ella PSAP over SMPP.
+
+## List SMSCs
+
+Returns every SMSC, with its accounts and sessions.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/smscs` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `items` | array | The SMSCs, by name. |
+| `items[].name` | string | Name of the SMSC. |
+| `items[].enabled` | boolean | Whether Ella PSAP binds. |
+| `items[].addresses` | array | `host:port` of each SMSC node. |
+| `items[].texts` | object | The account of the SMSC's emergency text service: `system_id`, and `password` as stored. |
+| `items[].aml` | object | The account of the SMSC's AML service: `system_id` and `password`. `null` when the SMSC sends no AML. |
+| `items[].tls` | object | See [TLS](<#tls>). |
+| `items[].sessions` | array | One session per account and address. See [Sessions](<#sessions>). Empty when the SMSC is disabled. |
+| `items[].created_at` | string | Time the SMSC was added. |
+
+### TLS
+
+The TLS settings of an SMSC.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `enabled` | boolean | TLS from the first octet. |
+| `server_name` | string | Name the SMSC's certificate must have. Empty for the host of each address. |
+| `ca_certificate` | string | PEM certificates that sign the SMSC's certificate. Empty for the system's. |
+| `certificate` | string | PEM client certificate chain, for mutual TLS. |
+| `key` | string | PEM private key of the client certificate. |
+| `insecure_skip_verify` | boolean | Accept any certificate from the SMSC. |
+
+### Sessions
+
+One SMPP session to the SMSC.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `account` | string | `texts` or `aml`. |
+| `address` | string | The SMSC node. |
+| `status` | string | `connecting`, `bound` or `disconnected`. |
+| `since` | string | Time of the last change of status. |
+| `smsc_system_id` | string | The `system_id` in the SMSC's bind response. Empty unless bound. |
+| `last_error` | string | Why the last session failed, or the last bind was refused. |
+| `last_error_at` | string | Time of `last_error`. `null` when there was none. |
+| `next_attempt` | string | When Ella PSAP binds again, while disconnected. `null` otherwise. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "items": [
+            {
+                "name": "ella-smsc",
+                "enabled": true,
+                "addresses": ["10.90.3.5:2775"],
+                "texts": {"system_id": "tcc", "password": "secret"},
+                "aml": null,
+                "tls": {
+                    "enabled": false,
+                    "server_name": "",
+                    "ca_certificate": "",
+                    "certificate": "",
+                    "key": "",
+                    "insecure_skip_verify": false
+                },
+                "sessions": [
+                    {
+                        "account": "texts",
+                        "address": "10.90.3.5:2775",
+                        "status": "bound",
+                        "since": "2026-12-01T12:00:01.204Z",
+                        "smsc_system_id": "EllaSMSC",
+                        "last_error": "",
+                        "last_error_at": null,
+                        "next_attempt": null
+                    }
+                ],
+                "created_at": "2026-12-01T12:00:00.000Z"
+            }
+        ]
+    }
+}
+```
+
+## Add an SMSC
+
+Adds an SMSC that Ella PSAP receives emergency texts and AML from.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/smscs` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | string | Yes | 1 to 63 lowercase letters, digits and inner hyphens. |
+| `enabled` | boolean | No | Default: `true`. |
+| `addresses` | array | Yes | 1 to 8 `host:port`. |
+| `texts.system_id` | string | Yes | 1 to 15 printable ASCII characters. |
+| `texts.password` | string | No | 0 to 8 printable ASCII characters. Default: empty. |
+| `aml` | object | No | `system_id` and `password`, as for `texts`. Default: `null`. |
+| `tls` | object | No | As in [TLS](<#tls>). `certificate` and `key` are set together. Default: off. |
+
+## Get an SMSC
+
+Returns one SMSC with its connection state.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/smscs/{name}` |
+
+## Update an SMSC
+
+Changes the settings of an SMSC, and reconnects to it.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/smscs/{name}` |
+
+The request body is as in [Add an SMSC](<#add-an-smsc>).
+
+## Delete an SMSC
+
+Disconnects from an SMSC and deletes it.
+
+| Method | Path |
+| --- | --- |
+| DELETE | `/api/v1/smscs/{name}` |
+
+# Status
+
+The version and health of Ella PSAP.
+
+## Get the Status
+
+Returns the version of Ella PSAP, and whether it is initialized.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/status` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `version` | string | Version. |
+| `revision` | string | Git commit of the build. Empty in development builds. |
+| `initialized` | boolean | Whether the first user exists. Until then, [initialize](<https://docs.ellanetworks.com/psap/reference/api/initialize/index.md>) creates it. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "version": "v0.0.1",
+        "revision": "",
+        "initialized": true
+    }
+}
+```
+
+## Check Liveness
+
+Returns whether the Ella PSAP process is running.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/livez` |
+
+## Check Readiness
+
+Returns whether Ella PSAP is ready to receive traffic.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/readyz` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `ready` | boolean | Whether every check passes. |
+| `checks` | array | The result of each check. |
+| `checks[].name` | string | The name of the check. |
+| `checks[].ok` | boolean | Whether the check passes. |
+| `checks[].detail` | string | Why the check fails. Empty when it passes. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "ready": true,
+        "checks": [
+            {
+                "name": "database",
+                "ok": true,
+                "detail": ""
+            }
+        ]
+    }
+}
+```
+
+# Texts
+
+Emergency texts received from the SMSCs, and the texts Ella PSAP sends, each in an [incident](<https://docs.ellanetworks.com/psap/reference/api/incidents/index.md>).
+
+## List Texts
+
+Returns the emergency texts received and the replies sent.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/texts` |
+
+### Query Parameters
+
+| Name | Description |
+| --- | --- |
+| `incident` | Only the texts of the incident with this ID. |
+| `number` | Only texts from or to this phone. |
+| `direction` | `in` or `out`. |
+| `after` | Only texts with a greater `id`. |
+| `limit` | 1 to 500. Default: `100`. |
+| `order` | `asc`, oldest first, or `desc`, newest first. Default: `asc`. |
+| `wait` | Seconds, 0 to 30, to wait for a matching text when there is none yet. On timeout, `items` is empty. Default: `0`. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `items` | array | The texts. |
+| `items[].id` | integer | ID of the text. |
+| `items[].incident_id` | string | The ID of the [incident](<https://docs.ellanetworks.com/psap/reference/api/incidents/index.md>) of the text. |
+| `items[].direction` | string | `in`: from the phone. `out`: to the phone. |
+| `items[].number` | string | The phone. |
+| `items[].emergency_number` | string | The emergency number: the destination of a received text, the source of a sent one. |
+| `items[].smsc` | string | The SMSC. |
+| `items[].encoding` | string | `gsm7`, `ucs2`, `ascii`, `latin1` or `binary`. |
+| `items[].text` | string | The text. Empty for `binary`. |
+| `items[].status` | string | Received: `received` or `incomplete`. Sent: `sending`, `sent`, `delivered` or `failed`. |
+| `items[].error` | string | Why the text failed, or could not be decoded. |
+| `items[].parts` | array | For a sent text, each part: `part`, `message_id`, `status` and `error`. Empty for a received text. |
+| `items[].pdus` | array | The `deliver_sm` or `submit_sm` of each part. See [PDU](<#pdu>). |
+| `items[].created_at` | string | Time the text was received or sent. |
+| `items[].updated_at` | string | Time of the last change of status. |
+
+### PDU
+
+The fields of one `deliver_sm` or `submit_sm`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `command` | string | `deliver_sm` or `submit_sm`. |
+| `source`, `destination` | object | `ton`, `npi` and `addr`. |
+| `esm_class`, `protocol_id`, `priority_flag`, `registered_delivery`, `data_coding` | integer | As in the PDU. |
+| `user_data` | string | `short_message`, or `message_payload`, in hexadecimal. |
+| `user_message_reference`, `sar_msg_ref_num`, `sar_total_segments`, `sar_segment_seqnum`, `source_port`, `destination_port` | integer | The optional parameter, or `null`. |
+| `peer` | string | The SMSC node the `deliver_sm` came from. Empty for a `submit_sm`. |
+| `message_id` | string | Empty. The `message_id` of each sent part is in `parts`. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "items": [
+            {
+                "id": 1,
+                "incident_id": "urn:emergency:uid:incidentid:01M8Y7C5PM7FKCY9P1VEKRJMB1:psap.example.org",
+                "direction": "in",
+                "number": "15551230001",
+                "emergency_number": "911",
+                "smsc": "ella-smsc",
+                "encoding": "gsm7",
+                "text": "Help, someone broke into my house.",
+                "status": "received",
+                "error": "",
+                "parts": [],
+                "pdus": [
+                    {
+                        "command": "deliver_sm",
+                        "source": {"ton": 1, "npi": 1, "addr": "15551230001"},
+                        "destination": {"ton": 0, "npi": 1, "addr": "911"},
+                        "esm_class": 0,
+                        "protocol_id": 0,
+                        "priority_flag": 3,
+                        "registered_delivery": 0,
+                        "data_coding": 0,
+                        "user_data": "48656c702c...",
+                        "user_message_reference": 12,
+                        "sar_msg_ref_num": null,
+                        "sar_total_segments": null,
+                        "sar_segment_seqnum": null,
+                        "source_port": null,
+                        "destination_port": null,
+                        "peer": "10.90.3.5:2775",
+                        "message_id": ""
+                    }
+                ],
+                "created_at": "2026-12-01T12:00:00.000Z",
+                "updated_at": "2026-12-01T12:00:00.000Z"
+            }
+        ]
+    }
+}
+```
+
+## Get a Text
+
+Returns one text with its delivery state.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/texts/{id}` |
+
+## Send a Text
+
+Sends a text to a phone through an SMSC, in an open incident.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/texts` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `incident_id` | string | No | The ID of the open incident of the text. Default: the open incident with texts to or from `to`, else a new incident. |
+| `to` | string | Yes | The phone: 1 to 20 digits. |
+| `text` | string | Yes | 1 to 10000 characters. |
+| `from` | string | No | 1 to 20 digits. Default: the `number` of the latest text from `to`, else the `callback_number` of the [SIP trunk](<https://docs.ellanetworks.com/psap/reference/api/sip_trunks/index.md>) of the incident's latest emergency call. Required when there is neither. |
+| `smsc` | string | No | Default: the SMSC of the latest text from `to`, else of the latest AML report from `to`, else the `smsc` of the [SIP trunk](<https://docs.ellanetworks.com/psap/reference/api/sip_trunks/index.md>) of the incident's latest emergency call, else the only enabled SMSC with a bound texts session. |
+
+## Count Texts
+
+Returns how many texts were received and sent.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/texts/counts` |
+
+### Query Parameters
+
+| Name | Description |
+| --- | --- |
+| `since` | RFC 3339 time. Default: 24 hours ago. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `since` | string | Start of the count. |
+| `received` | integer | Texts from phones, without AML. |
+| `sent` | integer | Texts to phones. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "since": "2026-11-30T12:00:00Z",
+        "received": 4,
+        "sent": 2
+    }
+}
+```
+
+# Users
+
+The users of Ella PSAP and their API tokens. Paths under `/api/v1/users/me` act on the user of the token. The others require Admin, and an access token rather than an API token.
+
+## Get My User
+
+Returns the logged-in user and their role.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/users/me` |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `email` | string | Email address. |
+| `role_id` | int | `1`, `2` or `3`. See [roles](<https://docs.ellanetworks.com/psap/reference/api/index.md#roles>). |
+| `password_set` | boolean | The user has a password. |
+| `oidc_linked` | boolean | The user is linked to an account at the current [identity provider](<https://docs.ellanetworks.com/psap/reference/api/oidc/index.md>). |
+| `available` | boolean | Emergencies ring for the user. See [call takers](<https://docs.ellanetworks.com/psap/reference/api/call_takers/index.md>). |
+
+The other paths that return users return the same fields.
+
+### Sample Response
+
+```
+{
+    "result": {
+        "email": "admin@example.com",
+        "role_id": 1,
+        "password_set": true,
+        "oidc_linked": false,
+        "available": true
+    }
+}
+```
+
+## Update My Password
+
+Changes the password of the logged-in user, and ends their other sessions.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/users/me/password` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `current_password` | string | Yes | Current password. |
+| `password` | string | Yes | New password, 8 to 72 bytes. |
+
+### Sample Request
+
+```
+{
+    "current_password": "correct horse",
+    "password": "correct horse battery"
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "Password updated successfully"
+    }
+}
+```
+
+## Update My Availability
+
+Sets whether emergencies ring for the logged-in user.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/users/me/availability` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `available` | boolean | Yes | `true`: emergencies ring for the user. |
+
+### Sample Request
+
+```
+{
+    "available": false
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "email": "taker@example.com",
+        "role_id": 2,
+        "password_set": true,
+        "oidc_linked": false,
+        "available": false
+    }
+}
+```
+
+## List Users
+
+Returns the users of Ella PSAP and their roles.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/users` |
+
+### Query Parameters
+
+| Name | In | Type | Default | Allowed | Description |
+| --- | --- | --- | --- | --- | --- |
+| `page` | query | int | `1` | `>= 1` | 1-based page index. |
+| `per_page` | query | int | `25` | `1…100` | Number of items per page. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "items": [
+            {
+                "email": "admin@example.com",
+                "role_id": 1,
+                "password_set": true,
+                "oidc_linked": false,
+                "available": true
+            },
+            {
+                "email": "taker@example.com",
+                "role_id": 2,
+                "password_set": true,
+                "oidc_linked": false,
+                "available": true
+            }
+        ],
+        "page": 1,
+        "per_page": 25,
+        "total_count": 3
+    }
+}
+```
+
+## Create a User
+
+Creates a user with an email, a password and a role.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/users` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `email` | string | Yes | Email address. ASCII letters are stored in lower case. |
+| `password` | string | No | Empty, or 8 to 72 bytes. Empty or without it, the user logs in only through the [identity provider](<https://docs.ellanetworks.com/psap/reference/api/oidc/index.md>). Not allowed for a Dispatch System. |
+| `role_id` | int | Yes | `1`, `2` or `3`. See [roles](<https://docs.ellanetworks.com/psap/reference/api/index.md#roles>). |
+
+### Sample Request
+
+```
+{
+    "email": "taker@example.com",
+    "password": "another horse",
+    "role_id": 2
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "User created successfully"
+    }
+}
+```
+
+## Get a User
+
+Returns one user and their role.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/users/{email}` |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "email": "taker@example.com",
+        "role_id": 2,
+        "password_set": true,
+        "oidc_linked": false,
+        "available": true
+    }
+}
+```
+
+## Update a User
+
+Changes the role of a user. A new role ends their sessions and deletes their API tokens.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/users/{email}` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `role_id` | int | Yes | `1`, `2` or `3`. |
+
+### Sample Request
+
+```
+{
+    "role_id": 1
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "User updated successfully"
+    }
+}
+```
+
+## Update a User's Availability
+
+Sets whether emergencies ring for a user.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/users/{email}/availability` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `available` | boolean | Yes | `true`: emergencies ring for the user. |
+
+### Sample Request
+
+```
+{
+    "available": false
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "email": "taker@example.com",
+        "role_id": 2,
+        "password_set": true,
+        "oidc_linked": false,
+        "available": false
+    }
+}
+```
+
+## Update a User's Password
+
+Sets a new password for a user, and ends their sessions.
+
+| Method | Path |
+| --- | --- |
+| PUT | `/api/v1/users/{email}/password` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `password` | string | Yes | 8 to 72 bytes. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "Password updated successfully"
+    }
+}
+```
+
+## Remove a User's Password
+
+Removes a user's password, so they can log in only through the identity provider.
+
+| Method | Path |
+| --- | --- |
+| DELETE | `/api/v1/users/{email}/password` |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "Password removed successfully"
+    }
+}
+```
+
+## Unlink a User
+
+Unlinks a user from their account at the identity provider.
+
+| Method | Path |
+| --- | --- |
+| DELETE | `/api/v1/users/{email}/oidc` |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "User unlinked successfully"
+    }
+}
+```
+
+## Delete a User
+
+Deletes a user with their sessions and API tokens.
+
+| Method | Path |
+| --- | --- |
+| DELETE | `/api/v1/users/{email}` |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "User deleted successfully"
+    }
+}
+```
+
+## Create an API Token
+
+Creates an API token for an admin or a dispatch system, and returns it the only time it is shown.
+
+| Method | Path |
+| --- | --- |
+| POST | `/api/v1/users/me/api-tokens` |
+| POST | `/api/v1/users/{email}/api-tokens` |
+
+### Request Body
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | string | Yes | 3 to 50 characters, unique among the user's tokens. |
+| `expires_at` | string | No | RFC 3339 time in the future. Without it, the token does not expire. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `token` | string | `ellapsap_`, the token identifier, `_` and the secret. |
+
+### Sample Request
+
+```
+{
+    "name": "Prometheus scraper",
+    "expires_at": "2027-11-13T00:00:00Z"
+}
+```
+
+### Sample Response
+
+```
+{
+    "result": {
+        "token": "ellapsap_95Q0Y4lBtx2O_FAPT4VAIG3XDCT2V3D2LTEEYCS"
+    }
+}
+```
+
+## List API Tokens
+
+Returns the user's API tokens, without their secret.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/users/me/api-tokens` |
+| GET | `/api/v1/users/{email}/api-tokens` |
+
+### Query Parameters
+
+| Name | In | Type | Default | Allowed | Description |
+| --- | --- | --- | --- | --- | --- |
+| `page` | query | int | `1` | `>= 1` | 1-based page index. |
+| `per_page` | query | int | `25` | `1…100` | Number of items per page. |
+
+### Response Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | Token identifier: the part of the token between `ellapsap_` and the next `_`. |
+| `name` | string | Name. |
+| `created_at` | string | Creation time. |
+| `expires_at` | string | Expiry time. Absent for a token that does not expire. |
+| `last_used_at` | string | Time of the last use, updated at most once a minute. Absent for a token never used. |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "items": [
+            {
+                "id": "95Q0Y4lBtx2O",
+                "name": "Prometheus scraper",
+                "created_at": "2026-11-13T16:30:39.168Z",
+                "expires_at": "2027-11-13T00:00:00.000Z",
+                "last_used_at": "2026-11-13T16:30:55.267Z"
+            }
+        ],
+        "page": 1,
+        "per_page": 25,
+        "total_count": 1
+    }
+}
+```
+
+## Delete an API Token
+
+Deletes one of the user's API tokens, which stops working at once.
+
+| Method | Path |
+| --- | --- |
+| DELETE | `/api/v1/users/me/api-tokens/{id}` |
+| DELETE | `/api/v1/users/{email}/api-tokens/{id}` |
+
+### Sample Response
+
+```
+{
+    "result": {
+        "message": "API token deleted successfully"
+    }
+}
+```
+
+# Configuration File
+
+A YAML file, passed with `--config`. Unknown keys are rejected. Changes take effect on restart. The SMSCs, the SIP trunks and the retention are in the database, and set with the UI or the API.
+
+## Parameters
+
+Every key of the configuration file.
+
+- `element_id` (string, optional): The domain name of this PSAP, such as `psap.example.org`. It ends the ID of each [incident](<https://docs.ellanetworks.com/psap/reference/api/incidents/index.md>). Default: the host name, if fully qualified.
+- `agency_id` (string, optional): The domain name of the agency that runs this PSAP, such as `psap.example.org`. It identifies the agency and its call takers in the [incident data](<https://docs.ellanetworks.com/psap/reference/api/incident_data/index.md>) shared with other agencies. Default: `element_id`.
+- `logging` (object, optional): The logging configuration.
+
+  - `level` (string, optional): The log level: `debug`, `info`, `warn`, or `error`. Default `info`.
+- `db` (object): The database configuration.
+
+  - `path` (string): The path to the SQLite database file.
+- `api` (object, optional): The HTTP API and UI.
+
+  - `address` (string, optional): The IP address to listen on. Default `0.0.0.0`.
+  - `port` (int, optional): The TCP port to listen on. Default `5040`.
+  - `tls` (object, optional): Serve over HTTPS, TLS 1.2 or later. Default: plain HTTP.
+
+    - `cert` (string): The path to the PEM certificate chain, the server's certificate first.
+    - `key` (string): The path to the PEM private key.
+- `sip` (object, optional): Receive emergency calls over [SIP](<https://docs.ellanetworks.com/psap/reference/sip/index.md>). Default: no SIP.
+
+  - `name` (string): A network interface. Ella PSAP listens on its addresses, read at startup. Set `name` or `addresses`, not both.
+  - `addresses` (list of strings): The IP addresses to listen on, each over UDP and TCP. One or more, no wildcard. The first is the address in `Contact`.
+  - `port` (int, optional): The UDP and TCP port. Default `5060`.
+  - `tls` (object, optional): Also listen over TLS. Default: no TLS.
+
+    - `port` (int, optional): The TLS port. Default `5061`. Differs from `port`.
+    - `cert` (string): The path to the PEM certificate chain.
+    - `key` (string): The path to the PEM private key.
+    - `ca` (string, optional): The path to PEM certificates that sign the clients' certificates. When set, every client presents a certificate.
+- `media` (object, optional): The audio of answered calls. Used only with `sip`.
+
+  - `rtp` (object, optional): The RTP and RTCP ports for the callers' audio, on the SIP addresses: an even RTP port and the RTCP port above it, per call.
+
+    - `min_port` (int, optional): The lowest port, even, from 1024. Default `20000`.
+    - `max_port` (int, optional): The highest port, above `min_port`. Default `20999`.
+  - `webrtc` (object, optional): The call takers' audio, from their browsers.
+
+    - `port` (int, optional): The UDP port, on every address, outside the `rtp` range. Default `5041`.
+    - `addresses` (list of strings, optional): The IP addresses that browsers reach Ella PSAP at, such as the public address in front of a NAT. Default: the addresses of the host.
+- `telemetry` (object, optional): The [traces](<https://docs.ellanetworks.com/psap/reference/observability/index.md#traces>).
+
+  - `enabled` (boolean, optional): Export traces. Default `false`.
+  - `otlp_endpoint` (string): The `host:port` of an OTLP/gRPC collector, over plain gRPC. Required when `enabled` is `true`.
+- `map` (object, optional): The tile server of the maps. Default: the public OpenStreetMap server.
+
+  - `tile_url` (string, optional): A tile URL template with `{z}`, `{x}` and `{y}`, such as `https://tiles.example.org/{z}/{x}/{y}.png?key=…`.
+  - `attribution` (string): The text shown on the maps, as the provider's licence requires. HTML links allowed. Required with `tile_url`.
+  - `max_zoom` (int, optional): The highest zoom level the server provides, 1 to 24. Default `19`.
+
+## Example
+
+A configuration file with every key set.
+
+```
+element_id: psap.example.org
+logging:
+  level: info
+db:
+  path: /var/lib/psap/psap.db
+api:
+  address: 0.0.0.0
+  port: 5040
+  tls:
+    cert: /etc/psap/api.pem
+    key: /etc/psap/api.key
+sip:
+  addresses:
+    - 10.90.3.10
+  port: 5060
+  tls:
+    port: 5061
+    cert: /etc/psap/sip.pem
+    key: /etc/psap/sip.key
+    ca: /etc/psap/ims-ca.pem
+media:
+  rtp:
+    min_port: 20000
+    max_port: 20999
+  webrtc:
+    port: 5041
+    addresses:
+      - 203.0.113.10
+telemetry:
+  enabled: true
+  otlp_endpoint: localhost:4317
+```
+
+# Connectivity
+
+The network connections Ella PSAP accepts and opens.
+
+## Inbound
+
+Connections Ella PSAP accepts.
+
+| Port | Protocol | Purpose | Set by |
+| --- | --- | --- | --- |
+| 5040 | TCP (HTTP or HTTPS) | API and UI | `api.port` in the [configuration file](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>) |
+| 5060 | UDP and TCP (SIP) | Emergency calls from the [SIP trunks](<https://docs.ellanetworks.com/psap/reference/api/sip_trunks/index.md>) | `sip.port` in the [configuration file](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>) |
+| 5061 | TCP (SIP over TLS) | Emergency calls from the SIP trunks | `sip.tls.port` in the [configuration file](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>) |
+| 5041 | UDP (WebRTC: ICE, DTLS-SRTP) | The call takers' audio, from their browsers | `media.webrtc.port` in the [configuration file](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>) |
+| 20000 to 20999 | UDP (RTP and RTCP) | The callers' audio, from the media gateways or phones in the SIP trunks' SDP | `media.rtp` in the [configuration file](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>) |
+
+## Outbound
+
+Connections Ella PSAP opens.
+
+| Destination | Protocol | Purpose | Set by |
+| --- | --- | --- | --- |
+| Each address of each SMSC | SMPP 3.4 over TCP, or over TLS from the first octet | Receive emergency texts and AML, send replies | The [SMSCs](<https://docs.ellanetworks.com/psap/reference/api/smscs/index.md>) |
+
+The call takers' browsers load the map tiles directly from the tile server, over HTTPS, set by `map` in the [configuration file](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>).
+
+# Incident Codes
+
+The incident types and dispositions a call taker can give an incident.
+
+## Incident Types
+
+The incident types are the EIDO-IncidentType-Common registry of NENA-STA-021.1b section 3.2, adopted from APCO ANS 2.103.2-2019.
+
+| Code | Description |
+| --- | --- |
+| `NONEMERG` | Not an emergency |
+| `911H` | 9-1-1 Hang Up |
+| `911OPN` | 9-1-1 Open Line |
+| `ABDOM` | Abdominal Pain or Problems |
+| `ABDUCTF` | Abduction Family |
+| `ABDUCTNF` | Abduction Non-Family |
+| `ABUSE` | Abuse |
+| `ACCIND` | Industrial Accident |
+| `ACTSHOOT` | Active Shooter |
+| `ADMIN` | Administrative |
+| `AIR` | Aircraft Related Incidents |
+| `AIRINC` | Airport Incident (not Aircraft) |
+| `ALIEN` | Immigration |
+| `ALLERGIC` | Allergic Reaction, Insect Stings |
+| `ALMA` | Alarm Audible |
+| `ALMB` | Commercial Alarm |
+| `ALMH` | Panic/Duress/Hold Up Alarm |
+| `ALMR` | Resdential Alarm |
+| `ALRBA` | Burglar Alarm-Audible |
+| `ALRBOX` | Box Alarm |
+| `ALRBS` | Burglar Alarm - Silent |
+| `ALRCO` | Carbon Monoxide |
+| `ALRCO2` | Fire Alarm - CO2 |
+| `ALRDEFIB` | Automated Implantable Cardiac Defibrillator (AICD) Alarm or Event |
+| `ALRF` | Generic Fire Alarm |
+| `ALRGAS` | Fire Alarm - Gas |
+| `ALRHEAT` | Fire Alarm - Heat |
+| `ALRKPAD` | Fire Alarm - Keypad |
+| `ALRMED` | Medical Alarm |
+| `ALRNGAS` | Fire Alarm - Natural Gas |
+| `ALRPANA` | Panic Alarm Audible |
+| `ALRPANS` | Panic Alarm Silent |
+| `ALRPROPN` | Fire Alarm - Propane |
+| `ALRPULL` | Fire Alarm - Pull Station |
+| `ALRROBA` | Robbery Alarm Audible |
+| `ALRROBS` | Robbery Alarm Silent |
+| `ALRU` | Alarm Unknown |
+| `ALRVEH` | Vehicle Alarm |
+| `ALRWTR` | Fire Alarm - Water Flow |
+| `ALS` | Advanced Life Support Incident |
+| `ANIMAL` | Animal |
+| `ASSAULT` | With or Without Injury |
+| `ASSIST` | Assist to Other Agency or Request for Manpower |
+| `ATL` | ATL |
+| `BACK` | Non-Traumatic |
+| `BARICADE` | Barricaded |
+| `BIO` | Biological Threat |
+| `BITE` | Animal Bites or Attack by an Animal |
+| `BLDCLPSE` | Collapsed Building Includes Technical Rescue Incidents |
+| `BLEEDING` | Includes Rectal, Vaginal, Non-Traumatic |
+| `BLS` | Basic Life Support Incident |
+| `BOMB` | Bomb Threat Or Investigation |
+| `BRGCLPSE` | Bridge Collapse |
+| `BURGLARY` | Burglary |
+| `BURN` | Burns |
+| `CARDIAC` | Cardiac Related Event, Heart Attack, Chest Pain |
+| `CARJACK` | Carjack |
+| `CDX` | Civil Dispute |
+| `CHEMICAL` | Includes Chemical and Environmental Incidents |
+| `CHESPAIN` | Chest Pain Non-Cardiac |
+| `CHOKE` | Choking |
+| `CITASST` | Public Assistance, Citizen Standby, Public Service |
+| `CIVDIS` | Civil Disobedience |
+| `CIVIL` | Civil |
+| `CNTRFT` | Counterfeit Money |
+| `COURT` | Court Order Serve |
+| `CRIMPS` | Impersonation |
+| `CRIMTRAF` | Criminal Traffic |
+| `CRWD` | Large, Rowdy Crowd |
+| `CU1` | Civil Unrest Violent |
+| `CU2` | Civil Unrest Non-Violent |
+| `CU3` | Civil Unrest Information |
+| `CURFEW` | Curfew Violation |
+| `CUST` | Custodial Issues |
+| `DEATH` | Obvious Death, Found Body |
+| `DEATHNTF` | Death Notification |
+| `DIABETIC` | Diabetic |
+| `DISORD` | Disorderly |
+| `DISVEH` | Disabled Vehicle |
+| `DMPX` | Person Dumping Rubbish, In Progress |
+| `DROWN` | Drowning |
+| `DRUGPAR` | Drug Paraphernalia |
+| `DRUGS` | Drugs |
+| `DUI` | DUI |
+| `DVA` | Domestic Violent |
+| `DVNA` | Domestic Non-Violent |
+| `EDP` | EDP, Emotional Disturbance, Abnormal Behavior |
+| `ELEC` | Includes Struck By Lightning |
+| `ELECHZD` | Electrical Hazard |
+| `ELUDING` | Eluding |
+| `ENTRAP` | Includes Accidental Entrapments and Inaccessible Incidents |
+| `ESCAPE` | Escape |
+| `EXPLOS` | Explosion |
+| `EXPOSURE` | Heat or Cold Exposure |
+| `EXTORT` | Extort |
+| `EYE` | Eye Problems or Injury |
+| `FAIRC` | Fire Aircraft |
+| `FALL` | Fall |
+| `FAM` | Family Offense |
+| `FAPT` | Fire Apartment |
+| `FARSON` | Fire Arson |
+| `FAS` | Felonious Assault - No Suspect |
+| `FASX` | Felonious Assault - Suspect In Area |
+| `FBRUSH` | Includes Trees, Brush, Grass, Controlled Burns with No Structural Exposure, Outdoor Fires |
+| `FELEC` | Fire Electrical, Includes Arcing Wires, Shorted Electrical Equipment, Light Ballast, Transformers. |
+| `FFUEL` | Includes Gas Stations, Fuel Refinery |
+| `FIGHT` | Fight |
+| `FIREWRKS` | Fireworks |
+| `FMARINE` | Fire Marine, Includes Marine Vessels & Boats On Waterways (For Boats On Land Use Fire Vehicle) |
+| `FORCENTR` | Includes Breech, Forcible Entry Required For Structure, Residential Lock Outs |
+| `FOTHER` | Includes Other Types Not Listed |
+| `FRAUD` | Fraud, Bad Checks, ID Theft, Counterfeit Money |
+| `FREPORT` | Response to take Fire Report Only, No Active Fire, Incident Not In Progress |
+| `FSMOKE` | Fire Smoke, Includes Fire Investigations, Smoke Odors No Flames Seen |
+| `FSTRU` | Includes Sheds, Attached Garages, House Fires |
+| `FTRAILER` | Fire Trailer |
+| `FTRAIN` | Any Type of Railway Fire, Locomotive, Rail Car, Passenger Car, Etc. |
+| `FTRASH` | Fire Trash, Refuse Fires, Garbage Cans, Dumpsters |
+| `FTRUCK` | Includes Large Vehicles Such As Rv, Tractor Trailers, Dump Trucks, Buses |
+| `FUNK` | Fire Unknown |
+| `FVEH` | Fire Vehicle |
+| `GASLEAK` | Includes Natural Gas, Liquid Fuel or Propane Leaks |
+| `GASLEAKI` | Gas Leak Inside |
+| `GASLEAKO` | Gas Leak Outside |
+| `HARR` | Harassment |
+| `HATE` | Hate Crime |
+| `HAZ` | Wires Down, Other Natural Hazards |
+| `HAZMAT` | Hazardous Materials Incident Can Include Large Fuel Spill (\>100 Gallons), Chemical, Biological, Radiological or Nuclear |
+| `HEADACHE` | Headache |
+| `HEMRG` | Hemorrhage |
+| `HLP1` | Police/Fire/EMS In Trouble |
+| `HLP2` | Police/Fire/EMS Nonemergency |
+| `HOLD` | Citizen/Security Holding Suspect |
+| `HOMICIDE` | Homicide |
+| `HOSTAGE` | Hostage |
+| `IMP` | Impersonation |
+| `INDECENT` | Indecent |
+| `INFO` | Information |
+| `INTERNET` | Internet Crimes |
+| `INTOX` | Intoxicated |
+| `INVEST` | Investigation |
+| `JUV` | Juvenile Offense |
+| `LARCENY` | Larceny |
+| `LIQUOR` | Liquor Violation |
+| `MAJORINC` | Major Incident |
+| `MAYDAY` | Mayday |
+| `MCI` | MCI - Typically Used As A Code Declared By Incident Command |
+| `MISBOATR` | Missing Boater |
+| `MISCON` | Misconduct |
+| `MNTL` | Mental Person Non-Violent |
+| `MTLV` | Mental Person Violent |
+| `MVA` | Motor Vehicle Accident, No Injury - Can Be Received As Automated Crash Notification |
+| `MVAHR` | Hit & Run |
+| `MVAINJY` | Motor Vehicle Accident With Injury - can be received rs Automated Crash Notification, includes Car, Pedestrian, ATV Accidents |
+| `MVAUNK` | MVA Unk |
+| `MVCP` | Motor Vehicle Collision on Private Property |
+| `NCIC` | NCIC Hit |
+| `NCRASLTWF` | Assault with Weapon |
+| `NCRCPRF` | Medical - Cardiopulmonary Resuscitation |
+| `NCRELEV` | Rescue - Elevator |
+| `NCRFACTR` | Approved, Field Infusion Of Blood Products Necessary For Life-Saving Intervention |
+| `NCRMUAIDF` | Mutual Aid Fire |
+| `NCRNDE` | Notification Event, Local Only, No Units Dispatched |
+| `NCRNONE` | None - No Code Found |
+| `NCRTASKFORCE` | Task Force |
+| `NCRTESTF` | Test Call - Fire |
+| `NCRTRANS` | Transportation Incident, includes Planes, Trains, Subway, Etc. |
+| `NEGLECT` | Neglect |
+| `NOISE` | Noise |
+| `OD` | Overdose - Accidental, Poisoning, Accidental Ingestion |
+| `ODOR` | Odor Investigation - any type |
+| `OPEN` | Unsecure-Bldg |
+| `ORDERV` | Order Violation |
+| `PANDEMIC` | Pandemic Flu or Illness Outbreak, Epidemic |
+| `PARKING` | Parking |
+| `PERFND` | Found Person |
+| `PERMISS` | Missing Person |
+| `PERSUSP` | Suspicious Person |
+| `PERUNCON` | Unconscious Person, includes Fainting and Near Fainting |
+| `PERWANT` | Wanted Person |
+| `PHANDLE` | Panhandling |
+| `PREG` | Pregnancy Problems, Childbirth, Miscarriage |
+| `PROPFND` | Found Property |
+| `PROPLOST` | Lost Property |
+| `PROPSTLN` | Stolen Property |
+| `PROW` | Prowler |
+| `PUBWKS` | Public Works / Utilities |
+| `PURSUIT` | Pursuit |
+| `RADIAT` | Includes Nuclear Incidents |
+| `RECKDRV` | Reckless Driver |
+| `REPO` | Repo |
+| `RESCUE` | Includes Lock-Ins, High Angle Rescue |
+| `RESIST` | Resisting Arrest |
+| `RESP` | Difficulty Breathing, Shortness Of Breath, Respiratory Issue |
+| `RESPARR` | Respiratory Arrest |
+| `ROBBERY` | Robbery |
+| `RUNAWAY` | Runaway |
+| `SAR` | Search And Rescue |
+| `SCH` | School Offense |
+| `SCRM` | Person Screaming |
+| `SEIZURE` | Includes Convulsions |
+| `SEXOFFNS` | Sex Offense |
+| `SHOOT` | Shooting |
+| `SHOPLIFT` | Shoplifting |
+| `SICK` | Sick Person Non-Specific, General Illness, Flu |
+| `SLMP` | Person Slumped In Vehicle |
+| `SMOKING` | Smoking |
+| `SOL` | Solicitors |
+| `STABBING` | Stabbing |
+| `STDBY` | Police, Fire Or EMS |
+| `STKX` | Stalking With Suspect On Scene |
+| `STROKE` | Stroke Or Cerebral Vascular Accident (Cva) |
+| `SUBJSTP` | Subject Stop |
+| `SUICIDE` | Suicide |
+| `SUICTHRT` | Attempt Or Threatening Suicide |
+| `SUSP` | Suspicious Incident,Circumstances, Unknown Problems |
+| `TERROR` | Terrorist Activity |
+| `THAZ` | Traffic Hazard |
+| `THREATS` | Threats |
+| `TOW` | Tow |
+| `TRAIN` | Incidents Other Than Fires or Derailments Related to Trains |
+| `TRAINDRL` | Train Derail |
+| `TRANSFER` | Inter-Facility Transfer, Palliative Care, also Used For Transfer of Apparatus Between Jurisdictions. |
+| `TRAUMA` | Traumatic Injury including Head Injury |
+| `TRAUMAP` | Penetrating Trauma |
+| `TRESPASS` | Trespass |
+| `TROUBLE` | Unknown Type Trouble |
+| `TRUANT` | Truant |
+| `TSTOP` | Traffic Stop |
+| `VAG` | Vagrant/Panhandler |
+| `VANDAL` | Vandalism |
+| `VEHABND` | Abandoned Veh |
+| `VEHASST` | Motorist Assist |
+| `VEHLOCK` | Vehicle Lock Out |
+| `VEHREC` | Recovered Vehicle |
+| `VEHSTLN` | Stolen Vehicle |
+| `VEHSUSP` | Suspicious Vehicle |
+| `VICE` | Vice |
+| `WARRANT` | Search Warrant |
+| `WATER` | All Water Incidents, Diving & Scuba Accidents, Boat/Jet Ski Accident, Water |
+| `WEAPON` | Weapon Violation |
+| `WELFARE` | Man Down Check, Welfare Check |
+| `WILDLIFE` | Wildlife Violations |
+| `WIRES` | Wires Down |
+| `XTRICATE` | Confined Space Rescue, Vehicle Extrication |
+
+## Dispositions
+
+The dispositions are Ella PSAP's own, each with the closest code of the EIDO-CommonDispositionCode registry (APCO ANS 1.111.2-2018).
+
+| Code | Description | APCO |
+| --- | --- | --- |
+| `responders_requested` | Responders requested | 15 |
+| `transferred` | Transferred to another PSAP or agency | 15 |
+| `handled` | Handled by the call taker | 05 |
+| `information` | Information or administrative | 13 |
+| `duplicate` | Duplicate of another incident | 22 |
+| `cancelled` | Cancelled by the caller | 10 |
+| `misdial` | Misdial, no emergency | 13 |
+| `no_contact` | Caller not reached | 13 |
+| `misuse` | Prank or intentional misuse | 13 |
+| `test` | Test call | 13 |
+
+# Reference
+
+This section provides reference material for Ella PSAP, from configuration options to the API and metrics.
+
+- [API](<https://docs.ellanetworks.com/psap/reference/api/index.md>)
+- [Configuration File](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>)
+- [Connectivity](<https://docs.ellanetworks.com/psap/reference/connectivity/index.md>)
+- [Incident Codes](<https://docs.ellanetworks.com/psap/reference/incident_codes/index.md>)
+- [Observability](<https://docs.ellanetworks.com/psap/reference/observability/index.md>)
+- [SIP](<https://docs.ellanetworks.com/psap/reference/sip/index.md>)
+- [SMPP](<https://docs.ellanetworks.com/psap/reference/smpp/index.md>)
+
+# Observability
+
+The logs, metrics, traces and profiles of Ella PSAP.
+
+## Logs
+
+JSON, one object per line, on standard output.
+
+| Field | Present |
+| --- | --- |
+| `ts`, `level`, `msg` | Always. |
+| `trace_id`, `span_id`, `trace_flags` | While a trace is active. |
+| `smsc`, `account`, `smpp` | On the logs of an SMPP session: the SMSC, the account, and the session's own fields. |
+
+### Audit events
+
+Audit events are logs at level `info` with `msg` set to `audit event`.
+
+| Field | Description |
+| --- | --- |
+| `action` | What was done. |
+| `actor` | Email of the user who did it. Empty when unknown. |
+| `ip` | Address the request came from. |
+| `details` | What was done, in words. |
+
+## Metrics
+
+Served at [`GET /api/v1/metrics`](<https://docs.ellanetworks.com/psap/reference/api/metrics/index.md>), with the Go runtime (`go_*`) and process (`process_*`) metrics.
+
+| Metric | Type | Labels | Description |
+| --- | --- | --- | --- |
+| `ellapsap_build_info` | gauge | `version`, `revision`, `branch`, `goversion`, `goos`, `goarch`, `tags` | Always 1. |
+| `ellapsap_api_request_duration_seconds` | histogram | `method`, `route`, `code` | Duration of API requests. Profiles under `/api/v1/pprof/` are left out. |
+| `ellapsap_database_query_duration_seconds` | histogram | `pool` (`read`, `write`) | Duration of database calls. |
+| `ellapsap_database_query_errors_total` | counter | `pool` (`read`, `write`) | Database calls that failed. |
+| `ellapsap_database_storage_bytes` | gauge | `file` (`main`, `wal`) | Size of the database on disk. |
+| `ellapsap_calls_total` | counter | `trunk`, `outcome` (`abandoned`, `ended`) | Emergency calls received, counted when they end. |
+| `ellapsap_callbacks_total` | counter | `trunk`, `outcome` (`ended`, `unanswered`, `failed`) | Callbacks placed, counted when they end. |
+| `ellapsap_texts_total` | counter | `smsc`, `direction` (`in`, `out`) | Texts received and sent. A concatenated text counts once. |
+| `ellapsap_oidc_logins_total` | counter | `outcome` (`success`, or a [login error](<https://docs.ellanetworks.com/psap/reference/api/auth/index.md#errors>)) | Logins through the identity provider. |
+| `ellapsap_aml_reports_total` | counter | `smsc`, `method` (`G`, `W`, `C`, `N`, `other`, or empty when missing) | AML reports received. |
+| `ellapsap_aml_findings_total` | counter | `rule` (`AML-1` to `AML-7`), `severity` (`error`, `warning`) | Findings on AML reports. |
+| `ellapsap_smpp_sessions` | gauge | `smsc`, `account` (`texts`, `aml`), `status` (`connecting`, `bound`, `disconnected`) | SMPP sessions to the SMSCs. |
+
+## Traces
+
+OpenTelemetry traces, exported over OTLP/gRPC to `telemetry.otlp_endpoint` when `telemetry.enabled` is set. The service name is `ella-psap`. Each API request is a span, except `/api/v1/livez`, `/api/v1/readyz`, `/api/v1/metrics` and `/api/v1/pprof/`, with its database calls as child spans. Incoming W3C `traceparent` headers are honoured.
+
+## Profiles
+
+Go runtime profiles under [`/api/v1/pprof/`](<https://docs.ellanetworks.com/psap/reference/api/pprof/index.md>).
+
+# SIP
+
+Ella PSAP receives and answers emergency calls as a SIP user agent server, from the [SIP trunks](<https://docs.ellanetworks.com/psap/reference/api/sip_trunks/index.md>).
+
+## Trunks
+
+Ella PSAP accepts a request only from an address in the `inbound_cidrs` of an enabled SIP trunk. It answers any other request with `403 Forbidden`, and drops an ACK. It trusts `P-Asserted-Identity` only from a trunk.
+
+## INVITE
+
+What Ella PSAP does with an INVITE from a trunk.
+
+| Case | Behaviour |
+| --- | --- |
+| On arrival | Sends `100 Trying`, then `180 Ringing`. |
+| While ringing | Sends `180 Ringing` again every 3 seconds. |
+| `Require: 100rel` | Sends each `180 Ringing` reliably, and answers the PRACK with `200 OK`. When the INVITE has no SDP offer, the first `180 Ringing` carries one (see [Media](<#media>)), and no later response carries another. |
+| Service `urn:service:test.*`, or `urn:service:sos.test` and its sub-services | Answers `404 Not Found`. The call is not recorded. |
+| A call taker answers | Sends `200 OK` with the SDP answer, or with an SDP offer when no offer was exchanged yet. The call becomes `answered`. |
+| CANCEL, or BYE before an answer | Answers `200 OK`, and `487 Request Terminated` to the INVITE. The call becomes `abandoned`. |
+| UPDATE without SDP | Answers `200 OK`. A location in the UPDATE is added to the call's locations. |
+| UPDATE with an SDP offer while the INVITE's offer is unanswered | Answers `500 Server Internal Error` with `Retry-After`. |
+| UPDATE with an SDP offer once the first offer is answered | Answers as for an [answered call](<#answered-calls>). |
+| PRACK missing for 32 seconds | Answers `500 Server Internal Error` to the INVITE. The call becomes `ended`. |
+| Unanswered for 24 hours | Answers `480 Temporarily Unavailable`. The call becomes `ended`. |
+| Shutdown of Ella PSAP | Answers `503 Service Unavailable`. The call becomes `ended`. |
+| The call cannot be recorded | Answers `500 Server Internal Error`. |
+| A body Ella PSAP does not understand | Ignores the body and handles the call. |
+
+Ella PSAP answers INFO, MESSAGE and other methods with `405 Method Not Allowed`.
+
+## Answered calls
+
+What Ella PSAP does once a call taker has answered.
+
+| Case | Behaviour |
+| --- | --- |
+| BYE from the caller | Answers `200 OK`. The call becomes `ended`. |
+| The call taker hangs up | Sends BYE. The call becomes `ended`. |
+| re-INVITE or UPDATE with an SDP offer | Answers `200 OK` with an SDP answer (see [Media](<#media>)), or `488 Not Acceptable Here` with `Warning: 305` when the offer has no audio stream Ella PSAP supports. |
+| re-INVITE without SDP | Answers `200 OK` with its last SDP as an offer, and uses the answer in the ACK. |
+| re-INVITE or UPDATE that refreshes the session | Answers `200 OK` with the last SDP. |
+
+Ella PSAP sends a request inside a call to the top `Route` when it is a loose router, or else to the Request-URI, over the transport that the URI resolves to; a `sips:` Request-URI is sent over TLS.
+
+### Contact
+
+The `Contact` of the responses is the address and port the INVITE arrived on.
+
+| INVITE | `Contact` |
+| --- | --- |
+| Over UDP | `sip:` URI. |
+| Over TCP | `sip:` URI with `transport=tcp`. |
+| Over TLS | `sips:` URI. |
+| `sips:` Request-URI, or a `sips:` top `Record-Route`, over UDP or TCP | `sips:` URI on the TLS port, when `sip.tls` is set. |
+
+## Caller
+
+Where the callback number of a call comes from.
+
+| Source | Callback |
+| --- | --- |
+| A `tel` URI in `P-Asserted-Identity` | The number. |
+| A SIP URI with `user=phone` in `P-Asserted-Identity` | The number in the user part. |
+| Another SIP URI in `P-Asserted-Identity` | The URI. |
+| No `P-Asserted-Identity` | Empty. |
+
+## Incident
+
+Which [incident](<https://docs.ellanetworks.com/psap/reference/api/incidents/index.md>) a call joins, from the `Call-Info` with `purpose=emergency-IncidentId`.
+
+| `Call-Info` | Incident |
+| --- | --- |
+| The URN of an open incident, or of an incident merged into it | That open incident. |
+| The URN of a closed incident, or of an incident merged into it | That incident, reopened. |
+| A URN that Ella PSAP does not know | A new incident with that URN. |
+| A URN that is not `urn:emergency:uid:incidentid:<10 to 32 letters and digits>:<domain>`, or none | A new incident with a URN of Ella PSAP. |
+
+## Location
+
+Where the locations of a call come from.
+
+| Source | Behaviour |
+| --- | --- |
+| `Geolocation` with a `cid` URI | Reads the PIDF-LO body part with that `Content-ID`, at any depth of `multipart/mixed` or `multipart/alternative`. A URI listed twice is read once. |
+| `Geolocation` with another URI | Keeps the URI as a reference. It is not fetched. |
+| An `application/pidf+xml` body part that no `Geolocation` names, at any depth | Reads it. |
+| `loc-src` holding an IP address | Removes it. |
+
+Ella PSAP reads the shapes `Point`, `Polygon`, `Circle`, `Ellipse`, `ArcBand`, `Sphere`, `Ellipsoid` and `Prism`, in 2D (`urn:ogc:def:crs:EPSG::4326`) and 3D (`urn:ogc:def:crs:EPSG::4979`). It reads every civic address, each with its language. It logs an element it cannot read and skips it.
+
+## Media
+
+Ella PSAP exchanges audio with the caller over RTP, and with the call taker's browser over WebRTC.
+
+| Codec | Payload format |
+| --- | --- |
+| AMR (AMR-NB), the first choice | RTP payload format of RFC 4867, octet-aligned or bandwidth-efficient, with `crc` and `robust-sorting` as offered. All eight modes, at 12.2 kbit/s unless `mode-set` or the caller's mode request asks for less. |
+| PCMU | G.711 µ-law. |
+| PCMA | G.711 A-law. |
+
+An SDP answer from Ella PSAP:
+
+- accepts the first `RTP/AVP` audio stream with a supported codec, and refuses every other stream with port 0, such as video, real-time text, or audio over SRTP (`RTP/SAVP`, `RTP/SAVPF`, `UDP/TLS/RTP/SAVPF`);
+- takes the first payload type of the offer that it supports: AMR without `interleaving` or more than one channel, PCMU or PCMA;
+- keeps `octet-align`, `mode-set`, `crc`, `robust-sorting` and `channels` from the offer, and adds `mode-change-capability=2` and `max-red=0`;
+- follows the offer's `mode-change-period` and `mode-change-neighbor` when it sends;
+- accepts `telephone-event` at 8000 Hz, and ignores the events;
+- asks for 20 ms packets, and sends packets as long as the offer's `ptime`, up to its `maxptime` and 240 ms.
+
+An SDP offer from Ella PSAP lists AMR octet-aligned (96), AMR bandwidth-efficient (97), PCMU (0), PCMA (8) and `telephone-event` (101). Ella PSAP then receives any of them, and sends in the first codec of the answer, at the answer's `ptime`.
+
+What Ella PSAP does with the caller's RTP.
+
+| Case | Behaviour |
+| --- | --- |
+| RTP | Sent to the address and port of the caller's SDP. Received from any source, in any codec of the last answer. |
+| RTCP | Sent and received on the port above each RTP port, or on the caller's `a=rtcp` port. Sender or receiver report with a CNAME every 5 seconds on average, and BYE when the call ends. |
+| Connection address `0.0.0.0` | No RTP sent. |
+| `sendonly` or `inactive` from the caller | No RTP sent. |
+
+Ella PSAP takes the RTP and RTCP ports from `media.rtp` in the [configuration file](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>). It does not support SRTP, AMR-WB or EVS.
+
+A call that offers no supported codec still rings and is recorded, but cannot be answered.
+
+## Callbacks
+
+Ella PSAP calls a caller back through the [SIP trunk](<https://docs.ellanetworks.com/psap/reference/api/sip_trunks/index.md>) the call came through, when the trunk has a `callback_uri` and the callback number is in international format.
+
+| Element | Value |
+| --- | --- |
+| Request-URI and To | `sip:` followed by the callback number, `@` and the host and port of `callback_uri`, with `user=phone` and the other parameters of `callback_uri`. |
+| Destination | The host of `callback_uri`, resolved by RFC 3263. |
+| From | `sip:` followed by the trunk's `callback_number`, `@` and the SIP address, with `user=phone`, or `sip:psap@` and the SIP address when the trunk has no `callback_number`. |
+| `P-Asserted-Identity` | `tel:` followed by the trunk's `callback_number`, when the trunk has one. |
+| `Priority` | `psap-callback` |
+| `Resource-Priority` | `esnet.0` |
+| Body | An SDP offer (see [Media](<#media>)). |
+
+How a callback ends.
+
+| Case | State |
+| --- | --- |
+| `200 OK`, then BYE from either side | `ended` |
+| `408`, `480`, `486`, `487`, `600` or `603` | `unanswered` |
+| No answer within 60 seconds | Ella PSAP sends CANCEL. `unanswered` |
+| The call taker hangs up before an answer | Ella PSAP sends CANCEL. `unanswered` |
+| Another final response, or no response | `failed` |
+
+## OPTIONS
+
+Ella PSAP answers OPTIONS from a trunk with `200 OK`, and from any other address with `403 Forbidden`.
+
+# SMPP
+
+Ella PSAP connects to each [SMSC](<https://docs.ellanetworks.com/psap/reference/api/smscs/index.md>) as an ESME, over SMPP 3.4.
+
+## Binds
+
+Ella PSAP opens one session per account and SMSC address, with `bind_transceiver`.
+
+### `bind_transceiver` Fields
+
+The fields of each bind.
+
+| Field | Value |
+| --- | --- |
+| `system_id` | The account's system ID. |
+| `password` | The account's password. |
+| `system_type` | Empty. |
+| `interface_version` | `0x34` |
+| `addr_ton`, `addr_npi`, `address_range` | `0`, `0`, empty. |
+
+### Accounts
+
+What each account of an SMSC receives.
+
+| Account | Receives |
+| --- | --- |
+| Texts | The emergency texts of the SMSC's text service, and the delivery receipts of replies. |
+| AML | The AML messages of the SMSC's AML service. |
+
+Ella PSAP binds the AML account only when the SMSC has one. An AML message is stored as an [AML report](<https://docs.ellanetworks.com/psap/reference/api/aml/index.md>), not as a text.
+
+### Reconnection
+
+After a session fails or a bind is refused, Ella PSAP binds again after 1 second, then doubles the wait up to 1 minute.
+
+## Received `deliver_sm`
+
+Ella PSAP answers each `deliver_sm` from the SMSC.
+
+| `deliver_sm` | Response |
+| --- | --- |
+| A text, or a part of a text, from a phone | `ESME_ROK` |
+| A text with an empty `source_addr` | `ESME_RINVSRCADR` |
+| A delivery receipt (`esm_class` `0x04`) | `ESME_ROK` |
+
+### Text Decoding
+
+How the user data, `short_message` or `message_payload`, is read from `data_coding`.
+
+| `data_coding` | Read as |
+| --- | --- |
+| `0x00`; `0x10` to `0x1F` and `0x40` to `0x5F` with bits 3 and 2 at `00`; `0xC0` to `0xDF`; `0xF0` to `0xF3`, `0xF8` to `0xFB` | GSM 7-bit default alphabet: one septet per octet, unless an octet is over `0x7F`, then packed. |
+| `0x01` | ASCII |
+| `0x03` | Latin-1 |
+| `0x08`; `0x10` to `0x1F` and `0x40` to `0x5F` with bits 3 and 2 at `10`; `0xE0` to `0xEF` | UCS-2 |
+| Other | Binary, not decoded. |
+
+### Concatenated Texts
+
+How the parts of one long text are recognised.
+
+| Marker | Fields |
+| --- | --- |
+| User data header, `esm_class` bit `0x40` | Information element `0x00` (8-bit reference) or `0x08` (16-bit reference). |
+| Optional parameters | `sar_msg_ref_num`, `sar_total_segments` and `sar_segment_seqnum`. |
+
+How the parts become one text.
+
+| Case | Stored text |
+| --- | --- |
+| Every part arrives within 2 minutes of the first | The parts joined in order, status `received`. |
+| A part is missing 2 minutes after the first | The parts received, with `�` for each missing part, status `incomplete`. |
+
+### Delivery Receipts
+
+How a receipt finds the part of a reply it is about.
+
+| Receipt field | Use |
+| --- | --- |
+| `receipted_message_id`, else `id:` in the text | The `message_id` of the part. |
+| `message_state`, else `stat:` in the text | The new status of the part. |
+
+| State | Part status |
+| --- | --- |
+| `DELIVERED`, `DELIVRD` | `delivered` |
+| `ENROUTE`, `ACCEPTED`, `ACCEPTD` | Unchanged. |
+| Any other | `failed`, with the state as the error. |
+
+## Sent `submit_sm`
+
+Ella PSAP sends each part of a text as one `submit_sm`, on a bound session of the SMSC's texts account.
+
+### `submit_sm` Fields
+
+The fields of each `submit_sm`.
+
+| Field | Value |
+| --- | --- |
+| `source_addr_ton`, `source_addr_npi`, `source_addr` | `0`, `1`, the number the text is sent from. |
+| `dest_addr_ton`, `dest_addr_npi`, `destination_addr` | `1`, `1`, the phone. |
+| `esm_class` | `0x00`, or `0x40` when the part has a user data header. |
+| `data_coding` | `0x00`, GSM 7-bit with one septet per octet, when every character allows it. Else `0x08`, UCS-2. |
+| `registered_delivery` | `1`, a delivery receipt on the final status. |
+| `short_message` | The part. |
+
+### Splitting
+
+How many characters fit in one `submit_sm`.
+
+| Encoding | Text in one part | Each part of a split text |
+| --- | --- | --- |
+| GSM 7-bit | 160 septets | 153 septets, after a 6-octet concatenation header |
+| UCS-2 | 70 characters | 67 characters, after a 6-octet concatenation header |
+
+# Explanation
+
+# Answering Emergencies
+
+Why Ella PSAP queues and announces emergencies the way it does.
+
+## Ring everyone
+
+Every available call taker hears every waiting emergency, and the first to answer takes it. NENA leaves call distribution to each PSAP. Offering a call to one call taker at a time is a common alternative, but a call offered to someone away from their desk waits for nothing, and the 15-second target leaves no room for that.
+
+## Availability instead of a mute
+
+The ring cannot be muted, because a muted ring is how an emergency gets missed. A call taker who cannot answer becomes not available instead. Unlike a mute, that state is shared: admins see who is available, and when nobody online is. The last available call taker is asked before becoming not available.
+
+## Abandoned and cut-off calls stay listed
+
+NENA-STA-020.2 requires an attempt to reach every caller who hung up before an answer, or whose call was cut off. An abandoned or cut-off call therefore stays listed until someone calls or texts that caller back, a later call from them is answered, or the incident is closed. It does not ring, because the caller is no longer waiting on the line.
+
+Only the call taker can tell a call that was cut off from one that was over, so the call taker marks it.
+
+## Why a browser can miss an emergency
+
+A web page is not a phone, and browsers limit what it can do in the background. Ella PSAP works around each limit, and says so when it cannot.
+
+| Limit | Consequence |
+| --- | --- |
+| Sound plays only after a click or key press on the page. | Until then, emergencies do not ring, and the call taker is told. |
+| Desktop alerts need the browser's permission. | Without it, a call taker away from the page sees nothing until they come back. |
+| Background tabs slow their timers. | Ella PSAP waits on the server for changes rather than polling on a timer, so a background tab still learns of an emergency at once. |
+| A session can end. | Emergencies then stop reaching the call taker, who gets a desktop alert. |
+
+# Emergency Calls
+
+How Ella PSAP carries emergency call audio.
+
+## Two audio legs
+
+Ella PSAP sits between the caller and the call taker, and converts the audio.
+
+|  | Caller leg | Call taker leg |
+| --- | --- | --- |
+| Peer | The phone, or a media gateway | The call taker's browser |
+| Protocol | RTP | WebRTC |
+
+A reload drops the browser's audio, and **Reconnect** brings it back.
+
+## Codecs
+
+The codecs Ella PSAP supports on each leg.
+
+| Codec | Caller leg | Call taker leg |
+| --- | --- | --- |
+| AMR-NB | Yes | No |
+| G.711 µ-law (PCMU) | Yes | Yes |
+| G.711 A-law (PCMA) | Yes | No |
+| AMR-WB | No | No |
+| EVS | No | No |
+
+## Callbacks
+
+A call taker can call the caller back once a call is over.
+
+|  | Callback |
+| --- | --- |
+| Placed from | The call's [incident](<https://docs.ellanetworks.com/psap/explanation/incidents/index.md>), while it is open |
+| Goes through | The SIP trunk the call came through, to the trunk's callback address |
+| Shows the caller | The trunk's callback number |
+| Marked as | A PSAP callback |
+| Audio | The same two legs and codecs as an emergency call |
+
+# Emergency Texts
+
+How an emergency text reaches Ella PSAP, and how Ella PSAP answers it.
+
+## Path of a text
+
+The steps from the phone to the call taker and back.
+
+1. A phone texts an emergency number, such as 911.
+2. The SMSC recognises the number as one of its emergency services.
+3. The SMSC sends the text to the ESME of that service: Ella PSAP, as the text control centre of the PSAP.
+4. Ella PSAP stores the text and acknowledges it.
+5. A call taker reads it in its [incident](<https://docs.ellanetworks.com/psap/explanation/incidents/index.md>) and replies.
+6. The reply goes back through the SMSC, from the number the phone texted.
+
+A text to a caller who has not texted goes through the SMSC that the phone's AML came through, else the SMSC of the SIP trunk of the caller's call.
+
+## What a text brings
+
+An SMSC brings Ella PSAP two kinds of message.
+
+|  | Texts | AML (Location) |
+| --- | --- | --- |
+| Sent by | The person, on purpose. | The phone, on its own, during an emergency call or text. |
+| Carries | Words. | The phone's location. |
+| Account | The texts account, the ESME of the emergency text service. | The AML account, the ESME of the AML service. |
+| Answered | Yes, by a call taker. | Never. |
+| Shown | In the incident of the phone. | In the incident of the phone. |
+
+# Incidents
+
+How Ella PSAP groups calls, callbacks, texts and locations into incidents.
+
+## What an incident holds
+
+An incident is one emergency, and the call taker works from its page.
+
+|  | Held by the incident |
+| --- | --- |
+| Calls | The emergency calls, each with its locations. |
+| Callbacks | The calls the call takers placed to the caller. |
+| Texts | The texts from the phone, and the replies. |
+| Handset location | The AML reports of the phones of the incident, sent while it is open. |
+| Type | The nature of the emergency. |
+| Emergency location | Where responders go, as the call taker recorded it. |
+| Notes | What the call takers learned, each with its author and time. |
+| Disposition | How the incident ended, given at close. |
+| History | Every change to the type and emergency location, and every close, reopen and merge, with who made it and when. |
+
+## Type and disposition
+
+NENA recommends documenting the nature of the emergency, and a disposition for a call that needed no service; Ella PSAP asks for both on every incident.
+
+|  | Why |
+| --- | --- |
+| Incident types | The common list of NENA's Emergency Incident Data Object (EIDO), adopted from APCO, so other agencies read the same code. |
+| Dispositions | A short list of how a call taker ends an incident. The APCO list is mostly field outcomes, such as an arrest, set by responders, so each disposition carries the closest APCO code for other agencies. |
+| Disposition required to close | Every incident ends with a disposition. The type and emergency location are not required, because abandoned and silent calls often have neither. |
+| Open incidents only | The type is changed on an open incident, so that a later change follows a visible reopen. |
+| Reopen | The incident keeps its type and disposition. The disposition is asked again at the next close. |
+| Merge | The older incident keeps its type. When it has none, it takes the newer one's, and the history records it. |
+
+## Emergency location
+
+The emergency is not always where the caller is: a driver reports a crash they passed, a neighbour a fire across the street. NENA asks the call taker to record where the emergency actually is, so Ella PSAP keeps it apart from the caller's location.
+
+|  | Why |
+| --- | --- |
+| Verified | NENA asks the call taker to verify every location, and counts a location as verified once the caller has repeated or confirmed it back. |
+| Source | NENA asks that the source of a location be identified: typed in, or copied from a call or a handset report. |
+| Every change kept | NENA asks that a record, once written, be kept, and every change logged. A change or a clear is added, never written over. |
+| Open incidents only | A closed incident is reopened first, so that a later change is visible. |
+| Merge | The older incident keeps its emergency location. When it has none, it takes the newer one's. |
+
+## History
+
+NENA asks that a record, once written, be kept, and every change logged with its time and author. The history of an incident sits among its notes, in time order. Nothing in it is changed, and it is deleted only with its incident.
+
+## Notes
+
+Notes hold what calls and texts don't show, such as what the caller said and what was done. As NENA asks, a note is never changed or deleted; a correction is a new note. Notes can be added after close, for example with the outcome of a callback.
+
+## Where a call or text goes
+
+Each call or text joins one incident, following NENA i3.
+
+|  | Joins |
+| --- | --- |
+| Emergency call | A new incident, or the incident whose ID the network sends with the call, reopened if it was closed. |
+| Text from a phone | The open incident with texts from that phone, else a new incident. |
+| Callback, call or text from a call taker | The incident the call taker places it from. |
+| Incident created by a call taker | A new incident, with the number of the person to call or text. |
+
+## Merging and closing
+
+The call taker decides when two incidents are one emergency, and when an emergency is over.
+
+|  | Effect |
+| --- | --- |
+| Merge | Two incidents become one, under the ID of the older one, as NENA i3 asks. The calls, texts and notes of the newer one move to the older one. The newer one points to it, and is deleted with it. |
+| Close | The incident stops taking calls and texts. The next contact from the caller opens a new incident. |
+| Reopen | A closed incident that was not merged takes calls and texts again. |
+
+A call taker can merge an open incident with any other open incident. The incidents of the same caller come first in the list.
+
+## Incident ID
+
+Each incident has one ID, which other agencies can use too.
+
+|  | ID |
+| --- | --- |
+| Form | `urn:emergency:uid:incidentid:<unique>:<element ID>`, where the element ID is [`element_id`](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>). |
+| Shown | The last 8 characters of the unique part. The copy button copies the whole ID. |
+
+## Sharing with other agencies
+
+Dispatch systems and other agencies read an incident from Ella PSAP in NENA's Emergency Incident Data Object (EIDO), the format NG9-1-1 uses to hand an incident from one system to another.
+
+|  | Why |
+| --- | --- |
+| Current state only | NENA defines an EIDO as the incident as it stands now. The history of changes stays in Ella PSAP. |
+| Type required | An EIDO carries its incident details only with an incident type, so an incident without one is shared without its type, status and disposition. |
+| Dispositions | Each disposition carries the closest common disposition code, so that other agencies read the same code. |
+| Texts | An EIDO has no place for a text conversation. Each phone that texted is shared as a caller, with its number, but not the messages. |
+| Agency and call takers | Other agencies identify the agency by its domain name, and each call taker as a user of that domain. |
+| Who can read it | A dispatch system has its own user and API token, which can only read incidents, so a leaked token cannot change an emergency. |
+
+## Retention
+
+Ella PSAP deletes closed incidents after the retention, with their calls and texts, and keeps open incidents.
+
+# Explanation
+
+These pages explain how Ella PSAP works and why.
+
+- [Incidents](<https://docs.ellanetworks.com/psap/explanation/incidents/index.md>)
+- [Answering Emergencies](<https://docs.ellanetworks.com/psap/explanation/answering_emergencies/index.md>)
+- [Emergency Calls](<https://docs.ellanetworks.com/psap/explanation/emergency_calls/index.md>)
+- [Emergency Texts](<https://docs.ellanetworks.com/psap/explanation/emergency_texts/index.md>)
+- [Security](<https://docs.ellanetworks.com/psap/explanation/security/index.md>)
+- [Single Sign-On](<https://docs.ellanetworks.com/psap/explanation/single_sign_on/index.md>)
+
+# Security
+
+> [!NOTE]
+>
+> **Info**
+>
+> To report a security vulnerability, please file a [Private Security Report](<https://github.com/ellanetworks/psap/security/advisories/new>).
+
+Ella PSAP holds callers' numbers, messages and locations, so access to it is by user, by role, and recorded.
+
+## Authentication & Authorization
+
+Ella PSAP enforces authentication on API requests towards most endpoints. Two authentication methods are supported:
+
+- **Session-based authentication.** Users authenticate with email and password, or through [single sign-on](<https://docs.ellanetworks.com/psap/explanation/single_sign_on/index.md>). A session cookie and a short-lived access token are issued. The login endpoint limits attempts per client address and per account.
+- **API tokens.** For programs, held by admins and dispatch systems only. Each can expire and be revoked.
+
+### Role-Based Access Control
+
+Every request is authorized against one of three roles.
+
+| Role | Scope |
+| --- | --- |
+| **Admin** | Everything: connections, retention, users, and what a Call Taker does. |
+| **Call Taker** | Handles incidents: answers and returns calls, reads and replies to texts, sees the caller's location, merges and closes incidents. |
+| **Dispatch System** | Reads incidents, with an API token. It has no password and cannot log in. |
+
+## Secret Storage
+
+- **User passwords** are stored as one-way hashes. Verification uses constant-time comparison.
+- **API token secrets** are stored as one-way hashes. The raw token is returned only once at creation time and is never retrievable afterward.
+- **Session tokens** are cryptographically random values. Only a one-way hash is persisted.
+- **JWT signing secret** is a cryptographically random value generated once and stored in the database.
+
+## Transport Security
+
+### API and UI
+
+Ella PSAP uses TLS to secure its API and web interface. The TLS configuration is defined in the [configuration file](<https://docs.ellanetworks.com/psap/reference/config_file/index.md>).
+
+### SMSCs
+
+Ella PSAP can bind to an SMSC over TLS, with a client certificate for mutual TLS. See [SMSCs](<https://docs.ellanetworks.com/psap/reference/api/smscs/index.md>).
+
+## Audit Logging
+
+Ella PSAP records an audit event for every login, every change to its settings and users, and every action a user takes on an incident, call or text. Each records who did what, when, and from which address. A reply's event names the user and the caller's number, not the message.
+
+Admins read the events in Ella PSAP or through the [audit logs API](<https://docs.ellanetworks.com/psap/reference/api/audit_logs/index.md>). They are also written to the log output. Ella PSAP keeps them for the audit log retention, 31 days by default, which is set apart from the incidents' retention, so an agency can keep its audit trail longer than its incidents.
+
+# Single Sign-On
+
+Users can log in to the UI through the organization's identity provider instead of, or as well as, a password. Ella PSAP works with any OpenID Connect identity provider, such as Microsoft Entra ID, Okta, Ping Identity, Google or Keycloak. To set it up, see [Configure Single Sign-On](<https://docs.ellanetworks.com/psap/how_to/configure_single_sign_on/index.md>).
+
+## Password and single sign-on
+
+|  | Password | Single sign-on |
+| --- | --- | --- |
+| Credentials kept by | Ella PSAP | The identity provider, with its own policies, such as multi-factor authentication |
+| Role set by | An Admin | An Admin, or the highest role from the user's groups at the identity provider |
+| Session | 30 days | The session lifetime, 24 hours by default |
+| Access removed by | Deleting the user in Ella PSAP, at once | Removing the user at the identity provider, at the end of their session |
+
+Password login stays when single sign-on is on, and at least one Admin always keeps a password. An identity provider that is down or misconfigured cannot lock everyone out.
+
+## Matching users
+
+A user is matched to their account at the identity provider, not to their email address, so a changed or reused email address does not give access to another user. The email address is used once, to link the account at its first login, only if the identity provider has verified it and the user has no password. A user with a password links from their profile. A provider that does not say whether email addresses are verified, such as Microsoft Entra ID, must be trusted explicitly: anyone who can set their email address there could take over the matching user. An account with no user in Ella PSAP gets one only from a [group mapping](<https://docs.ellanetworks.com/psap/how_to/manage_single_sign_on_users/index.md#map-groups-to-roles>), within the limit of 50 users.
+
+## Offboarding
+
+Ella PSAP does not learn when someone is removed at the identity provider. Their session lasts until its lifetime ends, and their API tokens until deleted. A shorter session lifetime narrows that window, at the cost of logging in more often. To end access at once, [offboard the user](<https://docs.ellanetworks.com/psap/how_to/manage_single_sign_on_users/index.md#offboard-a-user>) in Ella PSAP.
