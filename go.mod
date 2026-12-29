@@ -10,7 +10,7 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/mattn/go-sqlite3 v1.14.55
-	github.com/pion/ice/v4 v4.4.10
+	github.com/pion/ice/v4 v4.4.11
 	github.com/pion/rtcp v1.2.21
 	github.com/pion/rtp v1.10.6
 	github.com/pion/webrtc/v4 v4.2.30
